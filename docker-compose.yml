@@ -1,0 +1,50 @@
+# ==============================================================================
+# KaşifHarita AI — Docker Compose Stack
+# Run: docker compose up --build
+# ==============================================================================
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: kasifharita-backend
+    ports:
+      - "8000:8000"
+    environment:
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+      GEMINI_MODEL: "${GEMINI_MODEL:-gemini-2.5-flash}"
+      AI_PROVIDER: "${AI_PROVIDER:-auto}"
+      PROMPT_VERSION: "${PROMPT_VERSION:-v1}"
+      DATA_PATH: "/app/data/provinces_tr.json"
+      TELEMETRY_LOG_PATH: "/app/logs/telemetry.jsonl"
+    volumes:
+      - ./data:/app/data:ro
+      - ./logs:/app/logs
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)"
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        VITE_API_BASE_URL: "${VITE_API_BASE_URL:-http://localhost:8000/api/v1}"
+    container_name: kasifharita-frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped

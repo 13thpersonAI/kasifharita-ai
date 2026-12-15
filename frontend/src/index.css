@@ -1,0 +1,125 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Nunito', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  }
+
+  body {
+    font-family: var(--font-display);
+    background-color: #FFFDF7;
+    background-image:
+      radial-gradient(circle at 12% 8%, rgba(254, 243, 199, 0.55) 0%, transparent 42%),
+      radial-gradient(circle at 88% 12%, rgba(224, 242, 254, 0.55) 0%, transparent 40%),
+      radial-gradient(circle at 50% 96%, rgba(209, 250, 229, 0.35) 0%, transparent 45%);
+    min-height: 100vh;
+    line-height: 1.55;
+  }
+
+  button:focus-visible,
+  [role="button"]:focus-visible,
+  path:focus-visible {
+    outline: 3px solid #F59E0B;
+    outline-offset: 2px;
+  }
+}
+
+@keyframes beacon-ring {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.95;
+  }
+  70% {
+    transform: scale(2.15);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.25);
+    opacity: 0;
+  }
+}
+
+@keyframes gentle-float {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes pop-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.94) translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes soft-wiggle {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-4px); }
+  40% { transform: translateX(4px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(3px); }
+}
+
+@keyframes star-twinkle {
+  0%, 100% { opacity: 0.85; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.25); }
+}
+
+.animate-beacon-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: beacon-ring 1.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.animate-gentle-float {
+  animation: gentle-float 3.2s ease-in-out infinite;
+}
+
+.animate-pop-in {
+  animation: pop-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-soft-wiggle {
+  animation: soft-wiggle 0.42s ease-in-out;
+}
+
+.animate-star-twinkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: star-twinkle 2.6s ease-in-out infinite;
+}
+
+/* Tactile atlas paper card shadow */
+.atlas-card {
+  background: rgba(255, 255, 255, 0.96);
+  border: 2px solid #F1ECE1;
+  box-shadow:
+    0 10px 28px -10px rgba(120, 96, 54, 0.14),
+    0 2px 6px -2px rgba(120, 96, 54, 0.08);
+}
+
+/* Custom subtle scrollbars for drawer and cards */
+.custom-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.custom-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.custom-scroll::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+  border-radius: 9999px;
+}
+
+.custom-scroll::-webkit-scrollbar-thumb:hover {
+  background: #94A3B8;
+}

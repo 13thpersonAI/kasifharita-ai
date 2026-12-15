@@ -1,0 +1,22 @@
+[project]
+name = "kasifharita-ai-backend"
+version = "1.0.0"
+description = "KaşifHarita AI — Operational AI FastAPI Backend for MEB-aligned Turkish Geography Learning"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "pydantic>=2.9.0",
+    "pydantic-settings>=2.6.0",
+    "httpx>=0.27.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-ra"

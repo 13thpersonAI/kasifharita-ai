@@ -1,0 +1,2653 @@
+{
+  "schema_version": "1.0.0",
+  "curriculum_alignment": [
+    "MEB-2018-SB.4.2.2",
+    "MEB-2018-SB.4.2.4",
+    "MEB-2018-SB.4.3.1",
+    "MEB-2018-SB.4.3.3",
+    "MEB-2018-SB.4.3.5",
+    "MEB-2018-HB.3.5.3",
+    "TYMM-2024-SB.4.2.1",
+    "TYMM-2024-SB.4.2.2",
+    "TYMM-2024-SB.4.3.3",
+    "TYMM-2024-HB.3.4.1"
+  ],
+  "regions": [
+    {
+      "id": "marmara",
+      "name": "Marmara Bölgesi",
+      "color": "#0EA5E9",
+      "badge_name": "Marmara Kaptanı"
+    },
+    {
+      "id": "ege",
+      "name": "Ege Bölgesi",
+      "color": "#10B981",
+      "badge_name": "Ege Zeytin Kaşifi"
+    },
+    {
+      "id": "akdeniz",
+      "name": "Akdeniz Bölgesi",
+      "color": "#F59E0B",
+      "badge_name": "Akdeniz Güneş Kaşifi"
+    },
+    {
+      "id": "ic-anadolu",
+      "name": "İç Anadolu Bölgesi",
+      "color": "#EAB308",
+      "badge_name": "Bozkır Bilgini"
+    },
+    {
+      "id": "karadeniz",
+      "name": "Karadeniz Bölgesi",
+      "color": "#14B8A6",
+      "badge_name": "Yeşil Yayla Gezgini"
+    },
+    {
+      "id": "dogu-anadolu",
+      "name": "Doğu Anadolu Bölgesi",
+      "color": "#8B5CF6",
+      "badge_name": "Zirve Kaşifi"
+    },
+    {
+      "id": "guneydogu-anadolu",
+      "name": "Güneydoğu Anadolu Bölgesi",
+      "color": "#F97316",
+      "badge_name": "Tarih Yolcusu"
+    }
+  ],
+  "provinces": [
+    {
+      "plate": 1,
+      "plate_code": "01",
+      "name": "Adana",
+      "region_id": "akdeniz",
+      "region_name": "Akdeniz Bölgesi",
+      "difficulty_tier": 1,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.3",
+        "MEB-2018-SB.4.2.2",
+        "TYMM-2024-SB.4.2.1"
+      ],
+      "short_intro": "Adana, güneşli ovaları, mis kokulu portakal bahçeleri ve neşeli insanlarıyla Akdeniz'in sıcacık şehridir.",
+      "geographical": [
+        "Seyhan ve Ceyhan nehirlerinin suladığı verimli Çukurova bu ilin topraklarını kaplar.",
+        "Yazları sıcak ve güneşli, kışları ise ılık ve yağışlı Akdeniz iklimi görülür."
+      ],
+      "historical": [
+        "Seyhan Nehri üzerindeki tarihî Taşköprü, dünyada hâlâ kullanılan en eski köprülerdendir.",
+        "Anavarza Antik Kenti ve heybetli Varda Köprüsü, binlerce yıllık geçmişin izlerini taşır."
+      ],
+      "regional": [
+        "Baharatlı şiş kebabı, serinleten şalgam suyu ve yazlık bici bici tatlısı çok sevilir.",
+        "Her ilkbaharda sokaklar mis kokulu portakal çiçeği karnavalıyla rengârenk şenlenir."
+      ],
+      "fun_fact": "Nisan ayında açan portakal çiçeklerinin kokusu şehrin neredeyse tüm sokaklarını sarar!",
+      "hints": [
+        "Akdeniz Bölgesi'nin doğusunda, yazları bol güneşli ve bereketli ovalara sahip bir ildir.",
+        "Seyhan Nehri üzerindeki binlerce yıllık Taşköprü ve geniş Çukurova bu ilde yer alır.",
+        "Ünlü kebabı, şalgam suyu ve 01 plaka koduyla Türkiye'nin ilk sıradaki ilidir."
+      ]
+    },
+    {
+      "plate": 2,
+      "plate_code": "02",
+      "name": "Adıyaman",
+      "region_id": "guneydogu-anadolu",
+      "region_name": "Güneydoğu Anadolu Bölgesi",
+      "difficulty_tier": 2,
+      "meb_outcomes": [
+        "MEB-2018-HB.3.5.3",
+        "MEB-2018-SB.4.3.3",
+        "TYMM-2024-SB.4.3.3"
+      ],
+      "short_intro": "Adıyaman, gökyüzüne uzanan dev heykelleri ve güler yüzlü kültürüyle tarih kokan bir şehirdir.",
+      "geographical": [
+        "Fırat Nehri üzerindeki Atatürk Baraj Gölü bu ilin güney sınırına mavi bir güzellik katar.",
+        "Kuzeyinde yüksek Toros uzantıları, güneyinde ise geniş ve güneşli ovalar uzanır."
+      ],
+      "historical": [
+        "UNESCO Dünya Mirası Nemrut Dağı'ndaki dev taş heykeller Kommagene Krallığı'ndan kalmadır.",
+        "Roma döneminden günümüze ulaşan Cendere Köprüsü tek kemeriyle hayranlık uyandırır."
+      ],
+      "regional": [
+        "İnce bulgur ve baharatlarla yoğrulan etsiz çiğ köftesi Türkiye'nin dört bir yanında bilinir.",
+        "Besni'nin tatlı kuru üzümü, mis kokulu bademi ve harfane müzik akşamları meşhurdur."
+      ],
+      "fun_fact": "Nemrut Dağı'nın tepesinde güneşin doğuşunu ve batışını izlemek dünyadaki en güzel manzaralardandır!",
+      "hints": [
+        "Güneydoğu Anadolu Bölgesi'nde, Atatürk Baraj Gölü'ne kıyısı bulunan güneşli bir ildir.",
+        "Zirvesinde dev antik heykellerin sıralandığı Nemrut Dağı bu ilin sınırları içindedir.",
+        "Meşhur çiğ köftesi, Cendere Köprüsü ve 02 plaka koduyla tanınır."
+      ]
+    },
+    {
+      "plate": 3,
+      "plate_code": "03",
+      "name": "Afyonkarahisar",
+      "region_id": "ege",
+      "region_name": "Ege Bölgesi",
+      "difficulty_tier": 2,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.2.4",
+        "MEB-2018-SB.4.2.2",
+        "TYMM-2024-HB.3.4.1"
+      ],
+      "short_intro": "Afyonkarahisar, şifalı sıcak suları, lezzetli mutfağı ve kahramanlık tarihiyle Ege'nin kavşak şehridir.",
+      "geographical": [
+        "Yer altından çıkan şifalı termal suları sayesinde Türkiye'nin kaplıca başkentlerinden biridir.",
+        "İç Ege'nin yüksek yaylalarında yer alır ve önemli kara yollarının kesişim noktasındadır."
+      ],
+      "historical": [
+        "Kocatepe, Millî Mücadele'nin dönüm noktası olan Büyük Taarruz'un başladığı kutlu tepedir.",
+        "Frig Vadisi'ndeki kaya yerleşimleri ve dik volkanik tepe üzerindeki kalesi çok eskidir."
+      ],
+      "regional": [
+        "Manda sütünden yapılan yumuşacık kaymağı, lokumu ve baharatlı sucuğu dünyaca ünlüdür.",
+        "Haşhaşlı katmeri, ekmek kadayıfı ve beyaz mermer işçiliği yöresel zenginliklerindendir."
+      ],
+      "fun_fact": "Şehrin ortasındaki tarihî kaleye çıkabilmek için tam 700'den fazla taş basamak tırmanmak gerekir!",
+      "hints": [
+        "Ege Bölgesi'nin iç kesiminde yer alan ve birçok yolun kesiştiği bir ildir.",
+        "Kocatepe Anıtı, Frig Vadisi ve şifalı termal kaplıcaları bu ilde bulunur.",
+        "Ünlü kaymağı, lokumu, sucuğu ve 03 plaka koduyla hemen hatırlanır."
+      ]
+    },
+    {
+      "plate": 4,
+      "plate_code": "04",
+      "name": "Ağrı",
+      "region_id": "dogu-anadolu",
+      "region_name": "Doğu Anadolu Bölgesi",
+      "difficulty_tier": 2,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.3",
+        "MEB-2018-HB.3.5.3",
+        "TYMM-2024-SB.4.2.1"
+      ],
+      "short_intro": "Ağrı, bulutlara dokunan karlı zirvesi ve masalsı sarayıyla Doğu'nun görkemli şehridir.",
+      "geographical": [
+        "Türkiye'nin en yüksek zirvesi olan 5137 metrelik dev volkanik dağ bu ilin sınırlarındadır.",
+        "Yüksek yaylaları, serin yazları ve kışın bembeyaz karla örtülen dağlarıyla dikkat çeker."
+      ],
+      "historical": [
+        "Doğubayazıt'taki İshak Paşa Sarayı, taş oymaları ve eşsiz mimarisiyle masal diyarını andırır.",
+        "Tarihî İpek Yolu güzergâhında yer aldığı için yüzyıllarca kervanlara ev sahipliği yapmıştır."
+      ],
+      "regional": [
+        "Dövülerek özenle hazırlanan abdigör köftesi ve buğdaylı halise yöresel lezzetlerindendir.",
+        "Geniş yaylalarında doğal çiçek balı üretimi ve hayvancılık önemli geçim kaynağıdır."
+      ],
+      "fun_fact": "İshak Paşa Sarayı, dünyada merkezi ısıtma sistemine sahip ilk saraylardan biri olarak bilinir!",
+      "hints": [
+        "Doğu Anadolu Bölgesi'nin en doğu kesiminde, kışları soğuk ve karlı geçen bir ildir.",
+        "Türkiye'nin en yüksek volkanik zirvesi ve masalsı İshak Paşa Sarayı buradadır.",
+        "Abdigör köftesi, yüksek yaylaları ve 04 plaka koduyla tanınır."
+      ]
+    },
+    {
+      "plate": 5,
+      "plate_code": "05",
+      "name": "Amasya",
+      "region_id": "karadeniz",
+      "region_name": "Karadeniz Bölgesi",
+      "difficulty_tier": 2,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.2.4",
+        "MEB-2018-HB.3.5.3",
+        "TYMM-2024-SB.4.3.3"
+      ],
+      "short_intro": "Amasya, Yeşilırmak kıyısındaki güzel konakları ve mis kokulu elmalarıyla masalsı bir şehirdir.",
+      "geographical": [
+        "Yeşilırmak Nehri şehrin tam ortasından kıvrılarak geçer ve bereketli vadiler oluşturur.",
+        "Orta Karadeniz'in iç kesiminde, sarp kayalıklar ile yeşil bahçelerin buluştuğu vadidedir."
+      ],
+      "historical": [
+        "Osmanlı döneminde pek çok şehzadenin eğitim gördüğü için Şehzadeler Şehri olarak anılır.",
+        "Kaya yamaçlarına oyulmuş Kral Kaya Mezarları ve 1919'daki tarihî genelge çok önemlidir."
+      ],
+      "regional": [
+        "Kırmızı yanaklı, sulu ve mis kokulu misket elması Türkiye'nin her yerinde sevilir.",
+        "Yalıboyu ahşap konakları, çiçek bamyası ve geleneksel keşkeği yöreye özgüdür."
+      ],
+      "fun_fact": "Ünlü coğrafyacı Strabon bundan yaklaşık iki bin yıl önce bu güzel nehir şehrinde doğmuştur!",
+      "hints": [
+        "Orta Karadeniz'in iç kesiminde, Yeşilırmak vadisinde kurulu şirin bir ildir.",
+        "Kaya yamaçlarındaki Kral Kaya Mezarları ve Şehzadeler Şehri unvanıyla bilinir.",
+        "Kıtır kıtır misket elması ve 05 plaka koduyla kolayca tanınır."
+      ]
+    },
+    {
+      "plate": 6,
+      "plate_code": "06",
+      "name": "Ankara",
+      "region_id": "ic-anadolu",
+      "region_name": "İç Anadolu Bölgesi",
+      "difficulty_tier": 1,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.2.4",
+        "MEB-2018-SB.4.3.1",
+        "TYMM-2024-HB.3.4.1"
+      ],
+      "short_intro": "Ankara, Türkiye Cumhuriyeti'nin kalbi olan başkenti ve Atatürk'ün emaneti gururlu şehrimizdir.",
+      "geographical": [
+        "Anadolu'nun ortasında geniş bozkırlar, yüksek tepeler ve Tuz Gölü kıyısıyla uzanır.",
+        "Kızılırmak ve Sakarya nehirlerinin kolları ile Mogan ve Eymir gölleri bu ildedir."
+      ],
+      "historical": [
+        "23 Nisan 1920'de Türkiye Büyük Millet Meclisi burada açılmış, 1923'te başkent olmuştur.",
+        "Atatürk'ün ebedî istirahatgâhı Anıtkabir ve UNESCO mirası Gordion Antik Kenti buradadır."
+      ],
+      "regional": [
+        "Bembeyaz uzun tüylü tiftik keçisi, uzun tüylü beyaz kedisi ve seymen oyunları meşhurdur.",
+        "Çıtır susamlı simidi, sulu armudu ve Beypazarı'nın gevrek kurusu çok sevilir."
+      ],
+      "fun_fact": "Anıtkabir'e giden Aslanlı Yol'daki taşlar, ziyaretçiler başını hafifçe eğip saygıyla yürüsün diye aralıklı döşenmiştir!",
+      "hints": [
+        "İç Anadolu Bölgesi'nin tam kalbinde yer alan, ülkemizin yönetim merkezidir.",
+        "Anıtkabir, ilk Meclis binası ve Frigya başkenti Gordion bu ilde bulunur.",
+        "Türkiye'nin başkenti olması, tiftik keçisi ve 06 plaka koduyla bilinir."
+      ]
+    },
+    {
+      "plate": 7,
+      "plate_code": "07",
+      "name": "Antalya",
+      "region_id": "akdeniz",
+      "region_name": "Akdeniz Bölgesi",
+      "difficulty_tier": 1,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.3",
+        "MEB-2018-SB.4.3.5",
+        "TYMM-2024-SB.4.2.2"
+      ],
+      "short_intro": "Antalya, turkuaz denizi, görkemli şelaleleri ve antik tiyatrolarıyla güneşin hiç eksik olmadığı şehirdir.",
+      "geographical": [
+        "Toros Dağları'nın dik yamaçları ile masmavi Akdeniz kıyıları bu ilde kucaklaşır.",
+        "Düden, Manavgat ve Kurşunlu şelaleleri ile yüksek kıyı falezleri doğa harikasıdır."
+      ],
+      "historical": [
+        "Akustiği bugün bile kusursuz çalışan Aspendos Antik Tiyatrosu iki bin yıllık mirastır.",
+        "Patara, Perge, Phaselis antik kentleri ve Yivli Minare tarih yolculuğuna çıkarır."
+      ],
+      "regional": [
+        "Tahinli piyazı, mis kokulu turunç reçeli ve kabak tatlısı sofraların gözdesidir.",
+        "Güneşli seralarında yıl boyu taze domates, portakal, muz ve avokado yetiştirilir."
+      ],
+      "fun_fact": "Mart ayında Toros Dağları'nda kayak yapıp aynı gün sahilde masmavi denizi izleyebilirsiniz!",
+      "hints": [
+        "Akdeniz Bölgesi'nin batısında, yılın büyük bölümü güneşli geçen turizm cennetidir.",
+        "Düden ve Manavgat şelaleleri ile Aspendos Antik Tiyatrosu bu ilde yer alır.",
+        "Tahinli piyazı, turunç reçeli ve 07 plaka koduyla tüm dünyada tanınır."
+      ]
+    },
+    {
+      "plate": 8,
+      "plate_code": "08",
+      "name": "Artvin",
+      "region_id": "karadeniz",
+      "region_name": "Karadeniz Bölgesi",
+      "difficulty_tier": 3,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.3",
+        "MEB-2018-SB.4.3.5",
+        "TYMM-2024-SB.4.2.2"
+      ],
+      "short_intro": "Artvin, zümrüt yeşili ormanları, coşkulu dereleri ve ayna gibi gölleriyle doğanın tablosudur.",
+      "geographical": [
+        "Türkiye'nin en hızlı akan nehirlerinden Çoruh Nehri derin vadilerden süzülerek akar.",
+        "Borçka ve Şavşat'taki Karagöl ile UNESCO Biyosfer Rezervi Macahel bu ildedir."
+      ],
+      "historical": [
+        "Çivi kullanılmadan yapılan yüzlerce yıllık ahşap camiler marangozluk ustalığını sergiler.",
+        "Sarp kayalıklara kurulan tarihî kaleler ve zarif taş kemer köprüler geçmişten izler taşır."
+      ],
+      "regional": [
+        "Yüksek yaylalarda tulum ve akordeon eşliğinde neşeli halk oyunları oynanır.",
+        "Kestane ve çiçek balı, mısır ekmeği ve peynirli kuymak sofraları süsler."
+      ],
+      "fun_fact": "Macahel bölgesi, Türkiye'de UNESCO tarafından koruma altına alınan ilk biyosfer rezervidir!",
+      "hints": [
+        "Doğu Karadeniz'in en doğu ucunda, gür ormanları ve dik dağlarıyla ünlü bir ildir.",
+        "Çoruh Nehri, Borçka Karagöl ve doğa harikası Macahel vadisi buradadır.",
+        "Ahşap camileri, yayla balı ve 08 plaka koduyla tanınır."
+      ]
+    },
+    {
+      "plate": 9,
+      "plate_code": "09",
+      "name": "Aydın",
+      "region_id": "ege",
+      "region_name": "Ege Bölgesi",
+      "difficulty_tier": 2,
+      "meb_outcomes": [
+        "MEB-2018-HB.3.5.3",
+        "MEB-2018-SB.4.3.5",
+        "TYMM-2024-SB.4.3.3"
+      ],
+      "short_intro": "Aydın, bal gibi incirleri, antik kentleri ve masmavi koylarıyla Ege'nin bereketli şehridir.",
+      "geographical": [
+        "Büyük Menderes Nehri'nin suladığı geniş ve bereketli ovalar bu ili zenginleştirir.",
+        "Dilek Yarımadası Milli Parkı'nın berrak koyları ve Kuşadası sahilleri çok güzeldir."
+      ],
+      "historical": [
+        "UNESCO Dünya Mirası Afrodisias Antik Kenti mermer heykelleriyle dünyayı büyüler.",
+        "Filozofların şehri Milet ve görkemli Didim Apollon Tapınağı bu topraklardadır."
+      ],
+      "regional": [
+        "Güneşte kurutulan tatlı inciri, saf zeytinyağı ve iri kestanesi dünyaca ünlüdür.",
+        "Zeybek halk oyunu, yuvarlama yemeği ve sütlü paşa böreği yöre kültürünün parçasıdır."
+      ],
+      "fun_fact": "Ünlü matematikçi ve bilim insanı Thales bundan 2600 yıl önce bu ildeki Milet kentinde yaşamıştır!",
+      "hints": [
+        "Ege Bölgesi'nde, Büyük Menderes Ovası boyunca Ege Denizi'ne uzanan bir ildir.",
+        "Afrodisias Antik Kenti, Didim Apollon Tapınağı ve Dilek Yarımadası buradadır.",
+        "Dünyaca ünlü tatlı kuru inciri, zeybek oyunu ve 09 plaka koduyla bilinir."
+      ]
+    },
+    {
+      "plate": 10,
+      "plate_code": "10",
+      "name": "Balıkesir",
+      "region_id": "marmara",
+      "region_name": "Marmara Bölgesi",
+      "difficulty_tier": 2,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.1",
+        "MEB-2018-SB.4.3.3",
+        "TYMM-2024-SB.4.2.1"
+      ],
+      "short_intro": "Balıkesir, iki güzel denize kıyısı olan, oksijen dolu dağları ve tatlı höşmerimiyle sevilen şehirdir.",
+      "geographical": [
+        "Hem Marmara Denizi'ne hem de Ege Denizi'ne kıyısı bulunan ender illerimizdendir.",
+        "Kuş Cenneti Milli Parkı, Kaz Dağları'nın temiz havası ve Ayvalık adaları buradadır."
+      ],
+      "historical": [
+        "Antandros Antik Kenti ve Osmanlı dönemi Zağnos Paşa Camii tarihî mirasını yansıtır.",
+        "Millî Mücadele yıllarında Kuvayımilliye hareketinin öncü merkezlerinden biri olmuştur."
+      ],
+      "regional": [
+        "Taze peynirle yapılan altın sarısı höşmerim tatlısı ve köpüklü Susurluk ayranı meşhurdur.",
+        "Kuzey Ege'nin nefis zeytinyağı ve rengârenk Yağcıbedir halıları yöreye özgüdür."
+      ],
+      "fun_fact": "Manyas Gölü'ndeki Kuş Cenneti her yıl yüzlerce farklı türden milyonlarca göçmen kuşu ağırlar!",
+      "hints": [
+        "Marmara Bölgesi'nin güneyinde yer alır ve hem Marmara'ya hem Ege'ye kıyısı vardır.",
+        "Manyas Kuş Cenneti, Ayvalık adaları ve Kaz Dağları'nın bir bölümü buradadır.",
+        "Meşhur höşmerim tatlısı, Susurluk ayranı ve 10 plaka koduyla tanınır."
+      ]
+    },
+    {
+      "plate": 11,
+      "plate_code": "11",
+      "name": "Bilecik",
+      "region_id": "marmara",
+      "region_name": "Marmara Bölgesi",
+      "difficulty_tier": 3,
+      "meb_outcomes": [
+        "MEB-2018-HB.3.5.3",
+        "MEB-2018-SB.4.3.1",
+        "TYMM-2024-HB.3.4.1"
+      ],
+      "short_intro": "Bilecik, Osmanlı tarihinin filizlendiği yeşil vadileri ve şirin ilçeleriyle huzurlu bir şehirdir.",
+      "geographical": [
+        "Türkiye'de dört ayrı coğrafi bölgeye toprağı uzanan tek il olma özelliğini taşır.",
+        "Sakarya Nehri'nin bereketli vadileri ve yeşil ormanlık tepeleriyle çevrilidir."
+      ],
+      "historical": [
+        "Söğüt ilçesi, Osmanlı Devleti'nin temellerinin atıldığı kutlu tarihî topraklardır.",
+        "Şeyh Edebali ve Ertuğrul Gazi türbeleri her yıl binlerce ziyaretçiyi ağırlar."
+      ],
+      "regional": [
+        "Pazaryeri'nin meşhur bozası, ayva lokumu ve büzme tatlısı yöresel lezzetlerindendir.",
+        "Zengin mermer ocakları ve el emeği çömlekçilik geleneğiyle tanınır."
+      ],
+      "fun_fact": "Marmara, Ege, İç Anadolu ve Karadeniz bölgelerinin dördünde de toprağı bulunan tek ilimizdir!",
+      "hints": [
+        "Marmara Bölgesi'nin güneydoğusunda yer alan, dört bölgeye toprağı uzanan eşsiz bir ildir.",
+        "Söğüt ilçesi ile Şeyh Edebali Türbesi bu ilin en önemli tarihî değerleridir.",
+        "Pazaryeri bozası, ayva lokumu ve 11 plaka koduyla bilinir."
+      ]
+    },
+    {
+      "plate": 12,
+      "plate_code": "12",
+      "name": "Bingöl",
+      "region_id": "dogu-anadolu",
+      "region_name": "Doğu Anadolu Bölgesi",
+      "difficulty_tier": 3,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.3",
+        "MEB-2018-SB.4.3.5",
+        "TYMM-2024-SB.4.2.2"
+      ],
+      "short_intro": "Bingöl, göl üstünde süzülen yüzen adaları ve serin yaylalarıyla doğanın sürprizlerle dolu şehridir.",
+      "geographical": [
+        "Solhan'daki krater gölünde rüzgârla hareket eden doğal Yüzen Adalar görenleri şaşırtır.",
+        "Yüksek dağları, berrak akarsuları ve adını aldığı çok sayıdaki buzul gölüyle ünlüdür."
+      ],
+      "historical": [
+        "Urartular döneminden kalma eski yol izleri ve tarihî Kiğı Kalesi geçmişi anlatır.",
+        "Tarih boyunca Doğu Anadolu yaylalarının güvenli geçiş noktalarından biri olmuştur."
+      ],
+      "regional": [
+        "Ödüllü doğal çiçek balı, yayla kavurması ve çıtır gömme böreği çok beğenilir.",
+        "Yüksek yaylalarında hayvancılık ve ceviz yetiştiriciliği önemli yer tutar."
+      ],
+      "fun_fact": "Yüzen Adalar, gölün ortasında sal gibi kendi kendine hareket eden üç küçük yeşil kara parçasıdır!",
+      "hints": [
+        "Doğu Anadolu Bölgesi'nde, yüksek dağlar ve çok sayıda küçük gölle çevrili bir ildir.",
+        "Solhan ilçesindeki su üstünde hareket eden Yüzen Adalar bu ilde bulunur.",
+        "Ödüllü doğal balı, yayla kavurması ve 12 plaka koduyla tanınır."
+      ]
+    },
+    {
+      "plate": 13,
+      "plate_code": "13",
+      "name": "Bitlis",
+      "region_id": "dogu-anadolu",
+      "region_name": "Doğu Anadolu Bölgesi",
+      "difficulty_tier": 3,
+      "meb_outcomes": [
+        "MEB-2018-HB.3.5.3",
+        "MEB-2018-SB.4.3.3",
+        "TYMM-2024-SB.4.3.3"
+      ],
+      "short_intro": "Bitlis, krater gölü, tarihî taş eserleri ve beş minaresiyle Doğu'nun köklü kültür şehridir.",
+      "geographical": [
+        "Dünyanın en büyük krater göllerinden biri olan Nemrut Krater Gölü bu ilde yer alır.",
+        "Süphan Dağı'nın etekleri ile Türkiye'nin en büyük gölünün batı kıyısına uzanır."
+      ],
+      "historical": [
+        "Ahlat'taki Selçuklu Meydan Mezarlığı, dev taş oymalarıyla açık hava müzesini andırır.",
+        "El-Aman Hanı ve türkülere konu olan tarihî beş minaresi şehrin simgelerindendir."
+      ],
+      "regional": [
+        "Kuyuda ağır ağır pişen büryan kebabı, içli köftesi ve balı yöresel tatlarındandır.",
+        "Ahlat'ta ceviz ağacından oyulan el yapımı bastonlar ve iri cevizleri meşhurdur."
+      ],
+      "fun_fact": "Nemrut Krater Gölü'nün içinde aynı alanda hem buz gibi soğuk hem de sıcak su gölleri yan yanadır!",
+      "hints": [
+        "Doğu Anadolu Bölgesi'nde, Türkiye'nin en büyük gölünün batı kıyısında yer alır.",
+        "Nemrut Krater Gölü ve Ahlat Selçuklu Meydan Mezarlığı bu ilin gururudur.",
+        "Türkülere konu olan beş minaresi, büryan kebabı ve 13 plaka koduyla bilinir."
+      ]
+    },
+    {
+      "plate": 14,
+      "plate_code": "14",
+      "name": "Bolu",
+      "region_id": "karadeniz",
+      "region_name": "Karadeniz Bölgesi",
+      "difficulty_tier": 2,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.3",
+        "MEB-2018-SB.4.2.2",
+        "TYMM-2024-SB.4.2.2"
+      ],
+      "short_intro": "Bolu, rengârenk orman gölleri ve dünyaca ünlü usta aşçılarıyla doğa ve lezzet şehridir.",
+      "geographical": [
+        "Abant Gölü, Gölcük ve Yedigöller Milli Parkı her mevsim kartpostal gibi manzaralar sunar.",
+        "Köroğlu Dağları'nın gür çam ormanları ile Kartalkaya kayak merkezi bu ildedir."
+      ],
+      "historical": [
+        "Mudurnu ve Göynük ilçeleri geleneksel ahşap Osmanlı evleriyle zaman yolculuğu yaşatır.",
+        "Göynük'teki Akşemseddin Türbesi ve tarihî zafer kulesi önemli kültürel miraslardır."
+      ],
+      "regional": [
+        "Mengen ilçesi yüzyıllardır Türkiye'nin en maharetli aşçılarını yetiştirmesiyle ün kazanmıştır.",
+        "Kızılcık tarhanası, fındık şekeri ve nefis patatesi mutfağının sevilen lezzetlerindendir."
+      ],
+      "fun_fact": "Yedigöller Milli Parkı'ndaki yedi göl yer altından gizli su kanallarıyla birbirine bağlıdır!",
+      "hints": [
+        "Batı Karadeniz'de, büyük bölümü gür ormanlarla kaplı serin ve yeşil bir ildir.",
+        "Abant Gölü, Yedigöller Milli Parkı ve tarihî Göynük evleri bu ilde bulunur.",
+        "Mengenli usta aşçıları, Kartalkaya ve 14 plaka koduyla hemen tanınır."
+      ]
+    },
+    {
+      "plate": 15,
+      "plate_code": "15",
+      "name": "Burdur",
+      "region_id": "akdeniz",
+      "region_name": "Akdeniz Bölgesi",
+      "difficulty_tier": 3,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.3",
+        "MEB-2018-HB.3.5.3",
+        "TYMM-2024-SB.4.2.1"
+      ],
+      "short_intro": "Burdur, bembeyaz kumsallı Salda Gölü ve antik çeşmeleriyle Göller Yöresi'nin inci şehridir.",
+      "geographical": [
+        "Bembeyaz kumsalı ve turkuaz suyuyla hayranlık uyandıran Salda Gölü bu ilde yer alır.",
+        "Göller Yöresi'nde bulunur ve ziyarete açılan ilk mağaralardan İnsuyu Mağarası'na sahiptir."
+      ],
+      "historical": [
+        "Sagalassos Antik Kenti'ndeki Antoninler Çeşmesi'nden iki bin yıl sonra hâlâ su akar.",
+        "Kibyra Antik Kenti'ndeki görkemli stadyum ve mozaikler tarih meraklılarını büyüler."
+      ],
+      "regional": [
+        "Közde pişen şiş köftesi ve ağızda dağılan ceviz ezmesi yörenin sevilen tatlarıdır.",
+        "Teke Yöresi'nin neşeli sipsi müziği ve halk oyunları bayramlarda coşkuyla yaşatılır."
+      ],
+      "fun_fact": "Salda Gölü'ndeki beyaz mineraller, Mars gezegenindeki Jezero Krateri'nin yapısına çok benzer!",
+      "hints": [
+        "Akdeniz Bölgesi'nin Göller Yöresi bölümünde yer alan sakin ve güzel bir ildir.",
+        "Turkuaz sulu Salda Gölü, İnsuyu Mağarası ve Sagalassos Antik Kenti buradadır.",
+        "Ceviz ezmesi, şiş köftesi ve 15 plaka koduyla bilinir."
+      ]
+    },
+    {
+      "plate": 16,
+      "plate_code": "16",
+      "name": "Bursa",
+      "region_id": "marmara",
+      "region_name": "Marmara Bölgesi",
+      "difficulty_tier": 1,
+      "meb_outcomes": [
+        "MEB-2018-HB.3.5.3",
+        "MEB-2018-SB.4.2.2",
+        "TYMM-2024-SB.4.3.3"
+      ],
+      "short_intro": "Bursa, yemyeşil doğası, karlı Uludağ'ı ve köklü Osmanlı mirasıyla masalsı bir şehirdir.",
+      "geographical": [
+        "Kış sporlarının gözdesi Uludağ ile İznik ve Uluabat gölleri bu ilin doğa harikalarıdır.",
+        "Marmara Denizi kıyısından bereketli yeşil ovalara ve yüksek dağlara uzanan bir yapısı vardır."
+      ],
+      "historical": [
+        "Osmanlı Devleti'nin ilk başkenti olmuş, Ulu Cami ve Yeşil Türbe gibi eserlerle süslenmiştir.",
+        "700 yıllık renkli taş sokaklı Cumalıkızık köyü UNESCO Dünya Mirası Listesi'ndedir."
+      ],
+      "regional": [
+        "Tereyağlı iskender kebabı, tatlı kestane şekeri ve sulu şeftalisi çok meşhurdur.",
+        "Karagöz ile Hacivat gölge oyunu, İznik çinisi ve ipek dokumacılığı kültürel hazinesidir."
+      ],
+      "fun_fact": "Uludağ'a çıkan teleferik hattı, dokuz kilometrelik uzunluğuyla dünyanın en uzun teleferiklerindendir!",
+      "hints": [
+        "Marmara Bölgesi'nin güneyinde, yeşil doğası ve yüksek dağıyla tanınan büyük bir ildir.",
+        "Osmanlı'nın ilk başkenti olup Uludağ, Ulu Cami ve Cumalıkızık köyü buradadır.",
+        "Kestane şekeri, iskender kebabı, Karagöz-Hacivat ve 16 plaka koduyla bilinir."
+      ]
+    },
+    {
+      "plate": 17,
+      "plate_code": "17",
+      "name": "Çanakkale",
+      "region_id": "marmara",
+      "region_name": "Marmara Bölgesi",
+      "difficulty_tier": 1,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.2.4",
+        "MEB-2018-HB.3.5.3",
+        "TYMM-2024-HB.3.4.1"
+      ],
+      "short_intro": "Çanakkale, iki kıtayı kucaklayan masmavi boğazı ve kahramanlık destanıyla unutulmaz şehrimizdir.",
+      "geographical": [
+        "Hem Asya hem Avrupa kıtasında toprağı bulunur ve Ege ile Marmara'yı bağlayan boğaza sahiptir.",
+        "Türkiye'nin en büyük adası Gökçeada ile şirin Bozcaada bu ilin sınırları içindedir."
+      ],
+      "historical": [
+        "Gelibolu Yarımadası, 1915 yılında yazılan eşsiz birlik ve kahramanlık destanının mekânıdır.",
+        "Beş bin yıllık geçmişe sahip UNESCO mirası Troya Antik Kenti ve Assos buradadır."
+      ],
+      "regional": [
+        "Sıcak fırında kızaran peynir helvası, mis kokulu domatesi ve zeytinyağı çok sevilir.",
+        "Geleneksel renkli seramik işçiliği ve ayna çarşısı şehrin keyifli simgelerindendir."
+      ],
+      "fun_fact": "1915 yılında yapılan köprünün iki kulesi arasındaki açıklık 2023 metredir ve Cumhuriyet'in yüzüncü yılını simgeler!",
+      "hints": [
+        "Marmara Bölgesi'nin batısında, Asya ile Avrupa kıtalarında toprağı bulunan deniz şehridir.",
+        "Gelibolu Yarımadası, Troya Antik Kenti, Gökçeada ve Bozcaada bu ilde yer alır.",
+        "Peynir helvası, boğaz köprüsü ve 17 plaka koduyla gururla hatırlanır."
+      ]
+    },
+    {
+      "plate": 18,
+      "plate_code": "18",
+      "name": "Çankırı",
+      "region_id": "ic-anadolu",
+      "region_name": "İç Anadolu Bölgesi",
+      "difficulty_tier": 3,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.2.2",
+        "MEB-2018-SB.4.3.3",
+        "TYMM-2024-SB.4.3.3"
+      ],
+      "short_intro": "Çankırı, yer altındaki dev tuz mağarası ve dostluk dolu yâran geleneğiyle sıcacık bir şehirdir.",
+      "geographical": [
+        "Ilgaz Dağı Milli Parkı'nın güney eteklerinden bozkırlara uzanan doğal güzelliklere sahiptir.",
+        "Beş bin yıldır işletilen dev yer altı Tuz Mağarası pırıl pırıl galerileriyle büyüleyicidir."
+      ],
+      "historical": [
+        "Selçuklu döneminden kalma Taş Mescit ve tarihî Buğday Pazarı Medresesi çok değerlidir.",
+        "İstiklal Yolu'nun önemli duraklarından biri olarak Millî Mücadele'ye büyük destek vermiştir."
+      ],
+      "regional": [
+        "Dostluk, dayanışma ve müzikle yaşatılan Yâran geleneği UNESCO kültürel mirasıdır.",
+        "Doğal kaya tuzu lambaları, sarımsaklı eti ve tatlı kavunu yöreye özgüdür."
+      ],
+      "fun_fact": "Dev yer altı Tuz Mağarası'nın içi o kadar geniştir ki içinde sanat sergileri ve konserler düzenlenebilir!",
+      "hints": [
+        "İç Anadolu Bölgesi'nin kuzeyinde, Ilgaz Dağı eteklerine komşu bir ildir.",
+        "Beş bin yıllık dev yer altı Tuz Mağarası ve Selçuklu Taş Mescidi buradadır.",
+        "UNESCO mirası Yâran geleneği, kaya tuzu ve 18 plaka koduyla tanınır."
+      ]
+    },
+    {
+      "plate": 19,
+      "plate_code": "19",
+      "name": "Çorum",
+      "region_id": "karadeniz",
+      "region_name": "Karadeniz Bölgesi",
+      "difficulty_tier": 2,
+      "meb_outcomes": [
+        "MEB-2018-HB.3.5.3",
+        "MEB-2018-SB.4.2.2",
+        "TYMM-2024-SB.4.3.3"
+      ],
+      "short_intro": "Çorum, Hitit uygarlığının kadim başkenti ve çıtır sarı leblebisiyle tarih dolu bir şehirdir.",
+      "geographical": [
+        "Orta Karadeniz'in iç kesiminde Kızılırmak ve Yeşilırmak havzaları arasında yer alır.",
+        "Sarp kayalıklar arasında uzanan İncesu Kanyonu doğa yürüyüşçülerini kendine çeker."
+      ],
+      "historical": [
+        "UNESCO Dünya Mirası Hattuşa, 3500 yıl önce Hitit İmparatorluğu'nun görkemli başkentiydi.",
+        "Alacahöyük'teki güneş kursları ve Sfenksli Kapı Anadolu arkeolojisinin eşsiz hazineleridir."
+      ],
+      "regional": [
+        "Özel kavurma tekniğiyle hazırlanan taze çıtır leblebisi Türkiye'nin her köşesinde yenir.",
+        "Özel kazanda saatlerce pişen İskilip dolması ve el işi bakırcılığı çok meşhurdur."
+      ],
+      "fun_fact": "Dünyada bilinen ilk yazılı barış antlaşması olan Kadeş Antlaşması'nın kil tableti bu ildeki Hattuşa'da bulunmuştur!",
+      "hints": [
+        "Karadeniz Bölgesi'nin iç kesiminde, Kızılırmak havzasında yer alan köklü bir ildir.",
+        "Hititlerin başkenti Hattuşa ve Alacahöyük bu ilin sınırları içindedir.",
+        "Çıtır sarı leblebisi, İskilip dolması ve 19 plaka koduyla hemen hatırlanır."
+      ]
+    },
+    {
+      "plate": 20,
+      "plate_code": "20",
+      "name": "Denizli",
+      "region_id": "ege",
+      "region_name": "Ege Bölgesi",
+      "difficulty_tier": 1,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.3",
+        "MEB-2018-HB.3.5.3",
+        "TYMM-2024-SB.4.2.2"
+      ],
+      "short_intro": "Denizli, pamuk gibi bembeyaz travertenleri ve uzun ötüşlü horozuyla Ege'nin parlayan yıldızıdır.",
+      "geographical": [
+        "Şifalı sıcak suların oluşturduğu bembeyaz Pamukkale travertenleri UNESCO doğa harikasıdır.",
+        "Ege Bölgesi'nin en yüksek zirvesi olan Honaz Dağı ve Büyük Menderes vadisi buradadır."
+      ],
+      "historical": [
+        "Pamukkale'nin hemen üstündeki Hierapolis Antik Kenti binlerce yıllık şifa merkeziydi.",
+        "Laodikeia ve Tripolis antik kentleri görkemli sütunlu caddeleriyle tarih anlatır."
+      ],
+      "regional": [
+        "Uzun ve ahenkli ötüşüyle meşhur rengârenk horozu şehrin en sevimli simgesidir.",
+        "Yumuşacık pamuklu havluları, Buldan bezi dokumaları ve tandır kebabı dünyaca ünlüdür."
+      ],
+      "fun_fact": "Pamukkale travertenleri bembeyaz kar yığınlarına benzese de üzerinden akan sular yıl boyu sıcacıktır!",
+      "hints": [
+        "Ege Bölgesi'nin iç kesiminde, şifalı termal sularıyla ünlü bir ildir.",
+        "Pamukkale'nin bembeyaz travertenleri ve Hierapolis Antik Kenti bu ilde yer alır.",
+        "Uzun ötüşlü horozu, pamuklu havluları ve 20 plaka koduyla kolayca bilinir."
+      ]
+    },
+    {
+      "plate": 21,
+      "plate_code": "21",
+      "name": "Diyarbakır",
+      "region_id": "guneydogu-anadolu",
+      "region_name": "Güneydoğu Anadolu Bölgesi",
+      "difficulty_tier": 2,
+      "meb_outcomes": [
+        "MEB-2018-HB.3.5.3",
+        "MEB-2018-SB.4.3.3",
+        "TYMM-2024-SB.4.3.3"
+      ],
+      "short_intro": "Diyarbakır, görkemli taş surları, yeşil bahçeleri ve dev karpuzlarıyla binlerce yıllık kültür şehridir.",
+      "geographical": [
+        "Dicle Nehri kıyısındaki bereketli Hevsel Bahçeleri sekiz bin yıldır şehri beslemektedir.",
+        "Geniş ovaları ve siyah bazalt taşlı Karacadağ volkanik kütlesiyle özgün bir doğası vardır."
+      ],
+      "historical": [
+        "UNESCO Dünya Mirası dev bazalt taş surları, dünyanın en uzun ve sağlam surlarındandır.",
+        "On Gözlü Köprü, Anadolu'nun en eski camilerinden Ulu Cami ve Hasan Paşa Hanı buradadır."
+      ],
+      "regional": [
+        "Bazen bir çocuğun kucağına sığmayacak kadar büyüyen tatlı karpuzu dünyaca meşhurdur.",
+        "Çıtır burma kadayıfı, ciğer kebabı ve gönüllere dokunan halk müziği kültürü çok sevilir."
+      ],
+      "fun_fact": "Tarihî On Gözlü Köprü'nün tam on tane kemeri vardır ve yaklaşık bin yıldır Dicle Nehri'ni süsler!",
+      "hints": [
+        "Güneydoğu Anadolu Bölgesi'nde, Dicle Nehri kıyısında kurulu kadim bir ildir.",
+        "UNESCO mirası dev bazalt surları, Hevsel Bahçeleri ve On Gözlü Köprü buradadır.",
+        "Dev tatlı karpuzu, burma kadayıfı ve 21 plaka koduyla hemen tanınır."
+      ]
+    },
+    {
+      "plate": 22,
+      "plate_code": "22",
+      "name": "Edirne",
+      "region_id": "marmara",
+      "region_name": "Marmara Bölgesi",
+      "difficulty_tier": 2,
+      "meb_outcomes": [
+        "MEB-2018-HB.3.5.3",
+        "MEB-2018-SB.4.2.2",
+        "TYMM-2024-SB.4.3.3"
+      ],
+      "short_intro": "Edirne, Avrupa'ya açılan tarihî köprüleri ve zarif Selimiye Camii ile Trakya'nın gururudur.",
+      "geographical": [
+        "Meriç, Tunca ve Arda nehirlerinin buluştuğu bereketli Trakya ovalarında yer alır.",
+        "Türkiye'nin en batı ucunda olup hem Yunanistan hem de Bulgaristan'a sınırı vardır."
+      ],
+      "historical": [
+        "Mimar Sinan'ın ustalık eserim dediği UNESCO mirası Selimiye Camii bu şehirde yükselir.",
+        "Osmanlı'ya uzun yıllar başkentlik yapmış, II. Bayezid Külliyesi'nde müzikle şifa verilmiştir."
+      ],
+      "regional": [
+        "660 yılı aşkın süredir düzenlenen Kırkpınar Yağlı Güreşleri UNESCO kültürel mirasıdır.",
+        "İncecik tava ciğeri, badem ezmesi ve gerçek meyveye benzeyen mis kokulu sabunları ünlüdür."
+      ],
+      "fun_fact": "Beş yüz yıl önce buradaki tarihî hastanede hastalar su sesi ve güzel müzik dinletilerek iyileştirilirdi!",
+      "hints": [
+        "Marmara Bölgesi'nin en batısında, Meriç ve Tunca nehirlerinin aktığı sınır ilidir.",
+        "Mimar Sinan'ın ustalık eseri Selimiye Camii ve Kırkpınar çayırı bu ilde bulunur.",
+        "Tava ciğeri, badem ezmesi, meyve sabunları ve 22 plaka koduyla bilinir."
+      ]
+    },
+    {
+      "plate": 23,
+      "plate_code": "23",
+      "name": "Elazığ",
+      "region_id": "dogu-anadolu",
+      "region_name": "Doğu Anadolu Bölgesi",
+      "difficulty_tier": 3,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.2.2",
+        "MEB-2018-SB.4.3.3",
+        "TYMM-2024-SB.4.3.3"
+      ],
+      "short_intro": "Elazığ, mavi gölleri, tarihî Harput kalesi ve ışıl ışıl çayda çıra oyunuyla neşeli bir şehirdir.",
+      "geographical": [
+        "Fırat Nehri üzerindeki dev Keban Baraj Gölü ve doğal Hazar Gölü ile yarımadayı andırır.",
+        "Doğal gölleri sayesinde çevresindeki illere göre daha ılıman ve verimli ovalara sahiptir."
+      ],
+      "historical": [
+        "Yüksek tepedeki tarihî Harput Kalesi ve hafif eğik minareli Harput Ulu Camii çok eskidir.",
+        "Palu Kalesi ve tarihî taş köprüleri binlerce yıllık Anadolu kültürünü yansıtır."
+      ],
+      "regional": [
+        "Ellerde yanan mumlarla oynanan Çayda Çıra halk oyunu tüm dünyada beğeni toplar.",
+        "Cevizli sucuk orcik, Ağın leblebisi ve iri taneli öküzgözü üzümü çok sevilir."
+      ],
+      "fun_fact": "Harput Ulu Camii'nin minaresi İtalya'daki ünlü Pisa Kulesi'nden bile biraz daha eğiktir!",
+      "hints": [
+        "Doğu Anadolu Bölgesi'nde, Keban Baraj Gölü ve Hazar Gölü ile çevrili bir ildir.",
+        "Yüksek tepedeki Harput Kalesi ve eğik minareli Ulu Camii bu ilde yer alır.",
+        "Mumlarla oynanan Çayda Çıra oyunu, orcik ve 23 plaka koduyla tanınır."
+      ]
+    },
+    {
+      "plate": 24,
+      "plate_code": "24",
+      "name": "Erzincan",
+      "region_id": "dogu-anadolu",
+      "region_name": "Doğu Anadolu Bölgesi",
+      "difficulty_tier": 3,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.3",
+        "MEB-2018-SB.4.3.5",
+        "TYMM-2024-SB.4.2.2"
+      ],
+      "short_intro": "Erzincan, buz gibi şelaleleri, kanyonları ve bakır ustalarıyla Doğu'nun düzenli ve ferah şehridir.",
+      "geographical": [
+        "Fırat'ın kolu Karasu Nehri'nin suladığı geniş ova, Munzur ve Keşiş dağlarıyla çevrilidir.",
+        "Kışın donarak buz sarkıtları oluşturan Girlevik Şelalesi ve Kemaliye Karanlık Kanyon buradadır."
+      ],
+      "historical": [
+        "Altıntepe Urartu Kalesi ve Tercan'daki zarif Mama Hatun Külliyesi önemli tarihî eserlerdir.",
+        "Tarihî İpek Yolu üzerindeki Kemaliye evleri özgün ahşap mimarisiyle hayranlık uyandırır."
+      ],
+      "regional": [
+        "Yüksek yaylalarda olgunlaşan nefis tulum peyniri ve tatlı cimin üzümü çok meşhurdur.",
+        "El emeği oymalı bakır işlemeciliği ve çıtır ketesi nesilden nesle aktarılır."
+      ],
+      "fun_fact": "Kemaliye'deki Taş Yol, yöre halkının tam 132 yıl boyunca kayaları el emeğiyle oymasıyla açılmıştır!",
+      "hints": [
+        "Doğu Anadolu Bölgesi'nin batısında, Karasu Nehri kıyısındaki geniş ovada yer alır.",
+        "Girlevik Şelalesi, Karanlık Kanyon ve Mama Hatun Külliyesi bu ilde bulunur.",
+        "Meşhur tulum peyniri, bakır işçiliği ve 24 plaka koduyla bilinir."
+      ]
+    },
+    {
+      "plate": 25,
+      "plate_code": "25",
+      "name": "Erzurum",
+      "region_id": "dogu-anadolu",
+      "region_name": "Doğu Anadolu Bölgesi",
+      "difficulty_tier": 1,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.2.4",
+        "MEB-2018-SB.4.3.3",
+        "TYMM-2024-HB.3.4.1"
+      ],
+      "short_intro": "Erzurum, karlı Palandöken zirvesi, tarihî medreseleri ve sımsıcak misafirperverliğiyle Doğu'nun incisi şehirdir.",
+      "geographical": [
+        "Kış sporlarının gözdesi Palandöken Dağı ve görkemli Tortum Şelalesi bu ilde yer alır.",
+        "Kızıl renkli Narman Peribacaları ve serin yüksek yaylalarıyla etkileyici bir doğası vardır."
+      ],
+      "historical": [
+        "Temmuz 1919'da Atatürk'ün başkanlığında toplanan tarihî kongre Millî Mücadele'ye yön vermiştir.",
+        "Çifte Minareli Medrese, Yakutiye Medresesi ve Üç Kümbetler Selçuklu sanatının şaheserleridir."
+      ],
+      "regional": [
+        "Yatık şişte pişen cağ kebabı ve çıtır kadayıf dolması sofraların en sevilen tatlarıdır.",
+        "Parlak siyah oltu taşı takı sanatı ve el ele tutuşularak oynanan bar oyunu çok ünlüdür."
+      ],
+      "fun_fact": "Oltu taşı yer altından çıkarıldığında yumuşaktır; ustalar işledikçe havayla buluşup pırıl pırıl sertleşir!",
+      "hints": [
+        "Doğu Anadolu Bölgesi'nin en büyük illerinden biri olup yüksek ve karlı dağlarıyla bilinir.",
+        "Palandöken Kayak Merkezi, Çifte Minareli Medrese ve 1919 kongresi bu ilde yer alır.",
+        "Cağ kebabı, kadayıf dolması, oltu taşı ve 25 plaka koduyla hemen tanınır."
+      ]
+    },
+    {
+      "plate": 26,
+      "plate_code": "26",
+      "name": "Eskişehir",
+      "region_id": "ic-anadolu",
+      "region_name": "İç Anadolu Bölgesi",
+      "difficulty_tier": 1,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.2.2",
+        "MEB-2018-HB.3.5.3",
+        "TYMM-2024-SB.4.3.3"
+      ],
+      "short_intro": "Eskişehir, Porsuk Çayı, rengârenk Odunpazarı evleri ve neşeli parklarıyla çocukların bayıldığı şehirdir.",
+      "geographical": [
+        "Şehrin kalbinden geçen Porsuk Çayı üzerinde rengârenk tekneler ve köprüler bulunur.",
+        "Sakarya Nehri'nin berrak kaynağının doğduğu Sakaryabaşı bu ilin sınırları içindedir."
+      ],
+      "historical": [
+        "Sevgi ve hoşgörü şairi Yunus Emre'nin diyarı olup tarihî Odunpazarı evleriyle ünlüdür.",
+        "Friglerin kayalara oyduğu görkemli Midas Anıtı ve Türkiye'nin ilk yerli otomobili Devrim buradadır."
+      ],
+      "regional": [
+        "Bembeyaz lületaşından yapılan zarif süs eşyaları dünyanın dört bir yanına ulaşır.",
+        "Sıcacık çıtır çibörek, tel tel met helvası ve balaban köfte en sevilen lezzetlerindendir."
+      ],
+      "fun_fact": "Sazova Parkı'ndaki dev Masal Şatosu'nun kuleleri, Türkiye'nin farklı şehirlerindeki ünlü kulelerden esinlenmiştir!",
+      "hints": [
+        "İç Anadolu Bölgesi'nin kuzeybatısında, modern parkları ve üniversiteleriyle canlı bir ildir.",
+        "Porsuk Çayı, rengârenk Odunpazarı evleri ve Yunus Emre'nin diyarı buradadır.",
+        "Beyaz lületaşı, çibörek, met helvası ve 26 plaka koduyla kolayca bilinir."
+      ]
+    },
+    {
+      "plate": 27,
+      "plate_code": "27",
+      "name": "Gaziantep",
+      "region_id": "guneydogu-anadolu",
+      "region_name": "Güneydoğu Anadolu Bölgesi",
+      "difficulty_tier": 1,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.2.2",
+        "MEB-2018-SB.4.2.4",
+        "TYMM-2024-SB.4.3.3"
+      ],
+      "short_intro": "Gaziantep, altın fıstıklı baklavası, eşsiz mozaikleri ve kahramanlık tarihiyle lezzet başkentidir.",
+      "geographical": [
+        "Doğusundan Fırat Nehri geçer; güney ve orta kesimlerinde geniş fıstık ve zeytin bahçeleri uzanır.",
+        "Akdeniz ile Güneydoğu ikliminin geçiş noktasında yer aldığı için tarıma çok elverişlidir."
+      ],
+      "historical": [
+        "Zeugma Mozaik Müzesi'ndeki ünlü Çingene Kızı mozaiği tüm dünyadan ziyaretçiler çeker.",
+        "Millî Mücadele'de gösterdiği büyük dayanışma ve cesaretle TBMM'den Gazi unvanını almıştır."
+      ],
+      "regional": [
+        "UNESCO Yaratıcı Gastronomi Şehri olup incecik fıstıklı baklavası ve katmeri dünyaca ünlüdür.",
+        "El yapımı renkli yemeni ayakkabıları, sedef kakma ve bakır işçiliği ustalıkla yaşatılır."
+      ],
+      "fun_fact": "Zeugma Mozaik Müzesi, dünyanın en büyük ve en zengin antik mozaik müzelerinden biridir!",
+      "hints": [
+        "Güneydoğu Anadolu Bölgesi'nin batısında, fıstık bahçeleriyle süslü büyük bir ildir.",
+        "Zeugma Mozaik Müzesi, Rumkale ve Millî Mücadele'deki Gazi unvanıyla bilinir.",
+        "Dünyaca ünlü fıstıklı baklavası, katmeri ve 27 plaka koduyla hemen tanınır."
+      ]
+    },
+    {
+      "plate": 28,
+      "plate_code": "28",
+      "name": "Giresun",
+      "region_id": "karadeniz",
+      "region_name": "Karadeniz Bölgesi",
+      "difficulty_tier": 2,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.3",
+        "MEB-2018-SB.4.3.5",
+        "TYMM-2024-SB.4.2.2"
+      ],
+      "short_intro": "Giresun, yemyeşil fındık bahçeleri, masmavi adası ve kirazın ana vatanı olan güzel şehirdir.",
+      "geographical": [
+        "Karadeniz'de üzerinde tarihî kalıntılar bulunan tek ada bu ilin açıklarında yer alır.",
+        "Kümbet ve Kulakkaya yaylaları ile turkuaz renkli Kuzalan Mavi Gölü doğa harikasıdır."
+      ],
+      "historical": [
+        "Kiraz meyvesinin antik çağda buradan tüm dünyaya yayıldığı ve adını buradan aldığı bilinir.",
+        "Zeytinlik Mahallesi'ndeki tarihî evler ve sarp kayalık üzerindeki kalesi çok eskidir."
+      ],
+      "regional": [
+        "Dünyanın en lezzetli tombul fındıkları bu ilin dik ve yeşil yamaçlarında yetişir.",
+        "Karalahana çorbası, fındık ezmesi ve kemençe eşliğinde horon yöre kültürünü yaşatır."
+      ],
+      "fun_fact": "Kuzalan'daki Mavi Göl, kireç taşları ve sodalı sular sayesinde yaz aylarında turkuaz rengine bürünür!",
+      "hints": [
+        "Doğu Karadeniz kıyısında, dik yeşil yamaçları ve serin yaylalarıyla bilinen bir ildir.",
+        "Karadeniz'in tek adası, Kuzalan Mavi Gölü ve kirazın dünyaya yayıldığı topraklar buradadır.",
+        "En kaliteli tombul fındığı, Kümbet Yaylası ve 28 plaka koduyla tanınır."
+      ]
+    },
+    {
+      "plate": 29,
+      "plate_code": "29",
+      "name": "Gümüşhane",
+      "region_id": "karadeniz",
+      "region_name": "Karadeniz Bölgesi",
+      "difficulty_tier": 3,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.3",
+        "MEB-2018-SB.4.2.2",
+        "TYMM-2024-SB.4.2.1"
+      ],
+      "short_intro": "Gümüşhane, rengârenk mağaraları, yüksek geçitleri ve cevizli pestiliyle tatlı bir Karadeniz şehridir.",
+      "geographical": [
+        "Sarkıt ve dikitleriyle ünlü Karaca Mağarası yer altındaki bir sarayı andırır.",
+        "Zigana Dağı geçidi, Harşit Çayı vadisi, Limni Gölü ve Tomara Şelalesi bu ildedir."
+      ],
+      "historical": [
+        "Eski çağlardan beri zengin gümüş madenleriyle tanınmış ve adını bu değerli madenden almıştır.",
+        "Süleymaniye Mahallesi, Santa Harabeleri ve tarihî taş köprüleri geçmişe ışık tutar."
+      ],
+      "regional": [
+        "Dut pekmezi, bal ve cevizle yapılan nefis pestil ile kömesi Türkiye çapında sevilir.",
+        "Kuşburnu marmeladı, siron yemeği ve mis kokulu yayla elmaları çok meşhurdur."
+      ],
+      "fun_fact": "Tomara Şelalesi'nin suları, tek bir yerden değil kayaların arasından çıkan kırk ayrı gözden dökülür!",
+      "hints": [
+        "Doğu Karadeniz'in iç kesiminde, Zigana Dağı ve yüksek vadiler arasında yer alır.",
+        "Renkli sarkıtlarıyla ünlü Karaca Mağarası ve kırk gözlü Tomara Şelalesi buradadır.",
+        "Cevizli pestili, kömesi, kuşburnu marmeladı ve 29 plaka koduyla bilinir."
+      ]
+    },
+    {
+      "plate": 30,
+      "plate_code": "30",
+      "name": "Hakkari",
+      "region_id": "dogu-anadolu",
+      "region_name": "Doğu Anadolu Bölgesi",
+      "difficulty_tier": 3,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.3",
+        "MEB-2018-SB.4.2.2",
+        "TYMM-2024-SB.4.2.2"
+      ],
+      "short_intro": "Hakkari, gökyüzüne yükselen buzul dağları ve eşsiz ters laleleriyle doğanın görkemli şehridir.",
+      "geographical": [
+        "Cilo-Sat Dağları'nda dört bin metreyi aşan zirveler, buzullar ve berrak buzul gölleri vardır.",
+        "Derin vadilerden coşkuyla akan Zap Suyu ve endemik ters lale çiçekleri burayı süsler."
+      ],
+      "historical": [
+        "Gevaruk Vadisi'ndeki binlerce yıllık kaya resimleri ilk çağ insanlarının yaşamını gösterir.",
+        "Tarihî Meydan Medresesi ve taş kemer köprüleri yörenin köklü geçmişini yaşatır."
+      ],
+      "regional": [
+        "Doğal kök boyalarla dokunan geometrik desenli el yapımı kilimleri sanat eseri gibidir.",
+        "Yüksek çiçekli yaylaların organik balı, doğaba yemeği ve coşkulu halayları meşhurdur."
+      ],
+      "fun_fact": "Sadece ilkbaharda açan turuncu ters laleler, boyunlarını yere eğdiği için ağlayan gelin diye de anılır!",
+      "hints": [
+        "Doğu Anadolu Bölgesi'nin en güneydoğu köşesinde, çok yüksek dağlarla çevrili bir ildir.",
+        "Cilo-Sat Buzul Dağları Milli Parkı, Zap Suyu ve ters laleler bu ilde bulunur.",
+        "El dokuması kilimleri, yayla balı ve 30 plaka koduyla tanınır."
+      ]
+    },
+    {
+      "plate": 31,
+      "plate_code": "31",
+      "name": "Hatay",
+      "region_id": "akdeniz",
+      "region_name": "Akdeniz Bölgesi",
+      "difficulty_tier": 2,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.2.2",
+        "MEB-2018-HB.3.5.3",
+        "TYMM-2024-HB.3.4.1"
+      ],
+      "short_intro": "Hatay, hoşgörü kültürü, eşsiz mozaikleri ve çıtır künefesiyle Akdeniz'in en güneydeki incisi şehirdir.",
+      "geographical": [
+        "Türkiye'nin en güney noktasına sahip olup Asi Nehri ve verimli Amik Ovası buradadır.",
+        "Amanos Dağları ile caretta caretta kaplumbağalarının yuvaladığı uzun Samandağ sahili öne çıkar."
+      ],
+      "historical": [
+        "Elle oyulmuş dev Roma mühendislik harikası Titus Tüneli ve St. Pierre Kilisesi buradadır.",
+        "Anadolu'nun en eski camilerinden Habib-i Neccar Camii ve zengin mozaik müzesi ünlüdür."
+      ],
+      "regional": [
+        "UNESCO Gastronomi Şehri olup sıcacık uzayan peynirli künefesi ve humusu çok meşhurdur.",
+        "Mis kokulu doğal defne sabunu, çıtır kabak tatlısı ve ipek dokumacılığıyla tanınır."
+      ],
+      "fun_fact": "Titus Tüneli, bundan yaklaşık iki bin yıl önce sel sularını yönlendirmek için tamamen insan gücüyle kayalara oyulmuştur!",
+      "hints": [
+        "Akdeniz Bölgesi'nin en güney ucunda, Asi Nehri ve Amik Ovası'yla çevrili bir ildir.",
+        "Dev Titus Tüneli, Habib-i Neccar Camii ve ünlü mozaik müzesi bu ilde yer alır.",
+        "Sıcacık peynirli künefesi, defne sabunu ve 31 plaka koduyla hemen bilinir."
+      ]
+    },
+    {
+      "plate": 32,
+      "plate_code": "32",
+      "name": "Isparta",
+      "region_id": "akdeniz",
+      "region_name": "Akdeniz Bölgesi",
+      "difficulty_tier": 2,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.3",
+        "MEB-2018-SB.4.3.5",
+        "TYMM-2024-SB.4.2.2"
+      ],
+      "short_intro": "Isparta, mis kokulu pembe gül bahçeleri ve mor lavanta tarlalarıyla çiçekler diyarıdır.",
+      "geographical": [
+        "Günün farklı saatlerinde renk değiştiren Eğirdir Gölü ve Kovada Gölü Milli Parkı buradadır.",
+        "Davraz Dağı kayak merkezi ve Kuyucak köyünün mor lavanta tarlaları göz kamaştırır."
+      ],
+      "historical": [
+        "Yalvaç'taki Pisidia Antiokheia ve Adada antik kentleri taş sütunlarıyla geçmişi anlatır.",
+        "Selçuklu döneminden kalma Ertokuş Medresesi ve tarihî bedesteni önemli eserlerdendir."
+      ],
+      "regional": [
+        "Dünya gül yağı üretiminin büyük bölümünü karşılar; gül suyu ve gül lokumu çok sevilir.",
+        "El dokuması dayanıklı halıları, sulu elmaları ve kabune pilavı yöreye özgüdür."
+      ],
+      "fun_fact": "Sadece bir kilogram saf gül yağı elde edebilmek için yaklaşık dört ton pembe gül yaprağı toplanır!",
+      "hints": [
+        "Akdeniz Bölgesi'nin Göller Yöresi'nde, mis kokulu çiçek bahçeleriyle ünlü bir ildir.",
+        "Yedi renkli Eğirdir Gölü, Kovada Milli Parkı ve Kuyucak lavanta tarlaları buradadır.",
+        "Pembe gül bahçeleri, gül lokumu, halıları ve 32 plaka koduyla tanınır."
+      ]
+    },
+    {
+      "plate": 33,
+      "plate_code": "33",
+      "name": "Mersin",
+      "region_id": "akdeniz",
+      "region_name": "Akdeniz Bölgesi",
+      "difficulty_tier": 2,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.3",
+        "MEB-2018-SB.4.3.5",
+        "TYMM-2024-SB.4.2.1"
+      ],
+      "short_intro": "Mersin, uzun Akdeniz sahilleri, ada kalesi ve limon bahçeleriyle güneşli bir liman şehridir.",
+      "geographical": [
+        "Cennet ve Cehennem Obrukları ile yüzlerce kuş türünü barındıran Göksu Deltası bu ildedir.",
+        "Uzun kumlu Akdeniz kıyıları, büyük limanı ve serin Toros yaylalarıyla dikkat çeker."
+      ],
+      "historical": [
+        "Denizin ortasındaki küçük adada yükselen Kızkalesi masallardaki şatoları andırır.",
+        "Tarsus'taki tarihî Kleopatra Kapısı, Ashab-ı Kehf ve Alahan Manastırı çok değerlidir."
+      ],
+      "regional": [
+        "İnce doğranmış baharatlı tantuni, havuçlu cezerye ve köpüklü kerebiç tatlısı meşhurdur.",
+        "Türkiye'nin en çok limon, muz ve çilek yetiştiren bereketli tarım şehirlerindendir."
+      ],
+      "fun_fact": "Denizin ortasındaki Kızkalesi'ne sahilden yüzerek ya da kısa bir deniz bisikleti turuyla ulaşabilirsiniz!",
+      "hints": [
+        "Akdeniz Bölgesi'nde, uzun sahili ve büyük uluslararası limanıyla öne çıkan bir ildir.",
+        "Deniz ortasındaki Kızkalesi ile Cennet ve Cehennem Obrukları bu ilde yer alır.",
+        "Lezzetli tantunisi, cezeryesi, limon bahçeleri ve 33 plaka koduyla bilinir."
+      ]
+    },
+    {
+      "plate": 34,
+      "plate_code": "34",
+      "name": "İstanbul",
+      "region_id": "marmara",
+      "region_name": "Marmara Bölgesi",
+      "difficulty_tier": 1,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.1",
+        "MEB-2018-HB.3.5.3",
+        "TYMM-2024-SB.4.2.1"
+      ],
+      "short_intro": "İstanbul, Asya ile Avrupa'yı kucaklayan masmavi boğazı ve eşsiz tarihiyle dünyanın göz bebeğidir.",
+      "geographical": [
+        "Asya ve Avrupa kıtaları üzerine kurulu tek büyük metropol olup iki kıtayı köprülerle birleştirir.",
+        "Masmavi boğazı, Haliç, Prens Adaları ve Karadeniz ile Marmara'ya kıyıları vardır."
+      ],
+      "historical": [
+        "Roma, Bizans ve Osmanlı imparatorluklarına yüzyıllarca başkentlik yapmış eşsiz bir tarih hazinesidir.",
+        "Ayasofya, Topkapı Sarayı, Galata Kulesi, Kız Kulesi ve Kapalıçarşı dünyaca ünlüdür."
+      ],
+      "regional": [
+        "Vapurda martılara simit atmak, sahilde taze balık ekmek yemek ve Vefa bozası içmek gelenektir.",
+        "Baharda parkları süsleyen rengârenk laleler şehrin en zarif simgelerindendir."
+      ],
+      "fun_fact": "Marmaray treni sayesinde boğazın altındaki tünelden geçip sadece dört dakikada kıta değiştirebilirsiniz!",
+      "hints": [
+        "Marmara Bölgesi'nde yer alır ve hem Asya hem Avrupa kıtasında toprağı bulunan en kalabalık ildir.",
+        "Ayasofya, Topkapı Sarayı, Galata Kulesi ve Kız Kulesi bu büyüleyici şehirde bulunur.",
+        "Asma köprüleri, vapurları ve 34 plaka koduyla tüm dünyada tanınır."
+      ]
+    },
+    {
+      "plate": 35,
+      "plate_code": "35",
+      "name": "İzmir",
+      "region_id": "ege",
+      "region_name": "Ege Bölgesi",
+      "difficulty_tier": 1,
+      "meb_outcomes": [
+        "MEB-2018-HB.3.5.3",
+        "MEB-2018-SB.4.2.4",
+        "TYMM-2024-SB.4.3.3"
+      ],
+      "short_intro": "İzmir, meltem rüzgârı, tarihî saat kulesi ve antik şehirleriyle Ege'nin neşeli inci şehridir.",
+      "geographical": [
+        "Ege Denizi'nin doğusunda geniş bir körfez etrafında kurulmuş, Çeşme ve Urla yarımadalarına uzanır.",
+        "Gediz Deltası'ndaki Kuş Cenneti pembe flamingoların en önemli yaşam alanlarından biridir."
+      ],
+      "historical": [
+        "UNESCO Dünya Mirası Efes Antik Kenti'ndeki Celsus Kütüphanesi ve Bergama dünyaca ünlüdür.",
+        "Konak Meydanı'ndaki zarif Saat Kulesi ve 9 Eylül 1922 kurtuluş sevinci şehrin simgesidir."
+      ],
+      "regional": [
+        "Kahvaltıların gözdesi çıtır boyoz, susamlı gevrek, kumru ve şerbetli lokma çok sevilir.",
+        "Zeytinyağlı taze ot yemekleri ve Kordon boyunda gün batımı izlemek şehir kültürüdür."
+      ],
+      "fun_fact": "Efes Antik Kenti'ndeki büyük tiyatro o kadar ustaca yapılmıştır ki sahnede fısıldayan biri en üst sıradan bile duyulur!",
+      "hints": [
+        "Ege Bölgesi'nin en büyük ili olup masmavi körfezi ve ılık meltemiyle bilinir.",
+        "Efes Antik Kenti, Bergama ve Konak Saat Kulesi bu ilin en ünlü yapılarıdır.",
+        "Çıtır boyozu, kumrusu, gevreği ve 35 plaka koduyla hemen tanınır."
+      ]
+    },
+    {
+      "plate": 36,
+      "plate_code": "36",
+      "name": "Kars",
+      "region_id": "dogu-anadolu",
+      "region_name": "Doğu Anadolu Bölgesi",
+      "difficulty_tier": 2,
+      "meb_outcomes": [
+        "MEB-2018-HB.3.5.3",
+        "MEB-2018-SB.4.3.3",
+        "TYMM-2024-SB.4.2.2"
+      ],
+      "short_intro": "Kars, kristal karları, masalsı donmuş gölü ve Doğu Ekspresi'yle kışın en büyülü şehridir.",
+      "geographical": [
+        "Kışın yüzeyi tamamen buz tutan Çıldır Gölü'nde atlı kızaklarla keyifli geziler yapılır.",
+        "Sarıkamış'ın kristal karlı sarıçam ormanları ve geniş yüksek yaylaları doğa harikasıdır."
+      ],
+      "historical": [
+        "UNESCO Dünya Mirası Ani Ören Yeri, bin yıllık görkemli taş yapılarıyla tarihe açılır.",
+        "Geniş düzenli caddeleri, Baltık mimarili kesme taş binaları ve yüksek kalesi çok etkileyicidir."
+      ],
+      "regional": [
+        "Özel olarak olgunlaştırılan eski kaşar peyniri, gravyer peyniri ve çiçek balı dünyaca ünlüdür.",
+        "Kış sofralarının geleneksel kaz eti yemeği ve âşık atışmaları kültürü yaşatır."
+      ],
+      "fun_fact": "Ankara'dan kalkan ünlü Doğu Ekspresi treni, bin üç yüz kilometrelik harika yolculuğunu bu şehirde tamamlar!",
+      "hints": [
+        "Doğu Anadolu Bölgesi'nin kuzeydoğusunda, kışları uzun ve bembeyaz karlı geçen bir ildir.",
+        "UNESCO mirası Ani Ören Yeri, Sarıkamış ormanları ve donan Çıldır Gölü buradadır.",
+        "Eski kaşarı, gravyer peyniri, Doğu Ekspresi ve 36 plaka koduyla bilinir."
+      ]
+    },
+    {
+      "plate": 37,
+      "plate_code": "37",
+      "name": "Kastamonu",
+      "region_id": "karadeniz",
+      "region_name": "Karadeniz Bölgesi",
+      "difficulty_tier": 2,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.2.4",
+        "MEB-2018-SB.4.3.3",
+        "TYMM-2024-HB.3.4.1"
+      ],
+      "short_intro": "Kastamonu, derin kanyonları, ahşap konakları ve İstiklal Yolu'yla gurur dolu Karadeniz şehridir.",
+      "geographical": [
+        "Küre Dağları Milli Parkı'ndaki Valla ve Horma kanyonları ile Ilıca Şelalesi büyüleyicidir.",
+        "Karadeniz'e uzun kıyısı olup güneyinde kış sporları yapılan Ilgaz Dağı yükselir."
+      ],
+      "historical": [
+        "İnebolu kıyısından başlayan İstiklal Yolu, Millî Mücadele'nin fedakârlık simgesidir.",
+        "Çivi çakılmadan yapılan UNESCO mirası Mahmut Bey Camii ve tarihî konakları ünlüdür."
+      ],
+      "regional": [
+        "Taşköprü'nün aromalı sarımsağı, tel tel çekme helvası ve Tosya pirinci çok meşhurdur.",
+        "İnce hamurlu etli ekmeği, kuyu kebabı ve el oyma ahşap işçiliği yaşatılır."
+      ],
+      "fun_fact": "Horma Kanyonu'nda kayalara tutturulmuş üç kilometrelik ahşap yürüyüş yolu sizi doğrudan Ilıca Şelalesi'ne götürür!",
+      "hints": [
+        "Batı Karadeniz'de, Küre ve Ilgaz dağları arasında uzanan gür ormanlı bir ildir.",
+        "Valla ve Horma kanyonları, İnebolu İstiklal Yolu ve ahşap direkli camisi buradadır.",
+        "Taşköprü sarımsağı, çekme helvası ve 37 plaka koduyla tanınır."
+      ]
+    },
+    {
+      "plate": 38,
+      "plate_code": "38",
+      "name": "Kayseri",
+      "region_id": "ic-anadolu",
+      "region_name": "İç Anadolu Bölgesi",
+      "difficulty_tier": 1,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.3",
+        "MEB-2018-HB.3.5.3",
+        "TYMM-2024-SB.4.3.3"
+      ],
+      "short_intro": "Kayseri, heybetli Erciyes Dağı, binlerce yıllık ticaret tarihi ve minik mantısıyla canlı bir şehirdir.",
+      "geographical": [
+        "İç Anadolu'nun en yüksek zirvesi olan karlı Erciyes Dağı bu ilin simgesidir.",
+        "Yüzlerce kuş türünün yaşadığı Sultan Sazlığı ve yüksek Kapuzbaşı Şelaleleri buradadır."
+      ],
+      "historical": [
+        "Kültepe-Kaniş'te Anadolu'nun en eski yazılı kil tabletleri bulunmuştur.",
+        "Gevher Nesibe Şifahanesi, sekiz yüz yıl önce kurulan dünyanın ilk tıp okullarındandır."
+      ],
+      "regional": [
+        "Bir kaşığa kırk tane sığacak kadar minik bükülen mantısı ve yağlaması çok sevilir.",
+        "Baharatlı pastırması, sucuğu ve rengârenk Bünyan halıları tüm ülkede ünlüdür."
+      ],
+      "fun_fact": "Büyük mimar Mimar Sinan bu ilin Ağırnas köyünde doğmuş ve ilk gözlemlerini buradaki taş evlerde yapmıştır!",
+      "hints": [
+        "İç Anadolu Bölgesi'nin doğusunda, büyük bir sönmüş volkanik dağın eteğinde yer alır.",
+        "Erciyes Kayak Merkezi, Kültepe tabletleri ve Gevher Nesibe Tıp Müzesi buradadır.",
+        "Minicik mantısı, pastırması, sucuğu ve 38 plaka koduyla hemen bilinir."
+      ]
+    },
+    {
+      "plate": 39,
+      "plate_code": "39",
+      "name": "Kırklareli",
+      "region_id": "marmara",
+      "region_name": "Marmara Bölgesi",
+      "difficulty_tier": 3,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.3",
+        "MEB-2018-SB.4.2.2",
+        "TYMM-2024-SB.4.2.2"
+      ],
+      "short_intro": "Kırklareli, su içindeki masalsı ormanları, mağaraları ve üzüm içeceğiyle huzurlu bir Trakya şehridir.",
+      "geographical": [
+        "İğneada Longoz Ormanları Milli Parkı, su içinde yükselen ağaçlarıyla Avrupa'da enderdir.",
+        "Istranca Dağları, berrak Karadeniz kıyıları ve Dupnisa Mağarası bu ilde bulunur."
+      ],
+      "historical": [
+        "Aşağıpınar Höyüğü sekiz bin yıllık köy yaşamını sergileyen önemli bir açık hava müzesidir.",
+        "Vize Antik Tiyatrosu ve Hızırbey Külliyesi Trakya'nın zengin tarihini yansıtır."
+      ],
+      "regional": [
+        "Üzüm ve hardal tohumuyla hazırlanan geleneksel hardaliye içeceği yöreye özgüdür.",
+        "Lezzetli beyaz peyniri, ızgara köftesi ve sarı ayçiçeği tarlalarıyla tanınır."
+      ],
+      "fun_fact": "Dupnisa Mağarası'nın içinden yer altı nehri akar ve kışın binlerce sevimli yarasa burada uyur!",
+      "hints": [
+        "Marmara Bölgesi'nin kuzeybatısında, Karadeniz'e kıyısı olan yeşil bir Trakya ilidir.",
+        "İğneada Longoz Ormanları, Istranca Dağları ve Dupnisa Mağarası bu ilde yer alır.",
+        "Üzümlü hardaliye içeceği, beyaz peyniri ve 39 plaka koduyla tanınır."
+      ]
+    },
+    {
+      "plate": 40,
+      "plate_code": "40",
+      "name": "Kırşehir",
+      "region_id": "ic-anadolu",
+      "region_name": "İç Anadolu Bölgesi",
+      "difficulty_tier": 3,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.2.2",
+        "MEB-2018-HB.3.5.3",
+        "TYMM-2024-SB.4.3.3"
+      ],
+      "short_intro": "Kırşehir, gönüllere işleyen bağlama türküleri ve bilim medresesiyle kültür dolu bir bozkır şehridir.",
+      "geographical": [
+        "Kızılırmak'ın bereketli suları ve yüzlerce kuşun uğradığı Seyfe Gölü Kuş Cenneti buradadır.",
+        "Şifalı sıcak termal kaynakları ve sakin Anadolu bozkırlarıyla huzurlu bir doğası vardır."
+      ],
+      "historical": [
+        "1272 yılında yapılan Cacabey Medresesi, gökyüzü ve yıldız gözlemleri için inşa edilmiştir.",
+        "Dürüstlük ve dayanışmayı öğreten Ahilik geleneği Ahi Evran öncülüğünde burada doğmuştur."
+      ],
+      "regional": [
+        "UNESCO Müzik Şehri olup büyük halk ozanı Neşet Ertaş'ın bozlak ve bağlama mirasını yaşatır.",
+        "İnce kabuklu Kaman cevizi, çullama yemeği ve üzüm pekmezi sofraları süsler."
+      ],
+      "fun_fact": "Cacabey Medresesi'nin kubbesindeki açıklıktan geceleri aşağıdaki su havuzuna yansıyan yıldızlar incelenirdi!",
+      "hints": [
+        "İç Anadolu Bölgesi'nde, Kızılırmak kıyısında ve Seyfe Gölü'ne komşu bir ildir.",
+        "Yıldız gözlemi yapılan Cacabey Medresesi ve Ahi Evran Külliyesi bu ilde bulunur.",
+        "UNESCO Müzik Şehri unvanı, Kaman cevizi ve 40 plaka koduyla bilinir."
+      ]
+    },
+    {
+      "plate": 41,
+      "plate_code": "41",
+      "name": "Kocaeli",
+      "region_id": "marmara",
+      "region_name": "Marmara Bölgesi",
+      "difficulty_tier": 2,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.1",
+        "MEB-2018-SB.4.3.5",
+        "TYMM-2024-SB.4.2.1"
+      ],
+      "short_intro": "Kocaeli, iki denizi, yemyeşil orman parkı ve tel tel pişmaniyesiyle hareketli bir Marmara şehridir.",
+      "geographical": [
+        "Hem Marmara Denizi'ne hem Karadeniz'e kıyısı bulunur; Sapanca Gölü ve Kartepe buradadır.",
+        "Ballıkayalar Kanyonu ve çocukların çok sevdiği Ormanya Doğal Yaşam Parkı bu ildedir."
+      ],
+      "historical": [
+        "Eskihisar Kalesi, zarif tarihî saat kulesi ve Seka Kağıt Müzesi önemli duraklardır.",
+        "Ünlü ressam Osman Hamdi Bey'in müze evi sanat sevgisini yeni nesillere aktarır."
+      ],
+      "regional": [
+        "Pamuk gibi tel tel dağılan tatlı pişmaniyesi seyahatlerin en tatlı hediyesidir.",
+        "Dünyaca ünlü Hereke ipek halıları, Kandıra yoğurdu ve dokuma bezi çok beğenilir."
+      ],
+      "fun_fact": "Ormanya'daki sevimli Hobbit Evleri ve doğal yaşam parkı her yıl milyonlarca çocuk tarafından ziyaret edilir!",
+      "hints": [
+        "Marmara Bölgesi'nde yer alır, hem Marmara'ya hem Karadeniz'e kıyısı olan sanayi ilidir.",
+        "Kartepe, Ormanya Doğal Yaşam Parkı ve Eskihisar Kalesi bu ilde bulunur.",
+        "Tel tel pişmaniyesi, Hereke halısı ve 41 plaka koduyla hemen tanınır."
+      ]
+    },
+    {
+      "plate": 42,
+      "plate_code": "42",
+      "name": "Konya",
+      "region_id": "ic-anadolu",
+      "region_name": "İç Anadolu Bölgesi",
+      "difficulty_tier": 1,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.3",
+        "MEB-2018-HB.3.5.3",
+        "TYMM-2024-SB.4.3.3"
+      ],
+      "short_intro": "Konya, uçsuz bucaksız tahıl tarlaları, hoşgörü mirası ve en büyük yüzölçümüyle Anadolu'nun kalbidir.",
+      "geographical": [
+        "Türkiye'nin yüzölçümü en büyük ili olup ülkemizin en büyük tatlı su gölü Beyşehir buradadır.",
+        "Tuz Gölü kıyısı, Meke Krater Gölü ve geniş düz tahıl ovalarıyla Türkiye'nin tahıl ambarıdır."
+      ],
+      "historical": [
+        "Anadolu Selçuklu Devleti'ne başkentlik yapmış; Mevlânâ Müzesi ve Alaeddin Camii buradadır.",
+        "Dokuz bin yıllık UNESCO mirası Çatalhöyük, insanlığın ilk kent yerleşimlerindendir."
+      ],
+      "regional": [
+        "İncecik uzun hamurlu etli ekmeği, bamya çorbası ve renkli peynir şekeri çok sevilir.",
+        "Sevgi ve hoşgörüyü simgeleyen sema töreni tüm dünyadan misafirleri ağırlar."
+      ],
+      "fun_fact": "Düz yolları sayesinde Türkiye'nin en uzun bisiklet yolu ağına sahip şehri olup herkes bisiklete biner!",
+      "hints": [
+        "İç Anadolu Bölgesi'nde yer alır ve Türkiye'nin yüzölçümü bakımından en büyük ilidir.",
+        "Mevlânâ Müzesi, Çatalhöyük ve Beyşehir Gölü bu ilin en değerli hazineleridir.",
+        "Uzun etli ekmeği, sema geleneği ve 42 plaka koduyla kolayca bilinir."
+      ]
+    },
+    {
+      "plate": 43,
+      "plate_code": "43",
+      "name": "Kütahya",
+      "region_id": "ege",
+      "region_name": "Ege Bölgesi",
+      "difficulty_tier": 2,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.2.2",
+        "MEB-2018-SB.4.2.4",
+        "TYMM-2024-SB.4.3.3"
+      ],
+      "short_intro": "Kütahya, göz alıcı mavi çinileri, antik kenti ve zafer anıtlarıyla sanat dolu bir Ege şehridir.",
+      "geographical": [
+        "İç Ege'nin yemyeşil Murat Dağı ormanları ve şifalı sıcak termal kaplıcaları bu ildedir.",
+        "Porsuk Çayı bu topraklardan doğar; zengin bor madenleri ve Frig Vadisi kayalıkları öne çıkar."
+      ],
+      "historical": [
+        "Aizanoi Antik Kenti'nde görkemli Zeus Tapınağı ve dünyanın ilk borsa yapısı bulunur.",
+        "Dumlupınar, Millî Mücadele'nin büyük zaferinin kazanıldığı onurlu tarihî alandır."
+      ],
+      "regional": [
+        "UNESCO Zanaat Şehri olup el boyaması parlak çinileri ve porselenleriyle dünyaca ünlüdür.",
+        "Cimcik hamuru, sıkıcık çorbası ve Tavşanlı leblebisi mutfağının sevilen tatlarıdır."
+      ],
+      "fun_fact": "Evliya Çelebi'nin ünlü Seyahatname eserine ilham veren aile kökleri bu çini şehrine dayanır!",
+      "hints": [
+        "Ege Bölgesi'nin iç kesiminde, çini atölyeleri ve şifalı kaplıcalarıyla ünlü bir ildir.",
+        "Aizanoi Antik Kenti, Frig Vadisi ve Dumlupınar zafer alanı bu ilde yer alır.",
+        "Rengârenk el işi çinileri, porseleni ve 43 plaka koduyla tanınır."
+      ]
+    },
+    {
+      "plate": 44,
+      "plate_code": "44",
+      "name": "Malatya",
+      "region_id": "dogu-anadolu",
+      "region_name": "Doğu Anadolu Bölgesi",
+      "difficulty_tier": 2,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.5",
+        "MEB-2018-HB.3.5.3",
+        "TYMM-2024-SB.4.3.3"
+      ],
+      "short_intro": "Malatya, altın sarısı tatlı kayısıları ve binlerce yıllık höyüğüyle bereketli bir Doğu şehridir.",
+      "geographical": [
+        "Fırat Nehri'nin bereketli vadisi, görkemli Levent Vadisi ve Günpınar Şelalesi buradadır.",
+        "Güneşli yazları ve verimli toprakları sayesinde meyve bahçeleri kilometrelerce uzanır."
+      ],
+      "historical": [
+        "UNESCO Dünya Mirası Arslantepe Höyüğü, beş bin yıl önceki ilk saray kalıntılarını barındırır.",
+        "Battalgazi Ulu Camii ve Darende'deki Somuncu Baba Külliyesi köklü tarihî mirasını yaşatır."
+      ],
+      "regional": [
+        "Dünyadaki kuru kayısının büyük bölümünü üreten altın renkli kayısısıyla tüm dünyada tanınır.",
+        "Analı kızlı köftesi, fırında kâğıt kebabı ve kiraz yaprağı sarması çok lezzetlidir."
+      ],
+      "fun_fact": "Dünyanın neresinde bir kuru kayısı görseniz onun bu şehrin güneşli bahçelerinden gitmiş olma ihtimali çok yüksektir!",
+      "hints": [
+        "Doğu Anadolu Bölgesi'nin batısında, Fırat Nehri'nin suladığı bereketli bir ildir.",
+        "UNESCO mirası Arslantepe Höyüğü, Levent Vadisi ve Günpınar Şelalesi buradadır.",
+        "Dünyaca ünlü altın sarısı kayısısı ve 44 plaka koduyla hemen bilinir."
+      ]
+    },
+    {
+      "plate": 45,
+      "plate_code": "45",
+      "name": "Manisa",
+      "region_id": "ege",
+      "region_name": "Ege Bölgesi",
+      "difficulty_tier": 2,
+      "meb_outcomes": [
+        "MEB-2018-HB.3.5.3",
+        "MEB-2018-SB.4.2.2",
+        "TYMM-2024-SB.4.3.3"
+      ],
+      "short_intro": "Manisa, yılkı atlarının koştuğu Spil Dağı, üzüm bağları ve mesir macunuyla canlı bir Ege şehridir.",
+      "geographical": [
+        "Spil Dağı Milli Parkı'nda özgürce koşan yılkı atları ve baharda açan laleler yaşar.",
+        "Gediz Ovası ile Türkiye'nin ilk UNESCO Jeoparkı olan Kula-Salihli volkanik alanı buradadır."
+      ],
+      "historical": [
+        "Lidya başkenti Sardes Antik Kenti, tarihte madeni paranın ilk basıldığı yerdir.",
+        "Pek çok Osmanlı padişahının şehzadeliğini geçirdiği önemli bir Şehzadeler Şehri'dir."
+      ],
+      "regional": [
+        "41 çeşit baharatla hazırlanan mesir macunu şenlikleri UNESCO kültürel mirasıdır.",
+        "Çekirdeksiz tatlı sultaniye üzümü, tereyağlı kebabı ve şehzade lokumu meşhurdur."
+      ],
+      "fun_fact": "Beş yüz yıldır süren festivalde rengârenk kâğıtlara sarılı mesir macunları çatılardan neşeyle halka saçılır!",
+      "hints": [
+        "Ege Bölgesi'nde, Gediz Ovası ve görkemli Spil Dağı'nın eteklerinde kurulu bir ildir.",
+        "Paranın ilk basıldığı Sardes Antik Kenti ve Kula Jeoparkı bu ilde bulunur.",
+        "41 baharatlı mesir macunu, sultaniye üzümü ve 45 plaka koduyla tanınır."
+      ]
+    },
+    {
+      "plate": 46,
+      "plate_code": "46",
+      "name": "Kahramanmaraş",
+      "region_id": "akdeniz",
+      "region_name": "Akdeniz Bölgesi",
+      "difficulty_tier": 2,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.2.4",
+        "MEB-2018-SB.4.2.2",
+        "TYMM-2024-HB.3.4.1"
+      ],
+      "short_intro": "Kahramanmaraş, nefis dövme dondurması, şairleri ve cesaret dolu tarihiyle Akdeniz'in gururlu şehridir.",
+      "geographical": [
+        "Ahır Dağı eteklerinde kurulmuş olup Ceyhan Nehri'nin berrak kaynakları buradan doğar.",
+        "Başkonuş Yaylası'nın serin çam ormanları ile Menzelet ve Sır baraj gölleri doğayı süsler."
+      ],
+      "historical": [
+        "Millî Mücadele'de gösterdiği eşsiz cesaret nedeniyle TBMM tarafından Kahraman unvanı verilmiştir.",
+        "Germanicia antik mozaikleri ve Afşin'deki Eshab-ı Kehf Külliyesi önemli tarihî değerlerdir."
+      ],
+      "regional": [
+        "Keçi sütü ve dağ salebiyle dövülerek yapılan esnek dondurması tüm dünyada sevilir.",
+        "Kırmızı pul biberi, çıtır tarhana cipsi, bakır işlemeciliği ve oyma ceviz sandıkları ünlüdür."
+      ],
+      "fun_fact": "Gerçek salep ve keçi sütüyle yapılan dondurması o kadar kıvamlıdır ki bıçakla kesilerek yenebilir!",
+      "hints": [
+        "Akdeniz Bölgesi'nin doğusunda, Ahır Dağı ve Başkonuş Yaylası eteklerinde yer alır.",
+        "Millî Mücadele'deki cesaretiyle unvan kazanmış olup Germanicia mozaikleri buradadır.",
+        "Dövme salepli dondurması, kırmızı biberi ve 46 plaka koduyla hemen bilinir."
+      ]
+    },
+    {
+      "plate": 47,
+      "plate_code": "47",
+      "name": "Mardin",
+      "region_id": "guneydogu-anadolu",
+      "region_name": "Güneydoğu Anadolu Bölgesi",
+      "difficulty_tier": 2,
+      "meb_outcomes": [
+        "MEB-2018-HB.3.5.3",
+        "MEB-2018-SB.4.2.2",
+        "TYMM-2024-SB.4.3.3"
+      ],
+      "short_intro": "Mardin, altın rengi taş evleri, gümüş telkâri sanatı ve masalsı sokaklarıyla açık hava müzesidir.",
+      "geographical": [
+        "Uçsuz bucaksız Mezopotamya Ovası'na bakan yüksek bir tepenin yamacında kurulmuştur.",
+        "Sarı kalker taşından yapılan teraslı evler birbirinin güneşini kesmeyecek biçimde sıralanır."
+      ],
+      "historical": [
+        "Kasımiye ve Zinciriye medreseleri ile Deyrulzafaran Manastırı yüzyıllardır yan yana yaşar.",
+        "Dara Antik Kenti'nin dev su sarnıçları ve Midyat'ın oymalı taş konakları büyüleyicidir."
+      ],
+      "regional": [
+        "İncecik gümüş tellerin dantel gibi işlendiği telkâri sanatı ustalıkla sürdürülür.",
+        "Mavi ve beyaz badem şekeri, kaburga dolması, sembusek ve mırra kahvesi çok meşhurdur."
+      ],
+      "fun_fact": "Eski sokaklar o kadar dar ve basamaklıdır ki gün boyu güneşle altın gibi parlayan masalsı geçitler oluşturur!",
+      "hints": [
+        "Güneydoğu Anadolu Bölgesi'nde, Mezopotamya Ovası'na tepeden bakan güneşli bir ildir.",
+        "Sarı taş evleri, Dara Antik Kenti, Kasımiye Medresesi ve Midyat konakları buradadır.",
+        "Gümüş telkâri sanatı, badem şekeri ve 47 plaka koduyla hemen tanınır."
+      ]
+    },
+    {
+      "plate": 48,
+      "plate_code": "48",
+      "name": "Muğla",
+      "region_id": "ege",
+      "region_name": "Ege Bölgesi",
+      "difficulty_tier": 1,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.3",
+        "MEB-2018-SB.4.3.5",
+        "TYMM-2024-SB.4.2.2"
+      ],
+      "short_intro": "Muğla, zümrüt koyları, beyaz taş evleri ve deniz kaplumbağalarıyla doğanın tatil cennetidir.",
+      "geographical": [
+        "Türkiye'nin en uzun kıyı şeridine sahip ili olup hem Ege hem Akdeniz'e kıyısı vardır.",
+        "Ölüdeniz lagünü, Saklıkent Kanyonu ve caretta caretta yuvası İztuzu Plajı buradadır."
+      ],
+      "historical": [
+        "Bodrum Kalesi içindeki Sualtı Arkeoloji Müzesi binlerce yıllık batık hazineleri sergiler.",
+        "Kaunos kaya mezarları, Knidos ve Stratonikeia antik kentleri tarih yolculuğu sunar."
+      ],
+      "regional": [
+        "Dünya çam balı üretiminin çok büyük bölümü bu ilin mis kokulu çam ormanlarından gelir.",
+        "Zeytinyağlı kabak çiçeği dolması, Datça bademi ve beyaz badanalı taş evleri meşhurdur."
+      ],
+      "fun_fact": "Bu ilin kıyı şeridi o kadar girintili çıkıntılıdır ki uzunluğu bin dört yüz kilometreyi aşar!",
+      "hints": [
+        "Ege Bölgesi'nin güneyinde yer alan ve Türkiye'nin en uzun kıyı şeridine sahip ilidir.",
+        "Ölüdeniz, Saklıkent Kanyonu, Bodrum Kalesi ve Kaunos kaya mezarları buradadır.",
+        "Meşhur çam balı, kabak çiçeği dolması ve 48 plaka koduyla kolayca bilinir."
+      ]
+    },
+    {
+      "plate": 49,
+      "plate_code": "49",
+      "name": "Muş",
+      "region_id": "dogu-anadolu",
+      "region_name": "Doğu Anadolu Bölgesi",
+      "difficulty_tier": 3,
+      "meb_outcomes": [
+        "MEB-2018-HB.3.5.3",
+        "MEB-2018-SB.4.3.3",
+        "TYMM-2024-HB.3.4.1"
+      ],
+      "short_intro": "Muş, baharda kıpkırmızı lalelerle donanan geniş ovası ve köklü tarihiyle Doğu'nun güzel şehridir.",
+      "geographical": [
+        "Murat Nehri'nin suladığı geniş ovası, Türkiye'nin en büyük ve verimli ovaları arasındadır.",
+        "Her ilkbaharda kıpkırmızı açan doğal laleler ovayı büyüleyici bir halıya dönüştürür."
+      ],
+      "historical": [
+        "Malazgirt ilçesi, 1071 yılında Anadolu'nun kapılarının açıldığı çok önemli tarihî alandır.",
+        "Selçuklu döneminden günümüze ulaşan çok kemerli tarihî Murat Köprüsü hâlâ ayaktadır."
+      ],
+      "regional": [
+        "İnce bulgurlu iri köftesi, lahana sarmalı hez dolması ve çorti yemeği yöreye özgüdür.",
+        "Doğal üzüm pekmezi, yayla peyniri ve zengin hayvancılık kültürüyle tanınır."
+      ],
+      "fun_fact": "Ovada her yıl nisan ve mayıs aylarında kendiliğinden açan kırmızı laleler fotoğrafçıların gözdesidir!",
+      "hints": [
+        "Doğu Anadolu Bölgesi'nde, Murat Nehri'nin suladığı çok geniş bir ovada yer alır.",
+        "1071 yılındaki Malazgirt zafer alanı ve tarihî Murat Köprüsü bu ilin sınırlarındadır.",
+        "Baharda ovayı kaplayan doğal kırmızı laleleri ve 49 plaka koduyla bilinir."
+      ]
+    },
+    {
+      "plate": 50,
+      "plate_code": "50",
+      "name": "Nevşehir",
+      "region_id": "ic-anadolu",
+      "region_name": "İç Anadolu Bölgesi",
+      "difficulty_tier": 1,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.3",
+        "MEB-2018-HB.3.5.3",
+        "TYMM-2024-SB.4.2.2"
+      ],
+      "short_intro": "Nevşehir, masalsı peribacaları ve gökyüzünde süzülen rengârenk balonlarıyla Kapadokya'nın kalbidir.",
+      "geographical": [
+        "Volkanik kayaların rüzgâr ve yağmurla şekillenmesiyle oluşan peribacaları dünyaca eşsizdir.",
+        "Kızılırmak'ın kırmızı toprağı, rengârenk vadileri ve şapkalı kaya oluşumları büyüleyicidir."
+      ],
+      "historical": [
+        "UNESCO Dünya Mirası Göreme Açık Hava Müzesi ile Derinkuyu ve Kaymaklı yer altı şehirleri buradadır.",
+        "Sevgi ve bilgelik öncüsü Hacı Bektaş-ı Veli Külliyesi bu topraklarda ziyaretçilerini ağırlar."
+      ],
+      "regional": [
+        "Avanos'ta çömlekçi çarkında kırmızı kilden testiler ve renkli seramikler yapılır.",
+        "Testi kebabı, çıtır kabak çekirdeği ve gün doğumundaki sıcak hava balonları çok ünlüdür."
+      ],
+      "fun_fact": "Derinkuyu Yeraltı Şehri, toprağın tam sekiz kat altına oyulmuştur ve binlerce insanı barındırabiliyordu!",
+      "hints": [
+        "İç Anadolu Bölgesi'nde, Kapadokya bölgesinin merkezinde yer alan masalsı bir ildir.",
+        "Peribacaları, Göreme Açık Hava Müzesi ve Derinkuyu Yeraltı Şehri bu ilde bulunur.",
+        "Rengârenk sıcak hava balonları, Avanos çömlekleri ve 50 plaka koduyla tanınır."
+      ]
+    },
+    {
+      "plate": 51,
+      "plate_code": "51",
+      "name": "Niğde",
+      "region_id": "ic-anadolu",
+      "region_name": "İç Anadolu Bölgesi",
+      "difficulty_tier": 3,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.3",
+        "MEB-2018-HB.3.5.3",
+        "TYMM-2024-SB.4.2.1"
+      ],
+      "short_intro": "Niğde, görkemli Aladağlar zirveleri, gülümseyen manastırı ve kütür elmalarıyla güzel bir Anadolu şehridir.",
+      "geographical": [
+        "Dağcıların gözdesi Aladağlar Milli Parkı, Bolkar Dağları ve kalp şeklindeki Narlıgöl buradadır.",
+        "Yüksek dağ göllerinden Çiniligöl ve geniş verimli meyve bahçeleri doğasını süsler."
+      ],
+      "historical": [
+        "Kayalara oyulmuş Gümüşler Manastırı, dünyaca ünlü gülümseyen duvar resimleriyle tanınır.",
+        "Roma dönemi Tyana Su Kemerleri ve Selçuklu Alaeddin Camii tarihî hazineleridir."
+      ],
+      "regional": [
+        "Kütür kütür sulu elması, kaliteli patatesi ve frambuaz aromalı gazozu çok sevilir.",
+        "Fırında pişen yöresel tava yemeği ve geleneksel el dokuması kilimleri meşhurdur."
+      ],
+      "fun_fact": "Bolkar Dağları'ndaki Karagöl'de, dünyada sadece burada yaşayan ve hiç ses çıkarmayan bir kurbağa türü yaşar!",
+      "hints": [
+        "İç Anadolu Bölgesi'nin güneydoğusunda, Aladağlar ve Bolkar Dağları'nın eteğinde yer alır.",
+        "Tyana Su Kemerleri, Gümüşler Manastırı ve Narlıgöl krater gölü bu ilde bulunur.",
+        "Kütür elması, patatesi, ünlü gazozu ve 51 plaka koduyla bilinir."
+      ]
+    },
+    {
+      "plate": 52,
+      "plate_code": "52",
+      "name": "Ordu",
+      "region_id": "karadeniz",
+      "region_name": "Karadeniz Bölgesi",
+      "difficulty_tier": 2,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.5",
+        "MEB-2018-SB.4.3.3",
+        "TYMM-2024-SB.4.2.2"
+      ],
+      "short_intro": "Ordu, kıvrımlı yayla dereleri, teleferikli Boztepe'si ve fındık bahçeleriyle neşeli bir Karadeniz şehridir.",
+      "geographical": [
+        "Perşembe Yaylası'ndaki kıvrılarak akan berrak menderesler tablo gibi bir manzara sunar.",
+        "Teleferikle çıkılan Boztepe, Ulugöl Tabiat Parkı ve Yason Burnu yarımadası çok güzeldir."
+      ],
+      "historical": [
+        "Kurul Kalesi kazılarında bulunan 2100 yıllık mermer Kybele heykeli büyük bir keşiftir.",
+        "Deniz kenarındaki tarihî Yason Kilisesi ve Bolaman Kalesi geçmişten günümüze uzanır."
+      ],
+      "regional": [
+        "Türkiye'de en fazla fındık üreten il olup dünyanın fındık ihtiyacının önemli kısmını karşılar.",
+        "Taş fırın pidesi, mısır ekmeği, turşu kavurması, kivi ve yayla balı çok beğenilir."
+      ],
+      "fun_fact": "Şehir merkezinden Boztepe'ye uzanan teleferik kabinlerinden tüm Karadeniz sahilini kuş bakışı izleyebilirsiniz!",
+      "hints": [
+        "Karadeniz Bölgesi'nde, yemyeşil tepeleri ve mavi sahiliyle ünlü bir kıyı ilidir.",
+        "Teleferikli Boztepe, Perşembe Yaylası menderesleri ve Yason Burnu bu ilde yer alır.",
+        "Türkiye'nin en büyük fındık üreticisi olması ve 52 plaka koduyla hemen tanınır."
+      ]
+    },
+    {
+      "plate": 53,
+      "plate_code": "53",
+      "name": "Rize",
+      "region_id": "karadeniz",
+      "region_name": "Karadeniz Bölgesi",
+      "difficulty_tier": 1,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.5",
+        "MEB-2018-SB.4.3.3",
+        "TYMM-2024-SB.4.2.2"
+      ],
+      "short_intro": "Rize, bulutlara komşu yemyeşil yaylaları ve mis kokulu çay bahçeleriyle yağmurun en çok sevdiği şehirdir.",
+      "geographical": [
+        "Türkiye'nin en çok yağış alan ili olup Kaçkar Dağları Milli Parkı bu ilde yükselir.",
+        "Ayder ve Pokut yaylaları ile coşkulu Fırtına Deresi zümrüt yeşili doğasını süsler."
+      ],
+      "historical": [
+        "Fırtına Vadisi'ndeki sarp kayalık üzerine kurulu Zilkale masallardaki şatoları andırır.",
+        "Derelerin iki yakasını zarifçe birleştiren yüzlerce yıllık taş kemer köprüleri meşhurdur."
+      ],
+      "regional": [
+        "Türkiye'nin çay başkenti olup dağ yamaçları yemyeşil çay bahçeleriyle kaplıdır.",
+        "Uzayan peynirli muhlaması, şifalı Anzer balı, feretiko bezi ve tulum müziği ünlüdür."
+      ],
+      "fun_fact": "Yüksek yaylalardaki Anzer çiçeklerinden yapılan bal, dünyanın en nadir ve değerli ballarından biridir!",
+      "hints": [
+        "Doğu Karadeniz'de yer alır ve Türkiye'nin en çok yağış alan yemyeşil ilidir.",
+        "Kaçkar Dağları, Ayder Yaylası, Fırtına Deresi ve Zilkale bu ilde bulunur.",
+        "Yemyeşil çay bahçeleri, Anzer balı, muhlaması ve 53 plaka koduyla bilinir."
+      ]
+    },
+    {
+      "plate": 54,
+      "plate_code": "54",
+      "name": "Sakarya",
+      "region_id": "marmara",
+      "region_name": "Marmara Bölgesi",
+      "difficulty_tier": 2,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.3",
+        "MEB-2018-SB.4.2.2",
+        "TYMM-2024-SB.4.2.1"
+      ],
+      "short_intro": "Sakarya, masmavi Sapanca Gölü, nilüferli longozu ve bal kabağı tatlısıyla doğa dolu bir şehirdir.",
+      "geographical": [
+        "Türkiye'nin en büyük tek parça subasar ormanı olan Acarlar Longozu nilüferlerle doludur.",
+        "Masmavi Sapanca Gölü, Poyrazlar Gölü ve Karadeniz kumsalları doğa severleri ağırlar."
+      ],
+      "historical": [
+        "1500 yıllık Justinianus Köprüsü diğer adıyla Beşköprü, on iki kemeriyle göz kamaştırır.",
+        "Sakin Şehir unvanlı Taraklı ilçesi tarihî ahşap Osmanlı konaklarını özenle korur."
+      ],
+      "regional": [
+        "Kızarmış ekmek üstünde sunulan ıslama köftesi ve cevizli bal kabağı tatlısı çok sevilir.",
+        "Taraklı'nın şimşir kaşıkları, dartılı keşkeği, sulu ayvası ve fındığı meşhurdur."
+      ],
+      "fun_fact": "Acarlar Longozu bahar aylarında su üstünde açan bembeyaz su menekşeleri ve nilüferlerle masal bahçesine döner!",
+      "hints": [
+        "Marmara Bölgesi'nin doğusunda, adını büyük bir nehirden alan yeşil bir ildir.",
+        "Sapanca Gölü, Acarlar Longozu, Beşköprü ve tarihî Taraklı ilçesi buradadır.",
+        "Islama köftesi, bal kabağı tatlısı ve 54 plaka koduyla kolayca tanınır."
+      ]
+    },
+    {
+      "plate": 55,
+      "plate_code": "55",
+      "name": "Samsun",
+      "region_id": "karadeniz",
+      "region_name": "Karadeniz Bölgesi",
+      "difficulty_tier": 1,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.2.4",
+        "MEB-2018-SB.4.3.3",
+        "TYMM-2024-HB.3.4.1"
+      ],
+      "short_intro": "Samsun, 19 Mayıs'ın doğduğu güneşli limanı ve kuş cennetiyle Karadeniz'in gururlu şehridir.",
+      "geographical": [
+        "Kızılırmak Deltası Kuş Cenneti'nde 350'den fazla kuş türü ve özgür yılkı atları yaşar.",
+        "Yeşilırmak Deltası, verimli Bafra ve Çarşamba ovaları ile Şahinkaya Kanyonu buradadır."
+      ],
+      "historical": [
+        "19 Mayıs 1919'da Atatürk Bandırma Vapuru ile buraya çıkarak Millî Mücadele'yi başlatmıştır.",
+        "Çivi kullanılmadan yapılan 800 yıllık Göğceli Ahşap Camii ayakta kalan ender eserlerdendir."
+      ],
+      "regional": [
+        "İnce hamurlu kapalı kıymalı pidesi, pekmezli çıtır simidi ve Bafra nokulu çok meşhurdur.",
+        "Manda sütlü dondurması, tirit yemeği ve neşeli Karadeniz kültürü sofraları zenginleştirir."
+      ],
+      "fun_fact": "Kızılırmak Deltası Kuş Cenneti, Türkiye'deki tüm kuş türlerinin neredeyse yüzde yetmiş beşine ev sahipliği yapar!",
+      "hints": [
+        "Orta Karadeniz kıyısında, Kızılırmak ve Yeşilırmak deltaları arasında yer alan büyük bir ildir.",
+        "19 Mayıs 1919'da Atatürk'ün Bandırma Vapuru ile çıktığı ilk adım şehridir.",
+        "Kapalı pidesi, Kızılırmak Kuş Cenneti ve 55 plaka koduyla gururla bilinir."
+      ]
+    },
+    {
+      "plate": 56,
+      "plate_code": "56",
+      "name": "Siirt",
+      "region_id": "guneydogu-anadolu",
+      "region_name": "Güneydoğu Anadolu Bölgesi",
+      "difficulty_tier": 3,
+      "meb_outcomes": [
+        "MEB-2018-HB.3.5.3",
+        "MEB-2018-SB.4.2.2",
+        "TYMM-2024-SB.4.3.3"
+      ],
+      "short_intro": "Siirt, derin Botan Kanyonu, bilimsel ışık düzeneği ve iri fıstıklarıyla keşfedilesi güzel şehirdir.",
+      "geographical": [
+        "Botan Vadisi Milli Parkı, sarp kayalıkları ve mavi Botan Çayı ile nefes kesen manzara sunar.",
+        "Dağlık kuzey kesimi ile sıcak güney vadileri arasında zengin bir doğal çeşitliliğe sahiptir."
+      ],
+      "historical": [
+        "Tillo'daki 18. yüzyıl ışık düzeneği, her ekinoks sabahı güneş ışığını tam türbe penceresine taşır.",
+        "Selçuklu mirası tarihî Ulu Camii ve Veysel Karani Türbesi önemli ziyaret noktalarıdır."
+      ],
+      "regional": [
+        "İri taneli çıtır fıstığı, yumuşacık tiftik battaniyesi ve Pervari balı dünyaca ünlüdür.",
+        "Hamur zarf içinde pişen perde pilavı ve kuyuda hazırlanan büryan kebabı çok sevilir."
+      ],
+      "fun_fact": "Bilim insanı İbrahim Hakkı'nın 260 yıl önce Tillo'da kurduğu ışık düzeneği her 21 Mart ve 23 Eylül'de hâlâ çalışır!",
+      "hints": [
+        "Güneydoğu Anadolu Bölgesi'nin doğusunda, derin Botan Vadisi'nin kenarında yer alır.",
+        "Tillo'daki ünlü güneş ışığı düzeneği ve Veysel Karani Türbesi bu ilde bulunur.",
+        "İri fıstığı, tiftik battaniyesi, perde pilavı ve 56 plaka koduyla tanınır."
+      ]
+    },
+    {
+      "plate": 57,
+      "plate_code": "57",
+      "name": "Sinop",
+      "region_id": "karadeniz",
+      "region_name": "Karadeniz Bölgesi",
+      "difficulty_tier": 2,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.1",
+        "MEB-2018-SB.4.3.3",
+        "TYMM-2024-SB.4.2.1"
+      ],
+      "short_intro": "Sinop, Türkiye'nin en kuzey ucu, masmavi yarımadası ve 28 basamaklı şelalesiyle mutlu bir şehirdir.",
+      "geographical": [
+        "Türkiye'nin en kuzey noktası olan İnceburun ve fiyordu andıran Hamsilos Koyu buradadır.",
+        "Doğal limanlı şirin bir yarımadada kurulmuş olup Erfelek Tatlıca Şelaleleri tam 28 basamaklıdır."
+      ],
+      "historical": [
+        "Ünlü antik filozof Diyojen bu kıyı şehrinde doğmuştur; tarihî surları denizi kucaklar.",
+        "Selçuklu döneminden kalma Alaeddin Camii ve tarihî müzesi geçmişe ışık tutar."
+      ],
+      "regional": [
+        "Yarısı cevizli yarısı yoğurtlu sunulan incecik mantısı ve cevizli nokulu çok meşhurdur.",
+        "El emeğiyle yapılan ince detaylı ahşap gemi maketleri şehrin simge sanatıdır."
+      ],
+      "fun_fact": "Şehir merkezinde neredeyse hiç trafik ışığı yoktur; sürücüler yayalara saygıyla yol verir!",
+      "hints": [
+        "Karadeniz Bölgesi'nde, Türkiye'nin en kuzey ucundaki İnceburun'a sahip yarımada ilidir.",
+        "Hamsilos Koyu, 28 basamaklı Erfelek Şelaleleri ve filozof Diyojen bu ille anılır.",
+        "Cevizli mantısı, ahşap gemi maketleri ve 57 plaka koduyla bilinir."
+      ]
+    },
+    {
+      "plate": 58,
+      "plate_code": "58",
+      "name": "Sivas",
+      "region_id": "ic-anadolu",
+      "region_name": "İç Anadolu Bölgesi",
+      "difficulty_tier": 2,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.2.4",
+        "MEB-2018-HB.3.5.3",
+        "TYMM-2024-HB.3.4.1"
+      ],
+      "short_intro": "Sivas, Millî Mücadele kongresi, taş oymalı camisi ve sadık Kangal köpeğiyle Anadolu'nun ulu şehridir.",
+      "geographical": [
+        "Türkiye'nin yüzölçümü en büyük ikinci ili olup Kızılırmak bu topraklardan doğar.",
+        "Turkuaz renkli Gökpınar Gölü ve şifalı Kangal Balıklı Kaplıcası benzersiz doğa harikalarıdır."
+      ],
+      "historical": [
+        "4 Eylül 1919'da Atatürk'ün önderliğinde toplanan kongre, tam bağımsızlık kararını dünyaya duyurmuştur.",
+        "UNESCO Dünya Mirası Divriği Ulu Camii ile Çifte Minareli Medrese taş işçiliği şaheserleridir."
+      ],
+      "regional": [
+        "Sadık ve güçlü Kangal çoban köpeği ile büyük ozan Âşık Veysel'in türküleri dünyaca bilinir.",
+        "Sade ve lezzetli köftesi, katmeri, madımak yemeği ve kemik tarak ustalığı meşhurdur."
+      ],
+      "fun_fact": "Divriği Ulu Camii'nin taş kapısındaki on binlerce motifin neredeyse hiçbiri birbirinin aynısı değildir!",
+      "hints": [
+        "İç Anadolu Bölgesi'nin doğusunda, Kızılırmak'ın doğduğu çok geniş topraklı bir ildir.",
+        "4 Eylül 1919 Kongresi, UNESCO mirası Divriği Ulu Camii ve Gökpınar Gölü buradadır.",
+        "Sadık Kangal köpeği, Âşık Veysel ve 58 plaka koduyla hemen tanınır."
+      ]
+    },
+    {
+      "plate": 59,
+      "plate_code": "59",
+      "name": "Tekirdağ",
+      "region_id": "marmara",
+      "region_name": "Marmara Bölgesi",
+      "difficulty_tier": 2,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.5",
+        "MEB-2018-SB.4.2.2",
+        "TYMM-2024-SB.4.2.1"
+      ],
+      "short_intro": "Tekirdağ, sapsarı ayçiçeği tarlaları, masmavi Marmara sahili ve lezzetli köftesiyle neşeli bir şehirdir.",
+      "geographical": [
+        "Marmara Denizi boyunca uzanan sahili, Ganos Dağları ve yamaç paraşütü yapılan Uçmakdere buradadır.",
+        "Yaz aylarında kilometrelerce uzanan altın sarısı ayçiçeği ve buğday tarlalarıyla parlar."
+      ],
+      "historical": [
+        "Vatan şairi Namık Kemal'in müze evi, Rüstem Paşa Camii ve Rakoczi Müzesi önemli duraklardır.",
+        "Perinthos Antik Kenti, Marmara kıyısındaki binlerce yıllık yerleşim tarihini gözler önüne serer."
+      ],
+      "regional": [
+        "Izgarada pişen nefis köftesi, Hayrabolu peynir tatlısı ve peynir helvası çok meşhurdur.",
+        "Haziran ayında düzenlenen kiraz festivali ve Karacakılavuz el dokuması kilimleri renk katar."
+      ],
+      "fun_fact": "Uçmakdere'de tepelerden havalanan yamaç paraşütçüleri, masmavi deniz ile sarı tarlaların üzerinde kuş gibi süzülür!",
+      "hints": [
+        "Marmara Bölgesi'nin Trakya yakasında, ayçiçeği tarlalarıyla süslü bir kıyı ilidir.",
+        "Uçmakdere sahili, Namık Kemal Evi ve Rüstem Paşa Camii bu ilde yer alır.",
+        "Meşhur ızgara köftesi, Hayrabolu tatlısı ve 59 plaka koduyla bilinir."
+      ]
+    },
+    {
+      "plate": 60,
+      "plate_code": "60",
+      "name": "Tokat",
+      "region_id": "karadeniz",
+      "region_name": "Karadeniz Bölgesi",
+      "difficulty_tier": 2,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.3",
+        "MEB-2018-HB.3.5.3",
+        "TYMM-2024-SB.4.3.3"
+      ],
+      "short_intro": "Tokat, dev Ballıca Mağarası, renkli tahta baskı yazmaları ve bereketli vadileriyle güzel bir şehirdir.",
+      "geographical": [
+        "Yeşilırmak ve Kelkit vadileriyle sulanan verimli topraklara ve Kaz Gölü Kuş Cenneti'ne sahiptir.",
+        "Dünyada ender görülen soğan sarkıtlarıyla ünlü Ballıca Mağarası yer altında sekiz salondan oluşur."
+      ],
+      "historical": [
+        "Niksar'daki Yağıbasan Medresesi, Anadolu'da inşa edilen ilk medreselerden biri olarak çok önemlidir.",
+        "Gök Medrese, tarihî Taşhan ve yüksek tepedeki kalesi dokuz yüz yıllık mirası sergiler."
+      ],
+      "regional": [
+        "İncecik asma yaprağıyla sarılan dolmaları, fırın kebabı ve bembeyaz Zile pekmezi çok sevilir.",
+        "Ihlamur ağacı kalıplarıyla kumaşa desen basılan geleneksel yazmacılık sanatı yaşatılır."
+      ],
+      "fun_fact": "Ballıca Mağarası'nın içindeki hava o kadar temizdir ki sıcaklık yaz kış hep yaklaşık 18 derecede kalır!",
+      "hints": [
+        "Orta Karadeniz'in iç kesiminde, Yeşilırmak vadisinde kurulmuş bereketli bir ildir.",
+        "Soğan sarkıtlı Ballıca Mağarası, Taşhan ve Yağıbasan Medresesi bu ilde bulunur.",
+        "İnce asma yaprağı, yazmacılık sanatı, Zile pekmezi ve 60 plaka koduyla tanınır."
+      ]
+    },
+    {
+      "plate": 61,
+      "plate_code": "61",
+      "name": "Trabzon",
+      "region_id": "karadeniz",
+      "region_name": "Karadeniz Bölgesi",
+      "difficulty_tier": 1,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.3",
+        "MEB-2018-HB.3.5.3",
+        "TYMM-2024-SB.4.3.3"
+      ],
+      "short_intro": "Trabzon, bulutların içindeki Sümela Manastırı, masalsı Uzungöl'ü ve neşeli horonuyla Karadeniz'in yıldızıdır.",
+      "geographical": [
+        "Çam ormanlarının kucakladığı kartpostal güzelliğindeki Uzungöl ve Altındere Vadisi bu ildedir.",
+        "Mavi Karadeniz kıyısından sisli yüksek yaylalara uzanan yemyeşil doğasıyla hayranlık uyandırır."
+      ],
+      "historical": [
+        "Sarp kayalıklara kurulu 1600 yıllık Sümela Manastırı görenleri masal diyarına götürür.",
+        "Atatürk Köşkü, Ayasofya Camii ve tarihî İpek Yolu limanı köklü geçmişini anlatır."
+      ],
+      "regional": [
+        "Tereyağlı peynirli pidesi, Akçaabat köftesi, Hamsiköy sütlacı ve hamsi yemekleri çok ünlüdür.",
+        "Kemençe eşliğinde kıpır kıpır oynanan horon ve ince kazaziye gümüş sanatı yaşatılır."
+      ],
+      "fun_fact": "Sümela Manastırı, vadiden yaklaşık üç yüz metre yükseklikte neredeyse dik bir kaya duvarına yaslanmıştır!",
+      "hints": [
+        "Doğu Karadeniz'in en büyük liman ve kültür şehirlerinden biridir.",
+        "Sarp kayalıktaki Sümela Manastırı, Uzungöl ve Atatürk Köşkü bu ilde yer alır.",
+        "Hamsiköy sütlacı, Akçaabat köftesi, horon ve 61 plaka koduyla hemen bilinir."
+      ]
+    },
+    {
+      "plate": 62,
+      "plate_code": "62",
+      "name": "Tunceli",
+      "region_id": "dogu-anadolu",
+      "region_name": "Doğu Anadolu Bölgesi",
+      "difficulty_tier": 3,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.3",
+        "MEB-2018-SB.4.3.5",
+        "TYMM-2024-SB.4.2.2"
+      ],
+      "short_intro": "Tunceli, kristal berraklığındaki Munzur suları ve yemyeşil vadileriyle doğanın en temiz köşesidir.",
+      "geographical": [
+        "Munzur Vadisi Milli Parkı, kırk ayrı kaynaktan fışkıran buz gibi Munzur Gözeleri'ni barındırır.",
+        "Zengin bitki örtüsü, Pülümür Vadisi ve koruma altındaki dağ keçileriyle doğa cennetidir."
+      ],
+      "historical": [
+        "Keban Baraj Gölü ortasındaki küçük adada yükselen Pertek Kalesi masalsı bir görünüm sunar.",
+        "Mazgirt Kalesi ve tarihî Sağman Camii Anadolu'nun kadim geçmişinden izler taşır."
+      ],
+      "regional": [
+        "Ovacık dağlarında kendiliğinden yetişen tek dişli doğal sarımsak ve çiçek balı çok değerlidir.",
+        "Sarımsaklı yoğurtlu şir böreği, dut pekmezi ve ceviz yetiştiriciliği yöreye özgüdür."
+      ],
+      "fun_fact": "Munzur Vadisi'nde 1500'den fazla bitki türü yaşar ve bunların birçoğu dünyada sadece burada görülür!",
+      "hints": [
+        "Doğu Anadolu Bölgesi'nde, berrak akarsuları ve yüksek dağ vadileriyle ünlü bir ildir.",
+        "Munzur Vadisi Milli Parkı, Munzur Gözeleri ve ada üzerindeki Pertek Kalesi buradadır.",
+        "Ovacık dağ sarımsağı, çiçek balı ve 62 plaka koduyla tanınır."
+      ]
+    },
+    {
+      "plate": 63,
+      "plate_code": "63",
+      "name": "Şanlıurfa",
+      "region_id": "guneydogu-anadolu",
+      "region_name": "Güneydoğu Anadolu Bölgesi",
+      "difficulty_tier": 1,
+      "meb_outcomes": [
+        "MEB-2018-HB.3.5.3",
+        "MEB-2018-SB.4.2.4",
+        "TYMM-2024-SB.4.3.3"
+      ],
+      "short_intro": "Şanlıurfa, insanlık tarihinin en eski tapınağı, kutsal balıklı gölü ve müzikli geceleriyle kadim şehirdir.",
+      "geographical": [
+        "Bereketli Harran Ovası, Fırat Nehri ve siyah güllerin yetiştiği sular altındaki Halfeti buradadır.",
+        "Geniş güneşli ovaları sayesinde pamuk, kırmızı mercimek ve fıstık tarımının merkezidir."
+      ],
+      "historical": [
+        "12 bin yıllık UNESCO mirası Göbeklitepe, tarihin sıfır noktası olarak tüm dünyayı şaşırtır.",
+        "Balıklıgöl, konik kubbeli Harran evleri ve Millî Mücadele'deki Şanlı unvanı gurur kaynağıdır."
+      ],
+      "regional": [
+        "Müzik, sohbet ve dostluk dolu sıra geceleri, çiğ köftesi ve şıllık tatlısı çok sevilir.",
+        "Güneşte kurutulan koyu renkli isot biberi ve acı mırra kahvesi yörenin simgesidir."
+      ],
+      "fun_fact": "Halfeti'de toprağın ve Fırat suyunun özel yapısı sayesinde dünyada ender görülen koyu siyah güller yetişir!",
+      "hints": [
+        "Güneydoğu Anadolu Bölgesi'nde, geniş Harran Ovası ve Fırat kıyısındaki kadim bir ildir.",
+        "12 bin yıllık Göbeklitepe, Balıklıgöl ve sular altındaki Halfeti bu ilde yer alır.",
+        "Sıra geceleri, isot biberi, Şanlı unvanı ve 63 plaka koduyla hemen bilinir."
+      ]
+    },
+    {
+      "plate": 64,
+      "plate_code": "64",
+      "name": "Uşak",
+      "region_id": "ege",
+      "region_name": "Ege Bölgesi",
+      "difficulty_tier": 3,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.3",
+        "MEB-2018-HB.3.5.3",
+        "TYMM-2024-SB.4.3.3"
+      ],
+      "short_intro": "Uşak, dev Ulubey Kanyonu, antik hazineleri ve dünyaca ünlü el halılarıyla ilklerin şehridir.",
+      "geographical": [
+        "Ulubey Kanyonu, yaklaşık 75 kilometrelik uzunluğuyla dünyanın en uzun ikinci kanyonudur.",
+        "Suyun ve rüzgârın oyduğu renkli Taşyaran Vadisi ile serin Murat Dağı ormanları buradadır."
+      ],
+      "historical": [
+        "Frig döneminden kalma Clandras Köprüsü, Blaundos Antik Kenti ve ünlü Karun Hazinesi buradadır.",
+        "1926 yılında kurulan ilk şeker fabrikalarından biriyle Cumhuriyet sanayisine öncülük etmiştir."
+      ],
+      "regional": [
+        "Altın madalyon desenli el dokuması halıları yüzlerce yıldır dünyaca ünlü sarayları süsler.",
+        "Şifalı tarhana çorbası, döndürme böreği ve dokuma battaniyeleri yöreye özgüdür."
+      ],
+      "fun_fact": "Ulubey Kanyonu'nun üzerinde yürüyebileceğiniz şeffaf cam seyir terası tam 150 metre yüksekliktedir!",
+      "hints": [
+        "Ege Bölgesi'nin iç kesiminde, kanyonları ve köklü dokumacılık geleneğiyle bilinen bir ildir.",
+        "Dünyanın en uzun ikinci kanyonu Ulubey, Clandras Köprüsü ve Karun Hazinesi buradadır.",
+        "Ünlü el dokuması halıları, tarhanası ve 64 plaka koduyla tanınır."
+      ]
+    },
+    {
+      "plate": 65,
+      "plate_code": "65",
+      "name": "Van",
+      "region_id": "dogu-anadolu",
+      "region_name": "Doğu Anadolu Bölgesi",
+      "difficulty_tier": 1,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.3",
+        "MEB-2018-SB.4.2.2",
+        "TYMM-2024-SB.4.2.2"
+      ],
+      "short_intro": "Van, masmavi dev gölü, iki renkli gözlü beyaz kedisi ve zengin kahvaltısıyla güneşin şehridir.",
+      "geographical": [
+        "Türkiye'nin en büyük sodalı gölü olan dev mavi göl ve Akdamar Adası bu ilde yer alır.",
+        "Coşkulu Muradiye Şelalesi ile uçan balık diye anılan inci kefali göçü büyüleyicidir."
+      ],
+      "historical": [
+        "Üç bin yıl önce Urartu Krallığı'na başkentlik yapan Tuşpa ve sarp kayadaki kalesi buradadır.",
+        "Adadaki taş oymalı Akdamar Kilisesi ve heybetli Hoşap Kalesi tarihe ışık tutar."
+      ],
+      "regional": [
+        "Biri mavi diğeri kehribar renkli gözlü, bembeyaz tüylü yüzmeyi seven kedileri çok meşhurdur.",
+        "Otlu peynir, murtuğa ve kavutla donatılan bol çeşitli sabah kahvaltısı rekorlar kırar."
+      ],
+      "fun_fact": "İnci kefali balıkları her ilkbaharda yumurtlamak için şelalelerde akıntıya karşı uçarak zıplar!",
+      "hints": [
+        "Doğu Anadolu Bölgesi'nin doğusunda, Türkiye'nin en büyük gölünün kıyısında yer alır.",
+        "Urartu başkenti Tuşpa, Akdamar Adası ve Muradiye Şelalesi bu ilin hazineleridir.",
+        "İki renk gözlü bembeyaz kedisi, zengin kahvaltısı ve 65 plaka koduyla hemen bilinir."
+      ]
+    },
+    {
+      "plate": 66,
+      "plate_code": "66",
+      "name": "Yozgat",
+      "region_id": "ic-anadolu",
+      "region_name": "İç Anadolu Bölgesi",
+      "difficulty_tier": 3,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.3",
+        "MEB-2018-HB.3.5.3",
+        "TYMM-2024-SB.4.2.1"
+      ],
+      "short_intro": "Yozgat, Türkiye'nin ilk millî parkı, iki bin yıllık sıcak hamamı ve testi kebabıyla sıcacık şehirdir.",
+      "geographical": [
+        "1958 yılında ilan edilen Türkiye'nin ilk millî parkı olan Çamlık Milli Parkı buradadır.",
+        "Kazankaya Kanyonu'nun serin suları ve şifalı termal kaplıcaları doğaya renk katar."
+      ],
+      "historical": [
+        "Sarıkaya Roma Hamamı'ndan tam iki bin yıldır sıcak şifalı sular kesintisiz akmaktadır.",
+        "Zarif süslemeli Çapanoğlu Camii, saat kulesi ve Kerkenes Harabeleri çok değerlidir."
+      ],
+      "regional": [
+        "Toprak testide pişen ve kırılıp servis edilen testi kebabı ile arabaşı çorbası ünlüdür.",
+        "Çıtır parmak çöreği, madımak yemeği ve yeşil mercimek üretimiyle tanınır."
+      ],
+      "fun_fact": "Çamlık Milli Parkı'ndaki bazı yaşlı karaçam ağaçları tam dört yüz yıldan daha uzun süredir ayaktadır!",
+      "hints": [
+        "İç Anadolu Bölgesi'nin orta kesiminde, yeşil mercimek ve buğday tarlalarıyla çevrili bir ildir.",
+        "Türkiye'nin ilk millî parkı Çamlık ve iki bin yıllık Sarıkaya Roma Hamamı buradadır.",
+        "Testi kebabı, arabaşı çorbası, parmak çöreği ve 66 plaka koduyla tanınır."
+      ]
+    },
+    {
+      "plate": 67,
+      "plate_code": "67",
+      "name": "Zonguldak",
+      "region_id": "karadeniz",
+      "region_name": "Karadeniz Bölgesi",
+      "difficulty_tier": 2,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.5",
+        "MEB-2018-SB.4.3.3",
+        "TYMM-2024-SB.4.2.2"
+      ],
+      "short_intro": "Zonguldak, emeğin simgesi madenleri, rengârenk mağaraları ve el oyması bastonlarıyla güçlü bir şehirdir.",
+      "geographical": [
+        "Batı Karadeniz kıyısında yemyeşil ormanlar, Gökgöl Mağarası ve Harmankaya Şelaleleri yer alır.",
+        "Ülkemizin en zengin taş kömürü yataklarına sahip olmasıyla yer altı zenginliği öne çıkar."
+      ],
+      "historical": [
+        "Türkiye'nin ilk taş kömürü madenlerinin keşfedildiği emeğin başkenti olup Maden Müzesi buradadır.",
+        "Karadeniz kıyısındaki Filyos Antik Kenti ve Cehennemağzı Mağaraları binlerce yıllıktır."
+      ],
+      "regional": [
+        "Kızılcık ağacından oyulan ünlü Devrek bastonları sabır ve ustalığın simgesidir.",
+        "Mis kokulu pembe Osmanlı çileği, cevizli kömeç ve beyaz baklavası çok beğenilir."
+      ],
+      "fun_fact": "Gökgöl Mağarası'nın içindeki rengârenk aydınlatmalı yürüyüş yolu yaklaşık üç milyon yıllık bir doğa harikasıdır!",
+      "hints": [
+        "Batı Karadeniz kıyısında, taş kömürü madenleriyle emeğin başkenti sayılan bir ildir.",
+        "Gökgöl Mağarası, Filyos Antik Kenti ve Türkiye'nin ilk Maden Müzesi buradadır.",
+        "El oyması Devrek bastonu, Osmanlı çileği ve 67 plaka koduyla bilinir."
+      ]
+    },
+    {
+      "plate": 68,
+      "plate_code": "68",
+      "name": "Aksaray",
+      "region_id": "ic-anadolu",
+      "region_name": "İç Anadolu Bölgesi",
+      "difficulty_tier": 3,
+      "meb_outcomes": [
+        "MEB-2018-HB.3.5.3",
+        "MEB-2018-SB.4.3.3",
+        "TYMM-2024-SB.4.3.3"
+      ],
+      "short_intro": "Aksaray, derin Ihlara Vadisi, görkemli Hasan Dağı ve dev kervansaraylarıyla tarih yolcularının şehridir.",
+      "geographical": [
+        "Melendiz Çayı'nın oyduğu yemyeşil Ihlara Vadisi ile heybetli Hasan Dağı bu ildedir.",
+        "Ülkemizin ikinci büyük gölü olan bembeyaz Tuz Gölü'ne geniş kıyısı bulunur."
+      ],
+      "historical": [
+        "Sultanhanı, İpek Yolu üzerinde inşa edilen Anadolu'nun en büyük Selçuklu kervansarayıdır.",
+        "On bin yıllık Aşıklı Höyük ve kırmızı tuğlalı Eğri Minare köklü geçmişini yansıtır."
+      ],
+      "regional": [
+        "Güçlü ve dost canlısı Malaklı çoban köpeği ile renkli Taşpınar el halıları ünlüdür.",
+        "Kıymalı soğanlama, incelek tatlısı ve şerbetli höşmerimi sofraları şenlendirir."
+      ],
+      "fun_fact": "Ihlara Vadisi'nin tabanına inmek için neredeyse dört yüz basamaklı merdivenden inip derenin yanında yürüyebilirsiniz!",
+      "hints": [
+        "İç Anadolu Bölgesi'nde, Kapadokya'nın batı kapısında ve Tuz Gölü kıyısında yer alır.",
+        "Ihlara Vadisi, Hasan Dağı ve Anadolu'nun en büyük kervansarayı Sultanhanı buradadır.",
+        "Malaklı çoban köpeği, Taşpınar halısı ve 68 plaka koduyla tanınır."
+      ]
+    },
+    {
+      "plate": 69,
+      "plate_code": "69",
+      "name": "Bayburt",
+      "region_id": "karadeniz",
+      "region_name": "Karadeniz Bölgesi",
+      "difficulty_tier": 3,
+      "meb_outcomes": [
+        "MEB-2018-HB.3.5.3",
+        "MEB-2018-SB.4.2.2",
+        "TYMM-2024-SB.4.3.3"
+      ],
+      "short_intro": "Bayburt, Çoruh Nehri'nin süslediği masalsı kalesi ve Dede Korkut hikâyeleriyle şirin bir şehirdir.",
+      "geographical": [
+        "Doğu Karadeniz ile Doğu Anadolu geçişinde yer alır; Çoruh Nehri şehrin ortasından akar.",
+        "Kop Dağı geçidi, serin yaylaları ve sarı taşlı yüksek tepeleriyle ferah bir doğası vardır."
+      ],
+      "historical": [
+        "Aydıntepe Yeraltı Şehri, tarihî Çinimaçin Kalesi ve ödüllü Baksı Müzesi çok ünlüdür.",
+        "Türk dünyasının bilge hikâyecisi Dede Korkut'un hatırası her yıl kültür şöleniyle yaşatılır."
+      ],
+      "regional": [
+        "İnce yün iplikten dokunan geleneksel ehram kumaşı modern tasarımlara ilham verir.",
+        "Lor dolması, tatlı çorba, tel helvası ve yayla balı yörenin sevilen lezzetlerindendir."
+      ],
+      "fun_fact": "Dağın tepesindeki Baksı Müzesi, köyde kurulan eşsiz bir sanat müzesi olarak Avrupa Konseyi ödülü kazanmıştır!",
+      "hints": [
+        "Karadeniz Bölgesi'nin doğusunda, Çoruh Nehri'nin ortasından aktığı yüksek bir ildir.",
+        "Aydıntepe Yeraltı Şehri, Baksı Müzesi ve Dede Korkut şölenleri bu ilde yer alır.",
+        "Geleneksel ehram kumaşı, lor dolması ve 69 plaka koduyla bilinir."
+      ]
+    },
+    {
+      "plate": 70,
+      "plate_code": "70",
+      "name": "Karaman",
+      "region_id": "ic-anadolu",
+      "region_name": "İç Anadolu Bölgesi",
+      "difficulty_tier": 3,
+      "meb_outcomes": [
+        "MEB-2018-HB.3.5.3",
+        "MEB-2018-SB.4.2.2",
+        "TYMM-2024-HB.3.4.1"
+      ],
+      "short_intro": "Karaman, güzel Türkçemizin resmî dil ilan edildiği şehir ve kayalara oyulmuş tahıl ambarlarıyla ünlüdür.",
+      "geographical": [
+        "Toros Dağları'nın kuzey eteklerinde yer alır; İncesu Mağarası ve Göksu vadisi buradadır.",
+        "Taşkale'de dik kayalara oyulmuş 250'den fazla doğal tahıl ambarı görenleri hayrete düşürür."
+      ],
+      "historical": [
+        "1277 yılında yayımlanan ünlü fermanla güzel Türkçemiz burada resmî dil ilan edilmiştir.",
+        "Binbirkilise kalıntıları, Hatuniye Medresesi ve Yunus Emre Camii tarihî hazineleridir."
+      ],
+      "regional": [
+        "Doğal mağaralarda olgunlaşan nefis Divle obruk peyniri dünyanın en özel peynirlerindendir.",
+        "Sulu elması, bulgurlu batırık yemeği ve Türkiye'nin önde gelen bisküvi üretimiyle tanınır."
+      ],
+      "fun_fact": "Taşkale'deki kaya ambarlarının içi yıl boyu serin ve kuru kaldığı için tahıllar yıllarca hiç bozulmadan saklanır!",
+      "hints": [
+        "İç Anadolu Bölgesi'nin güneyinde, Toros Dağları'nın kuzey eteklerinde yer alan bir ildir.",
+        "1277'de Türkçenin resmî dil ilan edildiği şehir olup Taşkale ambarları buradadır.",
+        "Divle obruk peyniri, elması, bisküvi üretimi ve 70 plaka koduyla bilinir."
+      ]
+    },
+    {
+      "plate": 71,
+      "plate_code": "71",
+      "name": "Kırıkkale",
+      "region_id": "ic-anadolu",
+      "region_name": "İç Anadolu Bölgesi",
+      "difficulty_tier": 3,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.1",
+        "MEB-2018-SB.4.3.5",
+        "TYMM-2024-SB.4.2.1"
+      ],
+      "short_intro": "Kırıkkale, Kızılırmak kıyısındaki tarihî taş köprüsü ve modern fabrikalarıyla genç bir Anadolu şehridir.",
+      "geographical": [
+        "Türkiye'nin en uzun nehri Kızılırmak, bu ilin topraklarından geniş kıvrımlar çizerek akar.",
+        "Anadolu'nun doğusu ile batısını birleştiren önemli demir ve kara yollarının kavşağındadır."
+      ],
+      "historical": [
+        "Selçuklu döneminden kalma Çeşnigir Köprüsü, Kızılırmak üzerindeki en zarif taş köprülerdendir.",
+        "Sulu Mağara, Hasandede Külliyesi ve Cumhuriyet'in ilk modern savunma fabrikaları buradadır."
+      ],
+      "regional": [
+        "Odun ateşinde ağır ağır pişen Keskin tavası ve tuğla fırın ekmeği çok beğenilir.",
+        "Sulu karpuzu, üzüm bağları ve bozlak türküleri yöre kültürünü canlı tutar."
+      ],
+      "fun_fact": "Ülkemizdeki 43 ilin birbiriyle buluştuğu kara yolları tam bu genç kavşak ilinden geçer!",
+      "hints": [
+        "İç Anadolu Bölgesi'nde, Ankara'nın hemen doğusunda yer alan önemli bir kavşak ilidir.",
+        "Kızılırmak üzerindeki tarihî Çeşnigir Köprüsü ve Sulu Mağara bu ilde bulunur.",
+        "Keskin tavası, modern sanayisi ve 71 plaka koduyla tanınır."
+      ]
+    },
+    {
+      "plate": 72,
+      "plate_code": "72",
+      "name": "Batman",
+      "region_id": "guneydogu-anadolu",
+      "region_name": "Güneydoğu Anadolu Bölgesi",
+      "difficulty_tier": 3,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.5",
+        "MEB-2018-HB.3.5.3",
+        "TYMM-2024-SB.4.2.2"
+      ],
+      "short_intro": "Batman, 12 bin yıllık Hasankeyf mirası ve Türkiye'de ilk petrolün bulunduğu dağlarıyla dikkat çeken şehirdir.",
+      "geographical": [
+        "Dicle Nehri'nin bereketli kıyıları, Sason Dağları ve Raman Dağı bu ilin sınırlarındadır.",
+        "1940'lı yıllarda Raman Dağı'nda Türkiye'de ilk ekonomik petrol rezervi keşfedilmiştir."
+      ],
+      "historical": [
+        "On iki bin yıllık geçmişe sahip Hasankeyf, Zeynel Bey Türbesi ve yeni kültür parkıyla yaşatılır.",
+        "Hallan Çemi Höyüğü, Anadolu'nun en eski yerleşik yaşam izlerini barındıran alanlardandır."
+      ],
+      "regional": [
+        "Mis kokulu Sason çileği, doğal dağ balı ve çıtır şam böreği çok sevilir.",
+        "Perde pilavı, ceviz yetiştiriciliği ve geleneksel kilim dokumacılığı kültürünün parçasıdır."
+      ],
+      "fun_fact": "Tarihî Zeynel Bey Türbesi, baraj sularından korunmak için 550 yıllık koca taş yapısıyla tek parça hâlinde taşınmıştır!",
+      "hints": [
+        "Güneydoğu Anadolu Bölgesi'nde, Dicle Nehri kıyısında hızla gelişen genç bir ildir.",
+        "Tarihî Hasankeyf, Zeynel Bey Türbesi ve Türkiye'de ilk petrolün çıktığı Raman Dağı buradadır.",
+        "Sason çileği, şam böreği ve 72 plaka koduyla hemen bilinir."
+      ]
+    },
+    {
+      "plate": 73,
+      "plate_code": "73",
+      "name": "Şırnak",
+      "region_id": "guneydogu-anadolu",
+      "region_name": "Güneydoğu Anadolu Bölgesi",
+      "difficulty_tier": 3,
+      "meb_outcomes": [
+        "MEB-2018-HB.3.5.3",
+        "MEB-2018-SB.4.2.2",
+        "TYMM-2024-SB.4.3.3"
+      ],
+      "short_intro": "Şırnak, yüce Cudi Dağı ve tarihin ilk robotik dâhisi El-Cezeri'nin yaşadığı köklü şehirdir.",
+      "geographical": [
+        "Tarih boyunca Nuh'un Gemisi anlatılarıyla anılan heybetli Cudi Dağı bu ilde yükselir.",
+        "Dicle Nehri'nin verimli kıyıları ve üç ülkenin buluştuğu sınır bölgesinde yer alır."
+      ],
+      "historical": [
+        "Sekiz yüz yıl önce otomatik makineler yapan büyük bilim insanı El-Cezeri Cizre'de yaşamıştır.",
+        "Cizre Ulu Camii'nin ünlü ejder figürlü kapı tokmağı ve Kırmızı Medrese çok değerlidir."
+      ],
+      "regional": [
+        "Tiftik ipliğinden el tezgâhlarında dokunan şal-şepik kumaşı yüzlerce yıllık ustalıktır.",
+        "İçli köfte türü kutlık, perde pilavı, sulu narı ve yayla balı çok beğenilir."
+      ],
+      "fun_fact": "Büyük mucit El-Cezeri sekiz yüz yıl önce su gücüyle çalışan fil saati ve müzik çalan mekanik oyuncaklar yapmıştır!",
+      "hints": [
+        "Güneydoğu Anadolu Bölgesi'nin en doğu ucunda, Dicle Nehri kıyısında yer alan bir ildir.",
+        "Yüce Cudi Dağı ve ilk robotik öncüsü El-Cezeri'nin yaşadığı Cizre bu ilde bulunur.",
+        "Şal-şepik kumaşı, kutlık yemeği ve 73 plaka koduyla tanınır."
+      ]
+    },
+    {
+      "plate": 74,
+      "plate_code": "74",
+      "name": "Bartın",
+      "region_id": "karadeniz",
+      "region_name": "Karadeniz Bölgesi",
+      "difficulty_tier": 3,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.3",
+        "MEB-2018-SB.4.2.2",
+        "TYMM-2024-SB.4.2.2"
+      ],
+      "short_intro": "Bartın, masmavi Amasra koyu, lav sütunları ve teknelerin gezdiği nehriyle şirin bir sahil şehridir.",
+      "geographical": [
+        "Üzerinde teknelerin gezebildiği Türkiye'deki tek akarsu bu ilin içinden denize ulaşır.",
+        "Seksen milyon yıllık Güzelcehisar Lav Sütunları ve İnkumu Plajı doğa harikasıdır."
+      ],
+      "historical": [
+        "Üç bin yıllık Amasra Kalesi ve Roma dönemi Kemere Köprüsü denizin üstünde parlar.",
+        "Küre Dağları eteklerindeki ahşap iki katlı geleneksel evler mimari mirasını korur."
+      ],
+      "regional": [
+        "Gümüş iplikle tül üzerine işlenen göz alıcı tel kırma sanatı UNESCO mirasına adaydır.",
+        "Yirmi beşten fazla taze sebzeli Amasra salatası, pumpum çorbası ve ahşap teknecilik ünlüdür."
+      ],
+      "fun_fact": "Güzelcehisar sahilindeki dev altıgen lav sütunları, milyonlarca yıl önce soğuyan lavların şekil almasıyla oluşmuştur!",
+      "hints": [
+        "Batı Karadeniz kıyısında, yemyeşil ormanların mavi denizle buluştuğu şirin bir ildir.",
+        "Üzerinde tekne gezilebilen akarsuyu, Amasra Kalesi ve Güzelcehisar Lav Sütunları buradadır.",
+        "Gümüş tel kırma sanatı, Amasra salatası ve 74 plaka koduyla bilinir."
+      ]
+    },
+    {
+      "plate": 75,
+      "plate_code": "75",
+      "name": "Ardahan",
+      "region_id": "dogu-anadolu",
+      "region_name": "Doğu Anadolu Bölgesi",
+      "difficulty_tier": 3,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.3",
+        "MEB-2018-SB.4.3.5",
+        "TYMM-2024-HB.3.4.1"
+      ],
+      "short_intro": "Ardahan, serin çiçekli yaylaları, doğal Atatürk silueti ve Kafkas balıyla kuzeydoğunun huzurlu şehridir.",
+      "geographical": [
+        "Çıldır Gölü'nün kuzey kıyısına uzanır ve Kura Nehri bu ilin yüksek yaylalarından doğar.",
+        "Her yıl haziran ve temmuzda Damal Dağları'nın yamacında doğal Atatürk silueti oluşur."
+      ],
+      "historical": [
+        "Kura Nehri kıyısındaki görkemli kalesi ve sarp kayalık üzerindeki Şeytan Kalesi çok eskidir.",
+        "Yüzyıllar boyunca Kafkasya'ya açılan tarihî ticaret yollarının güvenli durağı olmuştur."
+      ],
+      "regional": [
+        "Kafkas arılarının yüksek çiçekli yaylalardan ürettiği doğal balı dünyaca ödüllüdür.",
+        "Meşhur kaşar peyniri, çıtır katmeri, kaz eti ve el işi Damal bebekleri çok sevilir."
+      ],
+      "fun_fact": "Damal Dağları'nda güneşin batış açısıyla tepenin gölgesi her yaz mucizevi biçimde Atatürk'ün profilini çizer!",
+      "hints": [
+        "Doğu Anadolu Bölgesi'nin en kuzeydoğu köşesinde, serin ve çiçekli yaylalarla kaplı bir ildir.",
+        "Kura Nehri'nin kaynağı, Şeytan Kalesi ve Damal Dağları'ndaki Atatürk silueti buradadır.",
+        "Kafkas arısı çiçek balı, Damal bebekleri ve 75 plaka koduyla tanınır."
+      ]
+    },
+    {
+      "plate": 76,
+      "plate_code": "76",
+      "name": "Iğdır",
+      "region_id": "dogu-anadolu",
+      "region_name": "Doğu Anadolu Bölgesi",
+      "difficulty_tier": 3,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.1",
+        "MEB-2018-SB.4.3.5",
+        "TYMM-2024-SB.4.2.1"
+      ],
+      "short_intro": "Iğdır, üç ülkeye komşu en doğudaki ilimiz olup ılık ovasıyla Doğu'nun meyve bahçesidir.",
+      "geographical": [
+        "Türkiye'nin en doğu ucunda yer alır ve üç farklı ülkeye sınırı olan tek ilimizdir.",
+        "Özel mikroklima iklimi sayesinde Doğu'nun Çukurovası sayılır; pamuk ve kayısı bile yetişir."
+      ],
+      "historical": [
+        "Tarihî İpek Yolu üzerindeki Ejder Kervansarayı ve koç başlı taş heykeller çok eskidir.",
+        "Tuzluca'daki dev şifalı tuz mağaraları yüzlerce yıldır insanlara sağlık ve tuz sağlar."
+      ],
+      "regional": [
+        "Sulu şalak kayısısı, nohutlu bozbaş yemeği ve baharı karşılayan Nevruz şenlikleri meşhurdur.",
+        "Aras Nehri Kuş Cenneti'nde yüzlerce göçmen kuş rengârenk görüntüler oluşturur."
+      ],
+      "fun_fact": "Ermenistan, Azerbaycan ve İran olmak üzere aynı anda üç ülkeye sınırı bulunan Türkiye'deki tek ildir!",
+      "hints": [
+        "Doğu Anadolu Bölgesi'nin en doğu ucunda, üç ayrı ülkeye sınırı olan özel bir ildir.",
+        "Ilık mikroklima ovası, Aras Kuş Cenneti ve Tuzluca Tuz Mağaraları buradadır.",
+        "Tatlı şalak kayısısı, Doğu'nun Çukurovası unvanı ve 76 plaka koduyla bilinir."
+      ]
+    },
+    {
+      "plate": 77,
+      "plate_code": "77",
+      "name": "Yalova",
+      "region_id": "marmara",
+      "region_name": "Marmara Bölgesi",
+      "difficulty_tier": 3,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.3",
+        "MEB-2018-HB.3.5.3",
+        "TYMM-2024-HB.3.4.1"
+      ],
+      "short_intro": "Yalova, Atatürk'ün ağaç sevgisi simgesi Yürüyen Köşk'ü ve şifalı kaplıcalarıyla yemyeşil bir şehirdir.",
+      "geographical": [
+        "Türkiye'nin yüzölçümü en küçük ili olup Marmara kıyısında yeşil ormanlarla kaplıdır.",
+        "Şifalı Termal kaplıcaları, Sudüşen Şelalesi ve binlerce bitkili Karaca Arboretumu buradadır."
+      ],
+      "historical": [
+        "Yürüyen Köşk, Atatürk'ün tek bir çınar dalı kesilmesin diye raylarla kaydırttığı doğa mirasıdır.",
+        "Termal'deki tarihî hamamlar Roma döneminden beri insanlara şifa dağıtmaktadır."
+      ],
+      "regional": [
+        "Türkiye'nin en çok kivi üreten illerinden olup süs bitkisi ve çiçekçilikte de liderdir.",
+        "Hafif ve nefis sütlü tatlısı ile yeşil parkları ziyaretçilere huzur verir."
+      ],
+      "fun_fact": "Atatürk 1930 yılında köşkün çatısına değen çınar dalını kestirmemiş, tüm binayı raylarla dört metre kaydırtmıştır!",
+      "hints": [
+        "Marmara Bölgesi'nde yer alır ve Türkiye'nin yüzölçümü bakımından en küçük ilidir.",
+        "Atatürk'ün çınar ağacını korumak için kaydırttığı Yürüyen Köşk ve Termal kaplıcaları buradadır.",
+        "Kivi bahçeleri, Karaca Arboretumu ve 77 plaka koduyla kolayca tanınır."
+      ]
+    },
+    {
+      "plate": 78,
+      "plate_code": "78",
+      "name": "Karabük",
+      "region_id": "karadeniz",
+      "region_name": "Karadeniz Bölgesi",
+      "difficulty_tier": 2,
+      "meb_outcomes": [
+        "MEB-2018-HB.3.5.3",
+        "MEB-2018-SB.4.3.5",
+        "TYMM-2024-SB.4.3.3"
+      ],
+      "short_intro": "Karabük, UNESCO mirası tarihî Safranbolu evleri ve mis kokulu safran çiçeğiyle büyülü bir şehirdir.",
+      "geographical": [
+        "Zengin ağaç çeşitliliğiyle Avrupa'da ünlü Yenice Ormanları ve Tokatlı Kanyonu buradadır.",
+        "Kanyon üzerindeki Kristal Cam Teras, seksen metre yükseklikten heyecanlı manzara sunar."
+      ],
+      "historical": [
+        "UNESCO Dünya Mirası Safranbolu, cumbalı ahşap Osmanlı konaklarını ve arnavutkaldırımlarını korur.",
+        "1937 yılında Cumhuriyet'in ilk ağır demir-çelik fabrikası bu ilin topraklarında kurulmuştur."
+      ],
+      "regional": [
+        "Mor safran çiçeğinden yapılan altın renkli yumuşacık lokumu tüm dünyada çok beğenilir.",
+        "Kuyu kebabı, perohi mantısı, bükme hamuru ve el işi yemenicilik kültürü yaşatılır."
+      ],
+      "fun_fact": "Safran çiçeğinin incecik kırmızı lifleri ağırlığına göre dünyanın en değerli baharatlarından biridir!",
+      "hints": [
+        "Batı Karadeniz'de, Yenice Ormanları ve derin kanyonlarıyla çevrili bir ildir.",
+        "UNESCO Dünya Mirası Safranbolu evleri, Kristal Teras ve ilk demir-çelik fabrikası buradadır.",
+        "Mor safran çiçeği, yumuşacık lokumu ve 78 plaka koduyla hemen bilinir."
+      ]
+    },
+    {
+      "plate": 79,
+      "plate_code": "79",
+      "name": "Kilis",
+      "region_id": "guneydogu-anadolu",
+      "region_name": "Güneydoğu Anadolu Bölgesi",
+      "difficulty_tier": 3,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.2.2",
+        "MEB-2018-HB.3.5.3",
+        "TYMM-2024-SB.4.3.3"
+      ],
+      "short_intro": "Kilis, bereketli zeytinlikleri, taş konakları ve cennet çamuru tatlısıyla sıcacık bir sınır şehridir.",
+      "geographical": [
+        "Güneydoğu ile Akdeniz ikliminin buluştuğu güneşli tepelerde geniş zeytin ve üzüm bağları uzanır.",
+        "Afrin Çayı'nın suladığı verimli toprakları güney sınırımız boyunca uzanmaktadır."
+      ],
+      "historical": [
+        "Oylum Höyük, beş bin yılı aşan geçmişiyle Anadolu'nun en büyük höyüklerinden biridir.",
+        "Sarp kayalık üzerindeki Ravanda Kalesi ve taş avlulu tarihî konaklar geçmişi yaşatır."
+      ],
+      "regional": [
+        "Sebzeli ve baharatlı fırın tavası ile fıstıklı kaymaklı cennet çamuru tatlısı çok meşhurdur.",
+        "Doğal sızma zeytinyağı, üzüm pekmezi ve zarif el işi yorgancılık sanatı yaşatılır."
+      ],
+      "fun_fact": "İsmi komik gelse de cennet çamuru tatlısı, fıstık, tel kadayıf ve taze kaymakla yapılan nefis bir tatlıdır!",
+      "hints": [
+        "Güneydoğu Anadolu Bölgesi'nin güneybatısında, zeytin ağaçlarıyla kaplı şirin bir sınır ilidir.",
+        "Beş bin yıllık Oylum Höyük, Ravanda Kalesi ve taş avlulu konaklar bu ilde yer alır.",
+        "Fırın tavası, cennet çamuru tatlısı ve 79 plaka koduyla tanınır."
+      ]
+    },
+    {
+      "plate": 80,
+      "plate_code": "80",
+      "name": "Osmaniye",
+      "region_id": "akdeniz",
+      "region_name": "Akdeniz Bölgesi",
+      "difficulty_tier": 3,
+      "meb_outcomes": [
+        "MEB-2018-HB.3.5.3",
+        "MEB-2018-SB.4.3.5",
+        "TYMM-2024-SB.4.3.3"
+      ],
+      "short_intro": "Osmaniye, Hitit yazısını çözdüren açık hava müzesi ve çıtır yer fıstığıyla Akdeniz'in neşeli şehridir.",
+      "geographical": [
+        "Çukurova'nın doğu ucunda, Ceyhan Nehri kıyıları ile serin Amanos Dağları arasında uzanır.",
+        "Çam ormanlarıyla kaplı Zorkun Yaylası ve Karaçay Şelalesi yazın serinlemek için idealdir."
+      ],
+      "historical": [
+        "Karatepe-Aslantaş Açık Hava Müzesi'ndeki çift dilli yazıtlar Hitit hiyerogliflerinin çözülmesini sağlamıştır.",
+        "Kastabala Antik Kenti'nin sütunlu caddesi ve yüksek Toprakkale geçmişe ışık tutar."
+      ],
+      "regional": [
+        "Türkiye'nin yer fıstığı başkenti olup taze kavrulmuş çıtır yer fıstığı dünyaca sevilir.",
+        "Kök boyalı Karatepe kilimleri, baharatlı kömbe ve yöresel tirşik çorbası meşhurdur."
+      ],
+      "fun_fact": "Karatepe-Aslantaş'taki taş yazıtlar sayesinde bilim insanları üç bin yıl önceki Hitit resim yazısını okuyabilmiştir!",
+      "hints": [
+        "Akdeniz Bölgesi'nin doğusunda, Çukurova ile Amanos Dağları'nın buluştuğu güneşli bir ildir.",
+        "Hitit yazısını çözdüren Karatepe-Aslantaş Müzesi ve Kastabala Antik Kenti buradadır.",
+        "Çıtır yer fıstığı, Karatepe kilimleri ve 80 plaka koduyla hemen bilinir."
+      ]
+    },
+    {
+      "plate": 81,
+      "plate_code": "81",
+      "name": "Düzce",
+      "region_id": "karadeniz",
+      "region_name": "Karadeniz Bölgesi",
+      "difficulty_tier": 3,
+      "meb_outcomes": [
+        "MEB-2018-SB.4.3.3",
+        "MEB-2018-HB.3.5.3",
+        "TYMM-2024-SB.4.2.1"
+      ],
+      "short_intro": "Düzce, Türkiye'nin en genç 81. ili olup şelaleleri, kuş cenneti ve fındık bahçeleriyle yeşil bir şehirdir.",
+      "geographical": [
+        "Güzeldere, Aydınpınar ve tabiat anıtı Samandere şelaleleri yemyeşil ormanların içinde çağlar.",
+        "Efteni Gölü Kuş Cenneti, serin yaylaları ve Karadeniz kıyısındaki Akçakoca sahili buradadır."
+      ],
+      "historical": [
+        "Konuralp'teki Prusias ad Hypium Antik Tiyatrosu iki bin yıl öncesinden günümüze ulaşmıştır.",
+        "Akçakoca'daki UNESCO geçici listesindeki Ceneviz Kalesi 1999'da kurulan bu genç ilin hazinesidir."
+      ],
+      "regional": [
+        "Fındık bahçeleri, aromalı Konuralp pirinci ve çıtır melengücceği tatlısı çok meşhurdur.",
+        "Farklı kültürlerin buluştuğu zengin mutfağında çerkez tavuğu ve mısır ekmeği öne çıkar."
+      ],
+      "fun_fact": "1999 yılında il statüsü kazanarak 81 plaka koduyla Türkiye'nin en genç ili unvanını almıştır!",
+      "hints": [
+        "Batı Karadeniz'de yer alan ve Türkiye'nin en genç ili olma özelliğini taşıyan ildir.",
+        "Güzeldere ve Samandere şelaleleri, Efteni Gölü ve Akçakoca Ceneviz Kalesi buradadır.",
+        "Konuralp pirinci, melengücceği tatlısı ve 81 plaka koduyla son sırada yer alır."
+      ]
+    }
+  ]
+}

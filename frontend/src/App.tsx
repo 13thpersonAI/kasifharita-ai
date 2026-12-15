@@ -1,0 +1,404 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import confetti from 'canvas-confetti';
+import { Trophy } from 'lucide-react';
+import { AiOpsDrawer } from './components/AiOpsDrawer';
+import { ExploreCard } from './components/ExploreCard';
+import { QuizPanel } from './components/QuizPanel';
+import { RegionPassport } from './components/RegionPassport';
+import { TopHud } from './components/TopHud';
+import { TurkeyMap } from './components/TurkeyMap';
+import {
+  exploreProvince,
+  fetchAiOpsTelemetry,
+  fetchProvinces,
+  fetchStudentProfile,
+  getConnectionStatus,
+  initializeBackend,
+  requestNextQuestion,
+  requestSocraticHint,
+  resetStudentSession,
+  submitQuizAnswer,
+} from './services/api';
+import { localEngine } from './services/localEngine';
+import { sound } from './services/sound';
+import {
+  type AnswerResult,
+  type ConnectionStatus,
+  type GameMode,
+  type HintResponse,
+  type OptionId,
+  type ProvinceRecord,
+  type QuestionItem,
+  type QuizMode,
+  type RegionId,
+  REGIONS,
+  type StudentProfile,
+  type TelemetrySnapshot,
+} from './types/game';
+
+const INITIAL_TELEMETRY: TelemetrySnapshot = {
+  total_ai_calls: 0,
+  llm_calls: 0,
+  fallback_calls: 0,
+  guardrail_pass_rate: 1,
+  guardrail_violations: 0,
+  avg_latency_ms: 0,
+  active_provider: 'deterministic',
+  prompt_version: 'v1',
+  recent_events: [],
+};
+
+export const App: React.FC = () => {
+  const [provinces, setProvinces] = useState<ProvinceRecord[]>(() => localEngine.getProvinces());
+  const [profile, setProfile] = useState<StudentProfile>(() => localEngine.getProfile('default'));
+  const [telemetry, setTelemetry] = useState<TelemetrySnapshot>(INITIAL_TELEMETRY);
+  const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>(() =>
+    getConnectionStatus()
+  );
+
+  const [mode, setMode] = useState<GameMode>('explore');
+  const [selectedRegion, setSelectedRegion] = useState<RegionId | 'all'>('all');
+  const [selectedPlate, setSelectedPlate] = useState<number | null>(null);
+  const [lastExploreBonus, setLastExploreBonus] = useState<number>(0);
+
+  const [activeQuestion, setActiveQuestion] = useState<QuestionItem | null>(null);
+  const [answerResult, setAnswerResult] = useState<AnswerResult | null>(null);
+  const [hints, setHints] = useState<HintResponse[]>([]);
+
+  const [loadingQuestion, setLoadingQuestion] = useState(false);
+  const [loadingAnswer, setLoadingAnswer] = useState(false);
+  const [loadingHint, setLoadingHint] = useState(false);
+
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [aiOpsOpen, setAiOpsOpen] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const provinceByPlate = useMemo(
+    () => new Map(provinces.map((p) => [p.plate, p])),
+    [provinces]
+  );
+
+  const exploredByRegion = useMemo(() => {
+    const counts = REGIONS.reduce(
+      (acc, r) => {
+        acc[r.id] = 0;
+        return acc;
+      },
+      {} as Record<RegionId, number>
+    );
+    for (const plate of profile.explored_plates) {
+      const prov = provinceByPlate.get(plate);
+      if (prov) {
+        counts[prov.region_id] = (counts[prov.region_id] ?? 0) + 1;
+      }
+    }
+    return counts;
+  }, [profile.explored_plates, provinceByPlate]);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+    window.setTimeout(() => {
+      setToastMessage((prev) => (prev === msg ? null : prev));
+    }, 3600);
+  }, []);
+
+  const refreshTelemetry = useCallback(async () => {
+    const snap = await fetchAiOpsTelemetry();
+    setTelemetry(snap);
+    setConnectionStatus(getConnectionStatus());
+  }, []);
+
+  // Boot & probe FastAPI backend
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const status = await initializeBackend();
+      if (!active) return;
+      setConnectionStatus(status);
+      const [provList, prof, tele] = await Promise.all([
+        fetchProvinces(),
+        fetchStudentProfile(),
+        fetchAiOpsTelemetry(),
+      ]);
+      if (!active) return;
+      setProvinces(provList);
+      setProfile(prof);
+      setTelemetry(tele);
+      setConnectionStatus(getConnectionStatus());
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const loadNextQuestion = useCallback(
+    async (quizMode: QuizMode, plate?: number | null, regionOverride?: RegionId | 'all') => {
+      setLoadingQuestion(true);
+      setAnswerResult(null);
+      setHints([]);
+      try {
+        const effectiveRegion = regionOverride ?? selectedRegion;
+        const q = await requestNextQuestion({
+          mode: quizMode,
+          plate: plate ?? null,
+          regionId: plate ? null : effectiveRegion === 'all' ? null : effectiveRegion,
+        });
+        setActiveQuestion(q);
+        setSelectedPlate(q.plate);
+        setConnectionStatus(getConnectionStatus());
+        void refreshTelemetry();
+      } finally {
+        setLoadingQuestion(false);
+      }
+    },
+    [selectedRegion, refreshTelemetry]
+  );
+
+  const handleModeChange = (nextMode: GameMode) => {
+    sound.playPop();
+    setMode(nextMode);
+    setLastExploreBonus(0);
+
+    if (nextMode === 'explore') {
+      setActiveQuestion(null);
+      setAnswerResult(null);
+      setHints([]);
+      return;
+    }
+
+    void loadNextQuestion(nextMode);
+  };
+
+  const handleSelectRegion = (region: RegionId | 'all') => {
+    sound.playPop();
+    setSelectedRegion(region);
+    if (mode !== 'explore') {
+      void loadNextQuestion(mode, null, region);
+    }
+  };
+
+  const handleSelectOption = useCallback(
+    async (optionId: OptionId) => {
+      if (!activeQuestion || answerResult || loadingAnswer) return;
+      setLoadingAnswer(true);
+      try {
+        const res = await submitQuizAnswer(activeQuestion.question_id, optionId);
+        setAnswerResult(res);
+        setProfile(res.profile);
+        setConnectionStatus(getConnectionStatus());
+        void refreshTelemetry();
+
+        if (res.correct) {
+          sound.playCorrect();
+          void confetti({
+            particleCount: 55,
+            spread: 68,
+            origin: { y: 0.65 },
+            colors: ['#F59E0B', '#10B981', '#0EA5E9', '#8B5CF6', '#F97316'],
+          });
+        } else {
+          sound.playEncouragingRetry();
+        }
+
+        if (res.newly_unlocked_badges.length > 0) {
+          sound.playBadge();
+          showToast(`Yeni Pasaport Damgası: ${res.newly_unlocked_badges.join(', ')}!`);
+          void confetti({
+            particleCount: 95,
+            spread: 95,
+            origin: { y: 0.55 },
+          });
+        }
+      } finally {
+        setLoadingAnswer(false);
+      }
+    },
+    [activeQuestion, answerResult, loadingAnswer, refreshTelemetry, showToast]
+  );
+
+  const handleProvinceClick = async (plate: number) => {
+    if (mode === 'explore') {
+      sound.playPop();
+      setSelectedPlate(plate);
+      const res = await exploreProvince(plate);
+      setProfile(res.profile);
+      setLastExploreBonus(res.stars_earned);
+      setConnectionStatus(getConnectionStatus());
+      if (res.newly_unlocked_badges.length > 0) {
+        sound.playBadge();
+        showToast(`Yeni Pasaport Damgası: ${res.newly_unlocked_badges.join(', ')}!`);
+        void confetti({ particleCount: 80, spread: 80, origin: { y: 0.6 } });
+      }
+      return;
+    }
+
+    // During unanswered identify_province: clicking a province that matches one of the 4 options answers it!
+    if (activeQuestion?.mode === 'identify_province' && !answerResult) {
+      const clickedProv = provinceByPlate.get(plate);
+      if (clickedProv) {
+        const matchedOpt = activeQuestion.options.find(
+          (opt) => opt.text.trim().toLowerCase() === clickedProv.name.trim().toLowerCase()
+        );
+        if (matchedOpt) {
+          await handleSelectOption(matchedOpt.id);
+          return;
+        }
+      }
+      sound.playPop();
+      return;
+    }
+
+    // In select_true_feature, select_false_feature, or adaptive_mix: clicking ANY province generates a tailored question ABOUT THAT PROVINCE!
+    sound.playPop();
+    await loadNextQuestion(mode, plate);
+  };
+
+  const handleRequestHint = async () => {
+    if (!activeQuestion || answerResult || loadingHint) return;
+    const nextTier = (hints.length + 1) as 1 | 2 | 3;
+    if (nextTier > 3) return;
+    setLoadingHint(true);
+    try {
+      const hint = await requestSocraticHint(activeQuestion.question_id, nextTier);
+      sound.playHint();
+      setHints((prev) => [...prev, hint]);
+      void refreshTelemetry();
+    } finally {
+      setLoadingHint(false);
+    }
+  };
+
+  const handleStartQuizForProvince = (plate: number) => {
+    sound.playPop();
+    setMode('select_true_feature');
+    setLastExploreBonus(0);
+    void loadNextQuestion('select_true_feature', plate);
+  };
+
+  const handleRandomExplore = () => {
+    const unexplored = provinces.filter((p) => !profile.explored_plates.includes(p.plate));
+    const pool = unexplored.length > 0 ? unexplored : provinces;
+    const chosen = pool[Math.floor(Math.random() * pool.length)];
+    if (chosen) {
+      void handleProvinceClick(chosen.plate);
+    }
+  };
+
+  const handleToggleSound = () => {
+    const next = !soundEnabled;
+    setSoundEnabled(next);
+    sound.setEnabled(next);
+    if (next) sound.playPop();
+  };
+
+  const handleResetSession = async () => {
+    const freshProfile = await resetStudentSession();
+    setProfile(freshProfile);
+    setSelectedPlate(null);
+    setActiveQuestion(null);
+    setAnswerResult(null);
+    setHints([]);
+    setLastExploreBonus(0);
+    setSelectedRegion('all');
+    setMode('explore');
+    await refreshTelemetry();
+  };
+
+  const selectedProvince = selectedPlate ? (provinceByPlate.get(selectedPlate) ?? null) : null;
+  const targetPlate = mode === 'explore' ? null : (activeQuestion?.plate ?? null);
+
+  return (
+    <div className="min-h-screen flex flex-col">
+      {/* Top HUD */}
+      <TopHud
+        mode={mode}
+        onModeChange={handleModeChange}
+        profile={profile}
+        soundEnabled={soundEnabled}
+        onToggleSound={handleToggleSound}
+        onOpenAiOps={() => {
+          void refreshTelemetry();
+          setAiOpsOpen(true);
+        }}
+        connectionStatus={connectionStatus}
+      />
+
+      {/* Badge / Celebration Toast */}
+      {toastMessage && (
+        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 animate-pop-in">
+          <div className="flex items-center gap-2.5 px-5 py-3 rounded-2xl bg-slate-900 text-white border-2 border-amber-400 shadow-2xl font-black text-sm">
+            <Trophy className="w-5 h-5 text-amber-400 shrink-0" />
+            <span>{toastMessage}</span>
+          </div>
+        </div>
+      )}
+
+      {/* Main Responsive Interactive Workspace */}
+      <main className="flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-5 py-4 sm:py-5 flex flex-col gap-4 sm:gap-5">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-stretch">
+          {/* Left (~60%): Interactive 81-Province Turkey SVG Map */}
+          <div className="lg:col-span-7 xl:col-span-7 flex flex-col">
+            <TurkeyMap
+              mode={mode}
+              selectedRegion={selectedRegion}
+              onSelectRegion={handleSelectRegion}
+              selectedPlate={selectedPlate}
+              targetPlate={targetPlate}
+              activeQuestion={activeQuestion}
+              questionAnswered={Boolean(answerResult)}
+              exploredPlates={profile.explored_plates}
+              onProvinceClick={(plate) => void handleProvinceClick(plate)}
+            />
+          </div>
+
+          {/* Right (~40%): Dynamic Explorer Card OR Interactive Quiz Panel */}
+          <div className="lg:col-span-5 xl:col-span-5 flex flex-col">
+            {mode === 'explore' ? (
+              <ExploreCard
+                province={selectedProvince}
+                lastExploreBonus={lastExploreBonus}
+                exploredCount={profile.explored_plates.length}
+                onStartQuizForProvince={handleStartQuizForProvince}
+                onRandomExplore={handleRandomExplore}
+              />
+            ) : (
+              <QuizPanel
+                mode={mode}
+                question={activeQuestion}
+                answerResult={answerResult}
+                hints={hints}
+                loadingQuestion={loadingQuestion}
+                loadingAnswer={loadingAnswer}
+                loadingHint={loadingHint}
+                onSelectOption={(optId) => void handleSelectOption(optId)}
+                onRequestHint={() => void handleRequestHint()}
+                onNextAdaptiveQuestion={() => void loadNextQuestion(mode)}
+              />
+            )}
+          </div>
+        </div>
+
+        {/* Bottom Strip: 7 Bölge Kaşif Pasaportu */}
+        <RegionPassport
+          profile={profile}
+          selectedRegion={selectedRegion}
+          onSelectRegion={handleSelectRegion}
+          exploredByRegion={exploredByRegion}
+        />
+      </main>
+
+      {/* Teacher & Operational AI Telemetry Drawer */}
+      <AiOpsDrawer
+        open={aiOpsOpen}
+        onClose={() => setAiOpsOpen(false)}
+        connectionStatus={connectionStatus}
+        profile={profile}
+        telemetry={telemetry}
+        onResetSession={handleResetSession}
+        onRefreshTelemetry={refreshTelemetry}
+      />
+    </div>
+  );
+};
+
+export default App;
