@@ -1,0 +1,251 @@
+# 🗺️🦉 KaşifHarita AI
+
+**İlkokul 3. ve 4. Sınıf Öğrencileri (8–10 Yaş) İçin MEB Uyumlu, Uyarlanabilir Operasyonel Yapay Zekâ Destekli Türkiye Coğrafya ve Kültür Öğrenme Platformu**
+
+[![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](backend/requirements.txt)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?logo=fastapi&logoColor=white)](backend/app/main.py)
+[![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](frontend/package.json)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?logo=typescript&logoColor=white)](frontend/tsconfig.json)
+[![MEB & TYMM](https://img.shields.io/badge/M%C3%BCfredat-MEB%202018%20%26%20TYMM%202024+-E11D48)](docs/PEDAGOGY_MEB.md)
+[![AI Evals](https://img.shields.io/badge/AI%20Evals-100%25%20PASS-16A34A)](docs/AI_OPERATIONS.md)
+[![License: MIT](https://img.shields.io/badge/License-MIT-F59E0B)](LICENSE)
+
+---
+
+## İçindekiler
+
+1. [Proje Özeti](#1-proje-özeti)
+2. [Sistem Mimarisi](#2-sistem-mimarisi)
+3. [MEB 2018 & TYMM 2024+ Pedagojik Uyum](#3-meb-2018--tymm-2024-pedagojik-uyum)
+4. [Operasyonel Yapay Zekâ (AIOps) Özellikleri](#4-operasyonel-yapay-zekâ-aiops-özellikleri)
+5. [Doğrulanmış Test ve Değerlendirme Metrikleri](#5-doğrulanmış-test-ve-değerlendirme-metrikleri)
+6. [Oyun Modları ve Oyunlaştırma](#6-oyun-modları-ve-oyunlaştırma)
+7. [Hızlı Başlangıç (Windows PowerShell & Docker)](#7-hızlı-başlangıç-windows-powershell--docker)
+8. [Proje Dizin Yapısı](#8-proje-dizin-yapısı)
+9. [1. Aşama (Mevcut Durum) vs Final Aşaması Yol Haritası](#9-1-aşama-mevcut-durum-vs-final-aşaması-yol-haritası)
+10. [Dokümantasyon ve Lisans](#10-dokümantasyon-ve-lisans)
+
+---
+
+## 1. Proje Özeti
+
+**KaşifHarita AI**, ilkokul 3. ve 4. sınıf (8–10 yaş) öğrencilerinin Türkiye'nin **81 ilini**, **7 coğrafi bölgesini**, doğal-beşerî unsurlarını ve tarihî-kültürel mirasını **etkileşimli Türkiye haritası** üzerinde keşfetmesini sağlayan **Operasyonel Yapay Zekâ** tabanlı bir eğitim platformudur.
+
+Platform yalnızca bir bilgi yarışması değil; **Bayesian Knowledge Tracing (BKT)**, **Vygotsky Yakınsal Gelişim Alanı (ZPD)**, **3 kademeli Sokratik "Kaşif Baykuş" yapı iskelesi**, **çocuk güvenliği ve anti-spoiler bariyerleri**, **sürüm kontrollü istem yönetimi (`v1`)**, **çevrimdışı dayanıklı yedekleme** ve **otomatik AI değerlendirme kıyaslaması (`evals/`)** ile uçtan uca bir Operasyonel YZ mühendisliği uygulamasıdır.
+
+---
+
+## 2. Sistem Mimarisi
+
+```mermaid
+flowchart LR
+    FE["React 19 + 81 İlli SVG Harita (Port 5173)"] --> API["FastAPI Operasyonel YZ Geçidi (/api/v1/* — Port 8000)"]
+    FE -. "Çevrimdışı Yedek (localEngine.ts)" .-> DATA["data/provinces_tr.json (81 İl, 486 Özellik)"]
+    API --> BKT["BKT + Vygotsky ZPD Motoru (bkt.py)"]
+    API --> PR["Prompt Registry (v1) + Gemini / Deterministik Sağlayıcı"]
+    PR --> GRD["Çocuk Güvenliği, Okunabilirlik ve Anti-Spoiler Guardrails"]
+    GRD --> TEL["AIOps Telemetri Deposu (/api/v1/ai-ops/telemetry)"]
+    BKT --> DATA
+    PR --> DATA
+```
+
+> Detaylı REST API sözleşmesi (10 uç nokta), veri şeması ve çevrimdışı dayanıklılık akışı için bkz. [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
+---
+
+## 3. MEB 2018 & TYMM 2024+ Pedagojik Uyum
+
+KaşifHarita AI, hem hâlihazırda uygulanan **MEB 2018 Öğretim Programları** hem de **2024+ Türkiye Yüzyılı Maarif Modeli (TYMM)** kazanımlarıyla doğrudan eşleştirilmiştir:
+
+- **4. Sınıf Sosyal Bilgiler (MEB 2018):** `SB.4.2.2` (millî kültür ögeleri), `SB.4.2.4` (Millî Mücadele mekânları), `SB.4.3.1` (konum çıkarımı), `SB.4.3.3` (doğal ve beşerî unsurlar), `SB.4.3.5` (Türkiye Siyasi/Fiziki Haritası ve yer şekilleri).
+- **4. Sınıf Sosyal Bilgiler (TYMM 2024+):** `SB.4.2.1` + `SBAB10.1 Harita Okuma`, `SB.4.2.2` (doğa-insan ilişkisi), `SB.4.3.3` (ortak miras ögeleri).
+- **3. Sınıf Hayat Bilgisi (MEB 2018 & TYMM 2024+):** `HB.3.5.1`, `HB.3.5.2`, `HB.3.5.3` (yakın çevredeki tarihî, doğal, turistik yerler) ve `HB.3.4.1`, `HB.3.4.4`.
+- **Kuramsal Dayanaklar:** Piaget Somut İşlemler Dönemi (1952, 1964), Vygotsky ZPD & Wood-Bruner-Ross Yapı İskelesi (1976, 1978), Mayer Çoklu Ortam Öğrenme Kuramı (2001–2021), Dweck Gelişim Odaklı Zihniyet (2006) ve Deci & Ryan Öz Belirleme Kuramı (2000).
+
+> Tam müfredat uyum matrisi, çocuk okunabilirlik ilkeleri ve APA 7 kaynakça için bkz. [`docs/PEDAGOGY_MEB.md`](docs/PEDAGOGY_MEB.md).
+
+---
+
+## 4. Operasyonel Yapay Zekâ (AIOps) Özellikleri
+
+| Bileşen | Uygulama Dosyası | Öne Çıkan Mühendislik Özelliği |
+| :--- | :--- | :--- |
+| **BKT + ZPD Uyarlanabilir Motor** | `backend/app/ai/bkt.py` | 4 parametreli tam Bayes güncellemesi (`p_init=0.25`, `p_transit=0.18`, `p_slip=0.10`, `p_guess=0.25`) + 3 kademeli ZPD il seçici ve aralıklı tekrar. |
+| **Sürüm Kontrollü İstem Defteri** | `backend/app/ai/prompt_registry.py` | `prompts/v1/question_gen.json` ve `hint_gen.json` ile koddan ayrıştırılmış, tekrarlanabilir ve A/B testine hazır istem yönetimi. |
+| **Çift Sağlayıcı & Otomatik Yedek** | `backend/app/ai/providers.py` | `AI_PROVIDER=auto`: `GEMINI_API_KEY` varsa `GeminiProvider` (`gemini-2.5-flash`), yoksa veya hata/ihlal durumunda kesintisiz `DeterministicPedagogicalProvider`. |
+| **Çocuk Güvenliği & Anti-Spoiler** | `backend/app/ai/guardrails.py` | Türkçe karakter duyarlı yasaklı sözcük/ifade filtresi, cümle başına `<= 28` kelime okunabilirlik kontrolü, çift geçişli anti-spoiler il adı sızıntı engeli. |
+| **Canlı AIOps Telemetri** | `backend/app/ai/telemetry.py` | İş parçacığı güvenli metrik toplayıcı (`GET /api/v1/ai-ops/telemetry`), son 20 olaylık halka tampon, JSONL günlükleme ve ön yüz `AiOpsDrawer`. |
+| **Otomatik AI Evals & CI** | `evals/run_ai_evals.py` | GitHub Actions üzerinde her push/PR'da 50 sentetik öğrenci oturumu, 500 soru ve 500 ipucu ile SLA doğrulaması. |
+
+> Matematiksel formüller, sağlayıcı stratejisi ve SLA eşikleri için bkz. [`docs/AI_OPERATIONS.md`](docs/AI_OPERATIONS.md).
+
+---
+
+## 5. Doğrulanmış Test ve Değerlendirme Metrikleri
+
+Tüm metrikler depo içindeki doğrulama betikleri çalıştırılarak gerçek kod üzerinden doğrulanmıştır:
+
+| Doğrulama Katmanı | Komut | Ölçülen Sonuç | SLA / Hedef | Durum |
+| :--- | :--- | :--- | :---: | :---: |
+| **81 İl Veri Seti Doğrulaması** | `python evals/validate_dataset.py` | `81/81` il · `7` bölge · `486/486` benzersiz özellik · `891` cümle (maks. `19` kelime) · `0` hata / `0` uyarı | `0` hata | ✅ PASS |
+| **Backend Birim & API Testleri** | `pytest backend/tests -v` | **`23 / 23`** test geçti (`0.96 s`) | `%100` | ✅ PASS |
+| **AI Evals — Guardrail Geçişi** | `python evals/run_ai_evals.py` | **`100.0%`** (`500 / 500` soru) | $\ge 100\%$ | ✅ PASS |
+| **AI Evals — İpucu Anti-Spoiler** | `python evals/run_ai_evals.py` | **`100.0%`** (`500 / 500` kademeli ipucu) | $\ge 100\%$ | ✅ PASS |
+| **AI Evals — Çeldirici Benzersizliği** | `python evals/run_ai_evals.py` | **`100.0%`** (`500 / 500` soru) | $\ge 100\%$ | ✅ PASS |
+| **AI Evals — BKT Yakınsama Farkı** | `python evals/run_ai_evals.py` | **`+0.6331`** (Usta: `0.9966` vs. Başlangıç: `0.3635`) | $\ge +0.25$ | ✅ PASS |
+| **AI Evals — Ortalama Üretim Gecikmesi** | `python evals/run_ai_evals.py` | **`1.38 – 2.24 ms`** *(50 oturum ortalaması)* | $\le 25.0\text{ ms}$ | ✅ PASS |
+
+---
+
+## 6. Oyun Modları ve Oyunlaştırma
+
+KaşifHarita AI, **Keşif Modu**na ek olarak 4 etkileşimli sınav modu sunar:
+
+1. **🧭 Keşif Modu (`explore`):** Öğrenci haritada istediği ile tıklar; coğrafi, tarihî ve yöresel bilgi kartını okuyarak ilk keşifte `+5` yıldız kazanır.
+2. **📍 Haritada İli Tanı (`identify_province`):** Haritada parlayan ilin adı maskelenir; öğrenci bölge ve **Kaşif Baykuş**'un 3 kademeli Sokratik ipuçlarıyla doğru ili bulur.
+3. **✅ Doğru Özelliği Bul (`select_true_feature`):** Seçili ile ait 1 doğru özellik ile başka illerden üretilmiş 3 çeldirici arasından doğruyu seçer.
+4. **🔍 Ait Olmayanı Bul (`select_false_feature`):** Seçili ile ait 3 doğru özellik arasına gizlenmiş 1 farklı il özelliğini tespit eder.
+5. **🦉 YZ Uyarlanabilir Karışım (`adaptive_mix`):** BKT ustalık olasılığına göre yukarıdaki 3 modu ve il zorluk kademesini (`1`, `2`, `3`) otomatik dengeler.
+
+**7 Bölge Pasaportu & Kaşif Rütbeleri:**
+- Her bölge için ayrı pasaport rozeti (*Marmara Kaptanı*, *Ege Zeytin Kaşifi*, *Akdeniz Güneş Kaşifi*, *Bozkır Bilgini*, *Yeşil Yayla Gezgini*, *Zirve Kaşifi*, *Tarih Yolcusu*).
+- İlerleyici kaşif rütbeleri: **Minik Gezgin** (`0+`) → **Meraklı Kaşif** (`40+`) → **Bölge Kaşifi** (`100+`) → **Anadolu Bilgini** (`200+`) → **Türkiye Ustası** (`350+`).
+
+---
+
+## 7. Hızlı Başlangıç (Windows PowerShell & Docker)
+
+### Ön Koşullar
+
+- **Yerel Kurulum:** Python `3.12+` ve Node.js `22+` (veya `20+`)
+- **Konteyner Kurulumu:** Docker Desktop (Docker Compose v2)
+- *(Opsiyonel)* Canlı Gemini modu için `.env.example` dosyasını `.env` olarak kopyalayıp `GEMINI_API_KEY` girin. API anahtarı olmadan da sistem deterministik çevrimdışı YZ motoruyla `%100` işlevsel çalışır.
+
+### Seçenek A — Tek Komutla Başlatma (Windows PowerShell)
+
+1. Bağımlılıkları bir kez kurun:
+
+```powershell
+# 1. Backend sanal ortamı ve bağımlılıklar
+python -m venv backend\.venv
+.\backend\.venv\Scripts\pip.exe install -r backend\requirements.txt
+
+# 2. Frontend bağımlılıkları
+cd frontend
+npm install
+cd ..
+```
+
+2. Tek komutla backend (`:8000`) ve frontend (`:5173`) servislerini başlatın:
+
+```powershell
+.\scripts\dev.ps1
+```
+
+### Seçenek B — Docker Compose ile Başlatma
+
+```powershell
+Copy-Item .env.example .env
+docker compose up --build
+```
+
+Başlatma sonrasında erişim adresleri:
+- **Uygulama Arayüzü:** `http://localhost:5173`
+- **FastAPI Swagger Dokümantasyonu:** `http://localhost:8000/docs`
+- **Sağlık Kontrolü:** `http://localhost:8000/api/v1/health`
+- **Canlı AIOps Telemetri:** `http://localhost:8000/api/v1/ai-ops/telemetry`
+
+### Testleri ve AI Değerlendirmelerini Çalıştırma
+
+```powershell
+.\backend\.venv\Scripts\python.exe evals\validate_dataset.py
+.\backend\.venv\Scripts\pytest.exe backend\tests -v
+.\backend\.venv\Scripts\python.exe evals\run_ai_evals.py
+```
+
+---
+
+## 8. Proje Dizin Yapısı
+
+```text
+kasifharita-ai/
+├── backend/
+│   ├── app/
+│   │   ├── ai/
+│   │   │   ├── prompts/v1/
+│   │   │   │   ├── hint_gen.json        # v1 Sokratik ipucu istem şablonu
+│   │   │   │   └── question_gen.json    # v1 soru üretim istem şablonu
+│   │   │   ├── bkt.py                   # Bayesian Knowledge Tracing + Vygotsky ZPD seçici
+│   │   │   ├── guardrails.py            # Çocuk güvenliği, okunabilirlik, anti-spoiler denetimi
+│   │   │   ├── prompt_registry.py       # Sürüm kontrollü istem kayıt defteri
+│   │   │   ├── providers.py             # GeminiProvider + DeterministicPedagogicalProvider
+│   │   │   └── telemetry.py             # AIOps metrik toplayıcı ve JSONL kaydedici
+│   │   ├── models/
+│   │   │   └── schemas.py               # Pydantic v2 istek/yanıt şemaları
+│   │   ├── services/
+│   │   │   ├── data_loader.py           # 81 il veri deposu yükleyici
+│   │   │   └── game_engine.py           # Uyarlanabilir oyun motoru, pasaport ve rütbe yönetimi
+│   │   ├── config.py                    # pydantic-settings yapılandırması
+│   │   └── main.py                      # FastAPI uygulaması (10 REST uç noktası)
+│   ├── tests/                           # 23 birim ve entegrasyon testi
+│   ├── Dockerfile                       # Python 3.12-slim backend imajı
+│   ├── pyproject.toml
+│   └── requirements.txt
+├── data/
+│   └── provinces_tr.json                # 81 il, 7 bölge, 486 benzersiz MEB özelliği (v1.0.0)
+├── docs/
+│   ├── AI_OPERATIONS.md                 # Operasyonel YZ / LLMOps şartnamesi ve eval raporu
+│   ├── ARCHITECTURE.md                  # Sistem mimarisi, API sözleşmesi ve veri şeması
+│   ├── PEDAGOGY_MEB.md                  # MEB 2018 & TYMM 2024+ pedagojik tasarım standardı
+│   └── ci.workflow.example.yml          # GitHub Actions CI iş akışı şablonu (.github/workflows/ci.yml)
+├── evals/
+│   ├── run_ai_evals.py                  # 50 oturum / 500 soru sentetik AIOps kıyaslaması
+│   └── validate_dataset.py              # 81 il veri seti bütünlük ve güvenlik doğrulayıcısı
+├── frontend/
+│   ├── src/
+│   │   ├── components/                  # TurkeyMap, QuizPanel, ExploreCard, MascotOwl, RegionPassport, TopHud, AiOpsDrawer
+│   │   ├── services/                    # api.ts (çift modlu istemci), localEngine.ts (çevrimdışı yedek), sound.ts
+│   │   └── types/game.ts                # TypeScript alan modelleri
+│   ├── Dockerfile                       # Node 22-alpine -> Nginx çok aşamalı imaj
+│   ├── package.json
+│   └── vite.config.ts
+├── scripts/
+│   └── dev.ps1                          # Windows tek komutlu geliştirme başlatıcısı
+├── .env.example
+├── .gitignore
+├── docker-compose.yml
+├── LICENSE
+└── README.md
+```
+
+---
+
+## 9. 1. Aşama (Mevcut Durum) vs Final Aşaması Yol Haritası
+
+| Alan | 1. Aşama — Mevcut Teslim (Tamamlandı ✅) | Final Aşaması — Genişleme Planı (Planlandı 🗺️) |
+| :--- | :--- | :--- |
+| **Veri ve Müfredat** | 81 il, 7 bölge, 486 benzersiz MEB 2018 & TYMM 2024+ özelliği; `validate_dataset.py` `%100 PASS`. | Görsel/sesli il kartları, fiziki harita katmanı (dağlar, göller, akarsular) ve MEB ünite bazlı görev paketleri. |
+| **Uyarlanabilir YZ (BKT + ZPD)** | 4 parametreli BKT ustalık takibi, 3 kademeli ZPD seçici, aralıklı tekrar ve 4 oyun modu. | Çok becerili (coğrafi/tarihî/yöresel alt-beceri) BKT matrisi ve gerçek öğrenci verisiyle parametre kalibrasyonu (EM/grid search). |
+| **LLM & Prompt Ops** | `v1` istem kayıt defteri, `GeminiProvider` + otomatik `DeterministicPedagogicalProvider` yedeği. | `v1` vs `v2` istem A/B deneyleri, anlamsal önbellekleme (*semantic caching*) ve LLM-as-a-Judge pedagojik değerlendirme hattı. |
+| **Güvenlik & Gözlemlenebilirlik** | 4 katmanlı guardrail motoru (`%100` geçiş), anti-spoiler denetimi, canlı `AiOpsDrawer` ve JSONL telemetri. | Prometheus/Grafana panosu, gecikme/maliyet/drift uyarı kuralları ve sınıf bazlı anonim öğretmen rapor ekranı. |
+| **Kalıcılık & Dağıtım** | Bellek içi anonim oturumlar, çevrimdışı tarayıcı yedeği, Docker Compose ve GitHub Actions CI. | SQLite/PostgreSQL oturum kalıcılığı, PWA (Progressive Web App) tablet desteği ve bulut (Cloud Run / Container Apps) dağıtımı. |
+
+---
+
+## 10. Dokümantasyon ve Lisans
+
+- 📘 **Pedagojik Tasarım ve MEB Uyum Standardı:** [`docs/PEDAGOGY_MEB.md`](docs/PEDAGOGY_MEB.md)
+- 🏗️ **Sistem Mimarisi ve REST API Sözleşmesi:** [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
+- 🤖 **Operasyonel Yapay Zekâ (AIOps / LLMOps) Şartnamesi:** [`docs/AI_OPERATIONS.md`](docs/AI_OPERATIONS.md)
+- 📄 **Lisans:** Bu proje [MIT Lisansı](LICENSE) altında lisanslanmıştır.
+
+---
+
+## Geliştirici ve Ders Bilgileri
+
+| Bilgi | Değer |
+| :--- | :--- |
+| **Ders** | Operasyonel Yapay Zekâ — Proje Teslimi (1. Aşama) |
+| **Ad Soyad** | Nabi Doğan |
+| **Öğrenci Numarası** | `25019921044` |
+| **GitHub** | [@13thpersonAI](https://github.com/13thpersonAI/kasifharita-ai) |

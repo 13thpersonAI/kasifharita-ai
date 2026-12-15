@@ -1,0 +1,371 @@
+export type RegionId =
+  | 'marmara'
+  | 'ege'
+  | 'akdeniz'
+  | 'ic-anadolu'
+  | 'karadeniz'
+  | 'dogu-anadolu'
+  | 'guneydogu-anadolu';
+
+export type QuizMode =
+  | 'identify_province'
+  | 'select_true_feature'
+  | 'select_false_feature'
+  | 'adaptive_mix';
+
+export type GameMode = 'explore' | QuizMode;
+export type OptionId = 'A' | 'B' | 'C' | 'D';
+
+export interface RegionMeta {
+  id: RegionId;
+  name: string;
+  shortName: string;
+  badgeTitle: string;
+  color: string;
+  softFill: string;
+  exploredFill: string;
+  hoverFill: string;
+  stroke: string;
+  badgeBg: string;
+  badgeText: string;
+  emoji: string;
+  provinceCount: number;
+}
+
+export const REGIONS: RegionMeta[] = [
+  {
+    id: 'marmara',
+    name: 'Marmara Bölgesi',
+    shortName: 'Marmara',
+    badgeTitle: 'Marmara Kaptanı',
+    color: '#0EA5E9',
+    softFill: '#BAE6FD',
+    exploredFill: '#38BDF8',
+    hoverFill: '#0284C7',
+    stroke: '#0369A1',
+    badgeBg: '#E0F2FE',
+    badgeText: '#0369A1',
+    emoji: '🌉',
+    provinceCount: 11,
+  },
+  {
+    id: 'ege',
+    name: 'Ege Bölgesi',
+    shortName: 'Ege',
+    badgeTitle: 'Ege Zeytin Kaşifi',
+    color: '#10B981',
+    softFill: '#A7F3D0',
+    exploredFill: '#34D399',
+    hoverFill: '#059669',
+    stroke: '#047857',
+    badgeBg: '#D1FAE5',
+    badgeText: '#047857',
+    emoji: '🫒',
+    provinceCount: 8,
+  },
+  {
+    id: 'akdeniz',
+    name: 'Akdeniz Bölgesi',
+    shortName: 'Akdeniz',
+    badgeTitle: 'Akdeniz Güneş Kaşifi',
+    color: '#F59E0B',
+    softFill: '#FDE68A',
+    exploredFill: '#FBBF24',
+    hoverFill: '#D97706',
+    stroke: '#B45309',
+    badgeBg: '#FEF3C7',
+    badgeText: '#B45309',
+    emoji: '🍊',
+    provinceCount: 8,
+  },
+  {
+    id: 'ic-anadolu',
+    name: 'İç Anadolu Bölgesi',
+    shortName: 'İç Anadolu',
+    badgeTitle: 'Bozkır Bilgini',
+    color: '#EAB308',
+    softFill: '#FEF08A',
+    exploredFill: '#FACC15',
+    hoverFill: '#CA8A04',
+    stroke: '#A16207',
+    badgeBg: '#FEF9C3',
+    badgeText: '#A16207',
+    emoji: '🎈',
+    provinceCount: 13,
+  },
+  {
+    id: 'karadeniz',
+    name: 'Karadeniz Bölgesi',
+    shortName: 'Karadeniz',
+    badgeTitle: 'Yeşil Yayla Gezgini',
+    color: '#14B8A6',
+    softFill: '#99F6E4',
+    exploredFill: '#2DD4BF',
+    hoverFill: '#0D9488',
+    stroke: '#0F766E',
+    badgeBg: '#CCFBF1',
+    badgeText: '#0F766E',
+    emoji: '🌿',
+    provinceCount: 18,
+  },
+  {
+    id: 'dogu-anadolu',
+    name: 'Doğu Anadolu Bölgesi',
+    shortName: 'Doğu Anadolu',
+    badgeTitle: 'Zirve Kaşifi',
+    color: '#8B5CF6',
+    softFill: '#DDD6FE',
+    exploredFill: '#A78BFA',
+    hoverFill: '#7C3AED',
+    stroke: '#6D28D9',
+    badgeBg: '#EDE9FE',
+    badgeText: '#6D28D9',
+    emoji: '🏔️',
+    provinceCount: 14,
+  },
+  {
+    id: 'guneydogu-anadolu',
+    name: 'Güneydoğu Anadolu Bölgesi',
+    shortName: 'Güneydoğu Anadolu',
+    badgeTitle: 'Tarih Yolcusu',
+    color: '#F97316',
+    softFill: '#FED7AA',
+    exploredFill: '#FB923C',
+    hoverFill: '#EA580C',
+    stroke: '#C2410C',
+    badgeBg: '#FFEDD5',
+    badgeText: '#C2410C',
+    emoji: '🏛️',
+    provinceCount: 9,
+  },
+];
+
+export const REGION_MAP: Record<RegionId, RegionMeta> = REGIONS.reduce(
+  (acc, region) => {
+    acc[region.id] = region;
+    return acc;
+  },
+  {} as Record<RegionId, RegionMeta>
+);
+
+export function normalizeRegionId(raw?: string | null): RegionId {
+  if (!raw) return 'ic-anadolu';
+  const cleaned = raw
+    .trim()
+    .toLowerCase()
+    .replace(/_/g, '-')
+    .replace(/ı/g, 'i')
+    .replace(/ğ/g, 'g')
+    .replace(/ü/g, 'u')
+    .replace(/ş/g, 's')
+    .replace(/ö/g, 'o')
+    .replace(/ç/g, 'c')
+    .replace(/\s+/g, '-');
+
+  if (cleaned.includes('guneydogu')) return 'guneydogu-anadolu';
+  if (cleaned.includes('dogu')) return 'dogu-anadolu';
+  if (cleaned.includes('karadeniz')) return 'karadeniz';
+  if (cleaned.includes('ic-anadolu') || cleaned === 'icanadolu') return 'ic-anadolu';
+  if (cleaned.includes('akdeniz')) return 'akdeniz';
+  if (cleaned.includes('ege')) return 'ege';
+  if (cleaned.includes('marmara')) return 'marmara';
+  return 'ic-anadolu';
+}
+
+export interface ProvinceRecord {
+  plate: number;
+  plate_code: string;
+  name: string;
+  region_id: RegionId;
+  region_name: string;
+  difficulty_tier: 1 | 2 | 3;
+  short_intro: string;
+  geographical: string[];
+  historical: string[];
+  regional: string[];
+  fun_fact: string;
+  hints: string[];
+  meb_outcomes: string[];
+}
+
+export interface QuizOption {
+  id: OptionId;
+  text: string;
+  category?: string | null;
+}
+
+export interface QuestionItem {
+  question_id: string;
+  mode: Exclude<QuizMode, 'adaptive_mix'>;
+  requested_mode: QuizMode;
+  plate: number;
+  province_name: string | null;
+  region_id: RegionId;
+  region_name: string;
+  difficulty_tier: number;
+  prompt: string;
+  options: QuizOption[];
+  target_mastery?: number;
+  meb_outcomes: string[];
+  meb_outcome: string;
+  provider: string;
+  prompt_version: string;
+  zpd_reason?: string | null;
+}
+
+export interface RegionBadgeStatus {
+  region_id: RegionId;
+  region_name: string;
+  badge_name: string;
+  unlocked: boolean;
+  mastery: number;
+  correct_count: number;
+  explored_count: number;
+  total_provinces: number;
+}
+
+export interface StudentProfile {
+  student_id: string;
+  stars: number;
+  streak: number;
+  best_streak: number;
+  explorer_rank: string;
+  explored_plates: number[];
+  answered_count: number;
+  correct_count: number;
+  region_mastery: Record<RegionId, number>;
+  badges: RegionBadgeStatus[];
+  unlocked_badges: string[];
+  recommended_region: RegionId;
+  recommended_region_name: string;
+}
+
+export interface AnswerResult {
+  question_id: string;
+  correct: boolean;
+  selected_option_id: OptionId;
+  correct_option_id: OptionId;
+  correct_option_text: string;
+  plate: number;
+  province_name: string;
+  region_id: RegionId;
+  region_name: string;
+  explanation: string;
+  encouragement: string;
+  stars_earned: number;
+  total_stars: number;
+  streak: number;
+  explorer_rank: string;
+  region_mastery: Record<RegionId, number>;
+  mastery_before?: number;
+  mastery_after?: number;
+  newly_unlocked_badges: string[];
+  profile: StudentProfile;
+}
+
+export interface HintResponse {
+  question_id: string;
+  tier: 1 | 2 | 3;
+  hint_level: 1 | 2 | 3;
+  hint_text: string;
+  mascot_name: string;
+  provider: string;
+  prompt_version: string;
+  guardrail_passed: boolean;
+}
+
+export interface ExploreResult {
+  plate: number;
+  province: ProvinceRecord;
+  already_explored: boolean;
+  stars_earned: number;
+  total_stars: number;
+  explored_plates: number[];
+  explorer_rank: string;
+  newly_unlocked_badges: string[];
+  message: string;
+  profile: StudentProfile;
+}
+
+export interface TelemetryEvent {
+  timestamp: string;
+  operation: string;
+  provider: string;
+  prompt_version: string;
+  latency_ms: number;
+  guardrail_passed: boolean;
+  region_id?: string | null;
+  violations?: string[];
+  fallback_reason?: string | null;
+}
+
+export interface TelemetrySnapshot {
+  total_ai_calls: number;
+  llm_calls: number;
+  fallback_calls: number;
+  guardrail_pass_rate: number;
+  guardrail_violations: number;
+  avg_latency_ms: number;
+  active_provider: string;
+  prompt_version: string;
+  recent_events: TelemetryEvent[];
+}
+
+export interface ConnectionStatus {
+  mode: 'live' | 'offline';
+  provider: string;
+  prompt_version: string;
+  backend_url: string;
+}
+
+export const MEB_OUTCOMES = [
+  { code: 'SB.4.2.1', label: 'Harita Okuma (TYMM 2024+)', domain: 'Yaşadığımız Yer' },
+  { code: 'SB.4.2.2', label: 'Millî Kültür & Doğa-İnsan', domain: 'Kültür ve Miras' },
+  { code: 'SB.4.3.3', label: 'Doğal & Beşerî Unsurlar', domain: 'İnsanlar ve Çevre' },
+  { code: 'SB.4.3.5', label: 'Yer Şekilleri & 7 Bölge', domain: 'Türkiye Haritası' },
+  { code: 'HB.3.5.3', label: 'Ortak Değerler & Miras', domain: 'Ülkemizde Hayat' },
+];
+
+export const MODE_CONFIG: {
+  id: GameMode;
+  label: string;
+  shortLabel: string;
+  description: string;
+  accent: string;
+}[] = [
+  {
+    id: 'explore',
+    label: 'Keşif Modu',
+    shortLabel: 'Keşif',
+    description: 'Haritada istediğin ile tıkla, lezzetlerini ve tarihini keşfet!',
+    accent: '#0EA5E9',
+  },
+  {
+    id: 'identify_province',
+    label: 'Bu İlin Adı Ne?',
+    shortLabel: 'İl Bul',
+    description: 'Haritada parlayan ilin adını tahmin et!',
+    accent: '#F59E0B',
+  },
+  {
+    id: 'select_true_feature',
+    label: 'Özelliği Bul',
+    shortLabel: 'Özellik',
+    description: 'Bir ile tıkla veya YZ önerisiyle doğru özelliğini bul!',
+    accent: '#10B981',
+  },
+  {
+    id: 'select_false_feature',
+    label: 'Farklı Olanı Bul',
+    shortLabel: 'Farklı Olan',
+    description: 'Bu ile ait OLMAYAN şaşırtmacalı seçeneği yakala!',
+    accent: '#8B5CF6',
+  },
+  {
+    id: 'adaptive_mix',
+    label: 'YZ Akıllı Karma',
+    shortLabel: 'YZ Karma',
+    description: 'Yapay zekâ senin seviyene (ZPD) göre en iyi soruyu seçer!',
+    accent: '#F97316',
+  },
+];
