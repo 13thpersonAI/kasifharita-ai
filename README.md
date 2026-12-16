@@ -88,7 +88,7 @@ Tüm metrikler depo içindeki doğrulama betikleri çalıştırılarak gerçek k
 | Doğrulama Katmanı | Komut | Ölçülen Sonuç | SLA / Hedef | Durum |
 | :--- | :--- | :--- | :---: | :---: |
 | **81 İl Veri Seti Doğrulaması** | `python evals/validate_dataset.py` | `81/81` il · `7` bölge · `486/486` benzersiz özellik · `891` cümle (maks. `19` kelime) · `0` hata / `0` uyarı | `0` hata | ✅ PASS |
-| **Backend Birim & API Testleri** | `pytest backend/tests -v` | **`23 / 23`** test geçti (`0.96 s`) | `%100` | ✅ PASS |
+| **Backend Birim & API Testleri** | `pytest backend/tests -v` | **`31 / 31`** test geçti *(kalıcılık, rota, analitik dahil)* | `%100` | ✅ PASS |
 | **AI Evals — Guardrail Geçişi** | `python evals/run_ai_evals.py` | **`100.0%`** (`500 / 500` soru) | $\ge 100\%$ | ✅ PASS |
 | **AI Evals — İpucu Anti-Spoiler** | `python evals/run_ai_evals.py` | **`100.0%`** (`500 / 500` kademeli ipucu) | $\ge 100\%$ | ✅ PASS |
 | **AI Evals — Çeldirici Benzersizliği** | `python evals/run_ai_evals.py` | **`100.0%`** (`500 / 500` soru) | $\ge 100\%$ | ✅ PASS |
@@ -99,16 +99,19 @@ Tüm metrikler depo içindeki doğrulama betikleri çalıştırılarak gerçek k
 
 ## 6. Oyun Modları ve Oyunlaştırma
 
-KaşifHarita AI, **Keşif Modu**na ek olarak 4 etkileşimli sınav modu sunar:
+KaşifHarita AI, **Keşif Modu**na ek olarak 5 etkileşimli oyun ve sınav modu sunar:
 
 1. **🧭 Keşif Modu (`explore`):** Öğrenci haritada istediği ile tıklar; coğrafi, tarihî ve yöresel bilgi kartını okuyarak ilk keşifte `+5` yıldız kazanır.
 2. **📍 Haritada İli Tanı (`identify_province`):** Haritada parlayan ilin adı maskelenir; öğrenci bölge ve **Kaşif Baykuş**'un 3 kademeli Sokratik ipuçlarıyla doğru ili bulur.
 3. **✅ Doğru Özelliği Bul (`select_true_feature`):** Seçili ile ait 1 doğru özellik ile başka illerden üretilmiş 3 çeldirici arasından doğruyu seçer.
 4. **🔍 Ait Olmayanı Bul (`select_false_feature`):** Seçili ile ait 3 doğru özellik arasına gizlenmiş 1 farklı il özelliğini tespit eder.
-5. **🦉 YZ Uyarlanabilir Karışım (`adaptive_mix`):** BKT ustalık olasılığına göre yukarıdaki 3 modu ve il zorluk kademesini (`1`, `2`, `3`) otomatik dengeler.
+5. **🦉 YZ Uyarlanabilir Karışım (`adaptive_mix`):** BKT ustalık olasılığına göre test modlarını ve il zorluk kademesini (`1`, `2`, `3`) otomatik dengeler.
+6. **🗺️ Komşu İl Rotası (`neighbor_route` — `SB.4.3.1`):** 81 ilin gerçek sınır komşuluk grafı ve BFS en kısa yol algoritmasıyla başlangıç ilinden hedef ile yalnızca komşu illere tıklayarak ulaşma görevi + Kaşif Baykuş BFS rota ipucu.
 
-**7 Bölge Pasaportu & Kaşif Rütbeleri:**
+**7 Bölge Pasaportu, 4 Tematik Rozet, Günlük Görevler & Kaşif Rütbeleri:**
 - Her bölge için ayrı pasaport rozeti (*Marmara Kaptanı*, *Ege Zeytin Kaşifi*, *Akdeniz Güneş Kaşifi*, *Bozkır Bilgini*, *Yeşil Yayla Gezgini*, *Zirve Kaşifi*, *Tarih Yolcusu*).
+- **4 Tematik Rozet:** *Millî Mücadele Yolcusu*, *Lezzet Kaşifi*, *Doğal Miras Koruyucusu*, *Rota Ustası* ve **3 Günlük Keşif Görevi**.
+- **Öğretmen Sınıf Analitiği (KVKK / Sıfır PII):** Anonim takma ad + sınıf kodu (`4A-KESIF`) ile 7 bölge hakimiyet ısı haritası, en çok zorlanılan iller tablosu ve tek tıkla Excel uyumlu UTF-8-BOM CSV / Yazdır-PDF raporu.
 - İlerleyici kaşif rütbeleri: **Minik Gezgin** (`0+`) → **Meraklı Kaşif** (`40+`) → **Bölge Kaşifi** (`100+`) → **Anadolu Bilgini** (`200+`) → **Türkiye Ustası** (`350+`).
 
 ---
@@ -192,7 +195,8 @@ kasifharita-ai/
 │   ├── pyproject.toml
 │   └── requirements.txt
 ├── data/
-│   └── provinces_tr.json                # 81 il, 7 bölge, 486 benzersiz MEB özelliği (v1.0.0)
+│   ├── provinces_tr.json                # 81 il, 7 bölge, 486 benzersiz MEB özelliği (v1.0.0)
+│   └── turkey_neighbors.json            # 81 il doğrulanmış sınır komşuluk grafı (BFS rota motoru)
 ├── docs/
 │   ├── AI_OPERATIONS.md                 # Operasyonel YZ / LLMOps şartnamesi ve eval raporu
 │   ├── ARCHITECTURE.md                  # Sistem mimarisi, API sözleşmesi ve veri şeması
@@ -228,8 +232,8 @@ Proje, Operasyonel Yapay Zekâ yaşam döngüsüne (SDLC + MLOps / LLMOps) uygun
 | Faz | Sürüm | Odak Alanı | Temel Teslimatlar ve Ölçülebilir Hedefler | Durum |
 | :--- | :--- | :--- | :--- | :--- |
 | **Faz 1** | `v0.1.0` | **Temel Mimari, 81 İl Veri Seti & Deterministik MVP** | MEB 2018 & TYMM 2024+ uyumu, 81 il/486 özellik (`validate_dataset.py` `%100`), FastAPI + React 19 SVG harita, BKT + ZPD, `v1` prompt, guardrails ve `23/23 pytest`. | ✅ Tamamlandı |
-| **Faz 2** | `v0.2.0` | **Veri Kalıcılığı, Sınıf Analitiği & Komşuluk Oyunu** | SQLite/PostgreSQL kalıcı oturum & telemetri, anonim sınıf koduyla öğretmen ısı haritası & CSV/PDF rapor, `neighbors[]` tabanlı *"Komşu İl Rotası"* oyun modu. | 🔜 Sıradaki |
-| **Faz 3** | `v0.3.0` | **Canlı LLMOps, Grounded RAG & PromptOps** | `v1` vs `v2` prompt A/B deneyleri, doğrulanmış MEB verisiyle halüsinasyon önleyici RAG bağlamı, anlamsal önbellekleme, maliyet bütçesi ve *circuit breaker* fallback. | 🗺️ Planlandı |
+| **Faz 2** | `v0.2.0` | **Veri Kalıcılığı, Sınıf Analitiği & Komşuluk Oyunu** | SQLite/PostgreSQL kalıcı oturum & telemetri (`31/31 pytest`), anonim sınıf koduyla öğretmen ısı haritası & CSV/PDF rapor, `neighbors[]` tabanlı *"Komşu İl Rotası"* oyun modu, 4 tematik rozet ve günlük görevler. | ✅ Tamamlandı |
+| **Faz 3** | `v0.3.0` | **Canlı LLMOps, Grounded RAG & PromptOps** | `v1` vs `v2` prompt A/B deneyleri, doğrulanmış MEB verisiyle halüsinasyon önleyici RAG bağlamı, anlamsal önbellekleme, maliyet bütçesi ve *circuit breaker* fallback. | 🔜 Sıradaki |
 | **Faz 4** | `v0.4.0` | **Çok Modlu (Multimodal) Öğrenme & Erişilebilirlik** | İlkokul düzeyi Türkçe sesli anlatım (TTS), fiziki harita katmanı (dağlar/göller/akarsular — `SB.4.3.5`), renk körlüğü & disleksi dostu mod, tablet uyumlu PWA. | 🗺️ Planlandı |
 | **Faz 5** | `v0.5.0` | **AI Evals, Ateşman Okunabilirlik & Red-Teaming** | Ateşman Türkçe Okunabilirlik denetimi (`≥ 70`), `LLM-as-a-Judge` pedagojik puanlama, *prompt injection* / güvenlik red-teaming, BKT kalibrasyonu ve Playwright E2E + yük testi. | 🗺️ Planlandı |
 | **Faz 6** | `v1.0.0` | **CI/CD, Üretim Gözlemlenebilirliği & Bulut Canlı Yayını** | GitHub Actions CI/CD SLA kapıları, Prometheus `/metrics` (P50/P95 gecikme, guardrail/fallback/drift takibi), bulut HTTPS canlı yayını ve final teknik raporu. | 🗺️ Planlandı |

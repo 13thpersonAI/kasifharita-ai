@@ -5,6 +5,7 @@ import {
   Flame,
   HelpCircle,
   Map as MapIcon,
+  Route as RouteIcon,
   SearchCheck,
   Shuffle,
   SlidersHorizontal,
@@ -12,7 +13,12 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { type ConnectionStatus, type GameMode, MODE_CONFIG, type StudentProfile } from '../types/game';
+import {
+  type ConnectionStatus,
+  type GameMode,
+  MODE_CONFIG,
+  type StudentProfile,
+} from '../types/game';
 import { MascotOwl } from './MascotOwl';
 
 interface TopHudProps {
@@ -22,6 +28,7 @@ interface TopHudProps {
   soundEnabled: boolean;
   onToggleSound: () => void;
   onOpenAiOps: () => void;
+  onOpenBadgeModal: () => void;
   connectionStatus: ConnectionStatus;
 }
 
@@ -31,6 +38,7 @@ const MODE_ICONS: Record<GameMode, React.ReactNode> = {
   select_true_feature: <SearchCheck className="w-4 h-4" />,
   select_false_feature: <HelpCircle className="w-4 h-4" />,
   adaptive_mix: <Brain className="w-4 h-4" />,
+  neighbor_route: <RouteIcon className="w-4 h-4" />,
 };
 
 export const TopHud: React.FC<TopHudProps> = ({
@@ -40,10 +48,11 @@ export const TopHud: React.FC<TopHudProps> = ({
   soundEnabled,
   onToggleSound,
   onOpenAiOps,
+  onOpenBadgeModal,
   connectionStatus,
 }) => {
   return (
-    <header className="sticky top-0 z-30 backdrop-blur-md bg-[#FFFDF7]/90 border-b-2 border-[#EFE8D8]">
+    <header className="sticky top-0 z-30 backdrop-blur-md bg-[#FFFDF7]/90 border-b-2 border-[#EFE8D8] print:hidden">
       <div className="max-w-[1440px] mx-auto px-3 sm:px-5 py-2.5 flex flex-col gap-2.5">
         {/* Top Row: Brand + Gamification Stats + Actions */}
         <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -69,6 +78,24 @@ export const TopHud: React.FC<TopHudProps> = ({
 
           {/* Right HUD Stats & Controls */}
           <div className="flex flex-wrap items-center gap-2">
+            {/* Clickable Anonymous Explorer Nickname & Classroom Pill */}
+            <button
+              type="button"
+              onClick={onOpenBadgeModal}
+              title="Kaşif takma adını ve sınıf kodunu düzenle"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-indigo-50 hover:bg-indigo-100 border-2 border-indigo-200 text-indigo-900 font-black text-xs sm:text-sm shadow-xs transition-all cursor-pointer active:scale-95"
+            >
+              <span aria-hidden="true">🦊</span>
+              <span className="max-w-[115px] sm:max-w-[140px] truncate">
+                {profile.nickname || 'Minik Kaşif'}
+              </span>
+              {profile.classroom_code && (
+                <span className="px-1.5 py-0.5 rounded-lg bg-indigo-600 text-white text-[10px] font-black tracking-wide">
+                  {profile.classroom_code}
+                </span>
+              )}
+            </button>
+
             {/* Stars Pill */}
             <div
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-amber-50 border-2 border-amber-200 text-amber-800 font-black text-sm shadow-xs"
@@ -97,7 +124,7 @@ export const TopHud: React.FC<TopHudProps> = ({
 
             {/* Explorer Rank Badge */}
             <div
-              className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-sky-50 border-2 border-sky-200 text-sky-800 font-extrabold text-xs sm:text-sm"
+              className="hidden xl:flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-sky-50 border-2 border-sky-200 text-sky-800 font-extrabold text-xs sm:text-sm"
               title="Kaşif Rütben"
             >
               <Shuffle className="w-3.5 h-3.5 text-sky-500" />
@@ -112,7 +139,11 @@ export const TopHud: React.FC<TopHudProps> = ({
               title={soundEnabled ? 'Sesler Açık' : 'Sesler Kapalı'}
               className="p-2 rounded-2xl bg-white border-2 border-slate-200 text-slate-600 hover:border-amber-300 hover:text-amber-600 transition-colors cursor-pointer"
             >
-              {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4 text-slate-400" />}
+              {soundEnabled ? (
+                <Volume2 className="w-4 h-4" />
+              ) : (
+                <VolumeX className="w-4 h-4 text-slate-400" />
+              )}
             </button>
 
             {/* Teacher & AI Ops Drawer Trigger */}
@@ -132,10 +163,14 @@ export const TopHud: React.FC<TopHudProps> = ({
           </div>
         </div>
 
-        {/* Mode Selector Pills */}
-        <nav aria-label="Oyun Modları" className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-0.5 custom-scroll">
+        {/* Mode Selector Pills (6 Modes) */}
+        <nav
+          aria-label="Oyun Modları"
+          className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-0.5 custom-scroll"
+        >
           {MODE_CONFIG.map((item) => {
             const isActive = mode === item.id;
+            const isRouteMode = item.id === 'neighbor_route';
             return (
               <button
                 key={item.id}
@@ -143,16 +178,23 @@ export const TopHud: React.FC<TopHudProps> = ({
                 onClick={() => onModeChange(item.id)}
                 style={
                   isActive
-                    ? {
-                        backgroundColor: item.accent,
-                        borderColor: item.accent,
-                      }
+                    ? isRouteMode
+                      ? {
+                          background: 'linear-gradient(135deg, #6366F1 0%, #10B981 100%)',
+                          borderColor: '#4F46E5',
+                        }
+                      : {
+                          backgroundColor: item.accent,
+                          borderColor: item.accent,
+                        }
                     : undefined
                 }
                 className={`shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-extrabold border-2 transition-all cursor-pointer ${
                   isActive
                     ? 'text-white shadow-md scale-[1.02]'
-                    : 'bg-white text-slate-700 border-[#EAE3D2] hover:border-slate-300 hover:bg-amber-50/50'
+                    : isRouteMode
+                      ? 'bg-indigo-50/70 text-indigo-800 border-indigo-200 hover:border-indigo-400 hover:bg-indigo-50'
+                      : 'bg-white text-slate-700 border-[#EAE3D2] hover:border-slate-300 hover:bg-amber-50/50'
                 }`}
               >
                 {MODE_ICONS[item.id]}

@@ -8,8 +8,8 @@ Bu belge, **Operasyonel Yapay Zekâ Dersi** kapsamında geliştirilen **KaşifHa
 
 ```mermaid
 flowchart LR
-    F1["Faz 1 (v0.1.0)<br/>Temel Mimari & 81 İl MVP<br/>✅ Tamamlandı"] --> F2["Faz 2 (v0.2.0)<br/>Veri Kalıcılığı & Analitik<br/>🔜 Sıradaki"]
-    F2 --> F3["Faz 3 (v0.3.0)<br/>Canlı LLMOps & RAG<br/>🗺️ Planlandı"]
+    F1["Faz 1 (v0.1.0)<br/>Temel Mimari & 81 İl MVP<br/>✅ Tamamlandı"] --> F2["Faz 2 (v0.2.0)<br/>Veri Kalıcılığı & Analitik<br/>✅ Tamamlandı"]
+    F2 --> F3["Faz 3 (v0.3.0)<br/>Canlı LLMOps & RAG<br/>🔜 Sıradaki"]
     F3 --> F4["Faz 4 (v0.4.0)<br/>Çok Modlu & Erişilebilirlik<br/>🗺️ Planlandı"]
     F4 --> F5["Faz 5 (v0.5.0)<br/>AI Evals & Red-Teaming<br/>🗺️ Planlandı"]
     F5 --> F6["Faz 6 (v1.0.0)<br/>CI/CD, Gözlemlenebilirlik & Canlı Yayın<br/>🚀 Final"]
@@ -22,8 +22,8 @@ flowchart LR
 | Faz | Sürüm | Odak Alanı | Ölçülebilir Çıkış Kriteri (Definition of Done) | Durum |
 | :--- | :--- | :--- | :--- | :--- |
 | **Faz 1** | `v0.1.0` | Temel Mimari, 81 İl Veri Seti & Deterministik MVP | 81/81 il veri doğrulama `%100`, `pytest` `23/23 PASS`, AI eval guardrail & anti-spoiler `%100`, çalışan FastAPI + React SVG harita. | ✅ Tamamlandı |
-| **Faz 2** | `v0.2.0` | Veri Kalıcılığı, Sınıf Analitiği & Komşuluk Oyunu | SQLite/PostgreSQL migrasyon testleri `%100`, yeniden başlatmada oturum kaybı `%0`, Komşu İl Rotası modu ve CSV/PDF öğretmen raporu. | 🔜 Sıradaki |
-| **Faz 3** | `v0.3.0` | Canlı LLMOps, Grounded RAG & PromptOps | `v1` vs `v2` prompt A/B kaydı, MEB veri setine dayalı olgusal doğruluk `≥ %98`, önbellek isabet oranı `≥ %40`, hata/timeout anında `< 50 ms` fallback geçişi. | 🗺️ Planlandı |
+| **Faz 2** | `v0.2.0` | Veri Kalıcılığı, Sınıf Analitiği & Komşuluk Oyunu | SQLite/PostgreSQL ORM kalıcılığı (`31/31 pytest`), yeniden başlatmada oturum kaybı `%0`, 81 illi BFS Komşu İl Rotası modu ve UTF-8-BOM CSV/PDF öğretmen raporu. | ✅ Tamamlandı |
+| **Faz 3** | `v0.3.0` | Canlı LLMOps, Grounded RAG & PromptOps | `v1` vs `v2` prompt A/B kaydı, MEB veri setine dayalı olgusal doğruluk `≥ %98`, önbellek isabet oranı `≥ %40`, hata/timeout anında `< 50 ms` fallback geçişi. | 🔜 Sıradaki |
 | **Faz 4** | `v0.4.0` | Çok Modlu (Multimodal) Öğrenme & Erişilebilirlik | Türkçe sesli anlatım (TTS), fiziki harita katmanı (`SB.4.3.5`), WCAG 2.1 AA kontrast & klavye erişimi, renk körlüğü paleti ve PWA skoru `≥ 90`. | 🗺️ Planlandı |
 | **Faz 5** | `v0.5.0` | AI Evals, Ateşman Okunabilirlik & Red-Teaming | Ateşman Türkçe Okunabilirlik skoru `≥ 70` (ilkokul 3.-4. sınıf düzeyi), red-team güvenlik testleri `%100 PASS`, BKT parametre kalibrasyonu ve Playwright E2E `%100`. | 🗺️ Planlandı |
 | **Faz 6** | `v1.0.0` | CI/CD, Üretim Gözlemlenebilirliği & Bulut Canlı Yayını | GitHub Actions yeşil CI kapısı, `/metrics` (P50/P95 gecikme `< 2 sn`, guardrail ihlal `< %1`), HTTPS canlı yayın URL'si ve final teknik raporu. | 🗺️ Planlandı |
@@ -44,12 +44,12 @@ flowchart LR
 
 ---
 
-### Faz 2 — Veri Kalıcılığı, Sınıf Analitiği & Komşuluk Oyunu (`v0.2.0`) 🔜
+### Faz 2 — Veri Kalıcılığı, Sınıf Analitiği & Komşuluk Oyunu (`v0.2.0`) ✅
 
-- [ ] **Kalıcı Veritabanı Katmanı:** Bellek içi öğrenci deposunun SQLite (yerel geliştirme) / PostgreSQL (üretim) + SQLAlchemy & Alembic migrasyonlarına taşınması.
-- [ ] **Anonim Sınıf & Öğretmen Rapor Ekranı:** Öğrenci mahremiyetini (KVKK / sıfır PII) koruyan takma ad + sınıf kodu yapısı; öğretmen için bölge bazlı hakimiyet ısı haritası, en çok zorlanılan iller tablosu ve CSV/PDF özet dışa aktarımı.
-- [ ] **Yeni Oyun Modu — "Komşu İl Rotası":** `turkey-map-react/data` içindeki `neighbors[]` komşuluk grafını kullanarak bir ilden diğerine komşu iller üzerinden rota kurma görevi (`SB.4.3.1` yön ve konum kazanımı).
-- [ ] **Günlük Görevler & Gelişmiş Rozet Albümü:** 7 bölge pasaportuna ek olarak "Millî Mücadele Yolcusu", "Lezzet Kaşifi", "Doğal Miras Koruyucusu" tematik rozetleri.
+- [x] **Kalıcı Veritabanı Katmanı:** Bellek içi öğrenci ve telemetri deposunun SQLAlchemy 2.x ORM (`backend/app/db/`) ile SQLite (ve PostgreSQL uyumlu `DATABASE_URL`) kalıcı veritabanına taşınması; sunucu yeniden başlatmalarında sıfır veri kaybı (`test_persistence.py`).
+- [x] **Anonim Sınıf & Öğretmen Rapor Ekranı:** Öğrenci mahremiyetini (KVKK / sıfır PII) koruyan takma ad + sınıf kodu oturumu (`POST /api/v1/student/session`); öğretmen için bölge bazlı hakimiyet ısı haritası, en çok zorlanılan iller tablosu, anonim sıralama ve UTF-8-BOM CSV / Yazdır-PDF dışa aktarımı (`GET /api/v1/teacher/classroom/{code}/analytics` & `export.csv`).
+- [x] **Yeni Oyun Modu — "Komşu İl Rotası":** 81 ilin doğrulanmış sınır komşuluk grafı (`data/turkey_neighbors.json`) ve BFS en kısa yol algoritmasıyla haritada komşu iller üzerinden rota kurma oyunu + Kaşif Baykuş BFS rota ipucu (`SB.4.3.1`).
+- [x] **Günlük Görevler & Tematik Rozet Albümü:** 7 bölge pasaportuna ek olarak 4 tematik rozet (*Millî Mücadele Yolcusu*, *Lezzet Kaşifi*, *Doğal Miras Koruyucusu*, *Rota Ustası*) ve otomatik yenilenen 3 günlük keşif görevi.
 
 ---
 

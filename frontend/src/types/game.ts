@@ -13,8 +13,9 @@ export type QuizMode =
   | 'select_false_feature'
   | 'adaptive_mix';
 
-export type GameMode = 'explore' | QuizMode;
+export type GameMode = 'explore' | QuizMode | 'neighbor_route';
 export type OptionId = 'A' | 'B' | 'C' | 'D';
+export type RouteDifficulty = 'easy' | 'medium' | 'hard';
 
 export interface RegionMeta {
   id: RegionId;
@@ -224,8 +225,34 @@ export interface RegionBadgeStatus {
   total_provinces: number;
 }
 
+export interface ThematicBadgeProgress {
+  id: string;
+  title: string;
+  description: string;
+  emoji: string;
+  current: number;
+  target: number;
+  unlocked: boolean;
+  required_plates?: number[];
+  completed_plates?: number[];
+}
+
+export interface DailyQuestProgress {
+  id: string;
+  title: string;
+  description: string;
+  emoji?: string;
+  current: number;
+  target: number;
+  completed: boolean;
+  reward_stars: number;
+  quest_date?: string;
+}
+
 export interface StudentProfile {
   student_id: string;
+  nickname: string;
+  classroom_code: string | null;
   stars: number;
   streak: number;
   best_streak: number;
@@ -233,11 +260,102 @@ export interface StudentProfile {
   explored_plates: number[];
   answered_count: number;
   correct_count: number;
+  routes_completed: number;
   region_mastery: Record<RegionId, number>;
   badges: RegionBadgeStatus[];
   unlocked_badges: string[];
+  thematic_badges: ThematicBadgeProgress[];
+  daily_quests: DailyQuestProgress[];
   recommended_region: RegionId;
   recommended_region_name: string;
+}
+
+export interface RouteState {
+  route_id: string;
+  student_id?: string;
+  difficulty: RouteDifficulty;
+  start_plate: number;
+  start_name: string;
+  target_plate: number;
+  target_name: string;
+  current_plate: number;
+  current_name: string;
+  visited_plates: number[];
+  visited_names: string[];
+  optimal_steps: number;
+  steps_taken: number;
+  valid_neighbors: number[];
+  completed: boolean;
+  stars_earned: number;
+  feedback_message: string;
+  last_step_valid?: boolean | null;
+  newly_unlocked_badges?: string[];
+  profile?: StudentProfile;
+  meb_outcome?: string;
+}
+
+export interface RouteHint {
+  route_id: string;
+  hint_plate: number;
+  hint_province_name: string;
+  hint_text: string;
+  remaining_steps: number;
+  mascot_name: string;
+  provider?: string;
+  prompt_version?: string;
+}
+
+export interface ClassroomRegionHeatmapItem {
+  region_id: RegionId;
+  region_name: string;
+  avg_mastery: number;
+  attempts: number;
+  correct: number;
+  accuracy: number;
+}
+
+export interface HardestProvinceItem {
+  plate: number;
+  province_name: string;
+  region_id: RegionId;
+  region_name: string;
+  attempts: number;
+  wrong_count: number;
+  error_rate: number;
+}
+
+export interface TopExplorerItem {
+  student_id: string;
+  nickname: string;
+  classroom_code?: string | null;
+  stars: number;
+  explorer_rank: string;
+  explored_count: number;
+  answered_count: number;
+  correct_count: number;
+  accuracy: number;
+  routes_completed: number;
+}
+
+export interface ThematicBadgeSummaryItem {
+  id: string;
+  title: string;
+  emoji: string;
+  unlocked_count: number;
+  total_students: number;
+}
+
+export interface ClassroomAnalytics {
+  classroom_code: string;
+  generated_at: string;
+  student_count: number;
+  total_questions: number;
+  avg_accuracy: number;
+  total_routes_completed: number;
+  region_heatmap: ClassroomRegionHeatmapItem[];
+  hardest_provinces: HardestProvinceItem[];
+  top_explorers: TopExplorerItem[];
+  thematic_badge_summary: ThematicBadgeSummaryItem[];
 }
 
 export interface AnswerResult {
@@ -319,6 +437,7 @@ export interface ConnectionStatus {
 }
 
 export const MEB_OUTCOMES = [
+  { code: 'SB.4.3.1', label: 'Yön, Konum & Komşu İller', domain: 'İnsanlar, Yerler ve Çevreler' },
   { code: 'SB.4.2.1', label: 'Harita Okuma (TYMM 2024+)', domain: 'Yaşadığımız Yer' },
   { code: 'SB.4.2.2', label: 'Millî Kültür & Doğa-İnsan', domain: 'Kültür ve Miras' },
   { code: 'SB.4.3.3', label: 'Doğal & Beşerî Unsurlar', domain: 'İnsanlar ve Çevre' },
@@ -367,5 +486,12 @@ export const MODE_CONFIG: {
     shortLabel: 'YZ Karma',
     description: 'Yapay zekâ senin seviyene (ZPD) göre en iyi soruyu seçer!',
     accent: '#F97316',
+  },
+  {
+    id: 'neighbor_route',
+    label: 'Komşu Rotası',
+    shortLabel: 'Komşu Rotası',
+    description: 'Komşu illerden geçerek başlangıç ilinden hedef ile rota kur!',
+    accent: '#6366F1',
   },
 ];

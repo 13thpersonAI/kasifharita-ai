@@ -165,10 +165,35 @@ class RegionBadgeStatus(BaseModel):
     total_provinces: int
 
 
+class ThematicBadgeProgress(BaseModel):
+    """Cross-region thematic explorer badge progress (Faz 2)."""
+
+    id: str
+    name: str
+    description: str
+    icon: str
+    current: int
+    target: int
+    unlocked: bool
+
+
+class DailyQuestProgress(BaseModel):
+    """Auto-resetting daily mission progress & star reward status (Faz 2)."""
+
+    id: str
+    title: str
+    current: int
+    target: int
+    reward_stars: int
+    completed: bool
+
+
 class StudentProfileResponse(BaseModel):
-    """Student progression, BKT mastery vector, explorer passport, and rank."""
+    """Student progression, BKT mastery vector, explorer passport, thematic badges & daily quests."""
 
     student_id: str
+    nickname: str = "Minik Kaşif"
+    classroom_code: Optional[str] = None
     stars: int
     streak: int
     best_streak: int
@@ -178,6 +203,7 @@ class StudentProfileResponse(BaseModel):
     answered_count: int
     total_correct: int
     correct_count: int
+    routes_completed: int = 0
     accuracy: float
     explored_plates: list[int]
     explored_count: int
@@ -186,8 +212,22 @@ class StudentProfileResponse(BaseModel):
     province_mastery: dict[int, float]
     badges: list[RegionBadgeStatus]
     unlocked_badges: list[str]
+    thematic_badges: list[ThematicBadgeProgress] = Field(default_factory=list)
+    daily_quests: list[DailyQuestProgress] = Field(default_factory=list)
     recommended_region: str
     recommended_region_name: str
+
+
+# Convenient alias for Faz 2 consumers
+StudentProfile = StudentProfileResponse
+
+
+class StudentSessionRequest(BaseModel):
+    """Request payload for POST /api/v1/student/session (Zero-PII nickname + classroom)."""
+
+    student_id: Optional[str] = Field(default=None, max_length=128)
+    nickname: str = Field(..., min_length=1, max_length=64)
+    classroom_code: Optional[str] = Field(default=None, max_length=32)
 
 
 class AnswerResponse(BaseModel):
@@ -234,12 +274,139 @@ class ExploreResponse(BaseModel):
     profile: StudentProfileResponse
 
 
+# --- Faz 2: Komşu İl Rotası (Neighbor Route Mode) Schemas ---
+
+
+class RouteStartRequest(BaseModel):
+    """Request payload for POST /api/v1/route/start."""
+
+    student_id: str = Field(default="default", min_length=1, max_length=128)
+    difficulty: Optional[int] = Field(default=None, ge=1, le=3)
+
+
+class RouteStepRequest(BaseModel):
+    """Request payload for POST /api/v1/route/step."""
+
+    student_id: str = Field(default="default", min_length=1, max_length=128)
+    route_id: str = Field(..., min_length=1, max_length=128)
+    clicked_plate: int = Field(..., ge=1, le=81)
+
+
+class RouteHintRequest(BaseModel):
+    """Request payload for POST /api/v1/route/hint."""
+
+    student_id: str = Field(default="default", min_length=1, max_length=128)
+    route_id: str = Field(..., min_length=1, max_length=128)
+
+
+class RouteStateResponse(BaseModel):
+    """Response payload for Komşu İl Rotası start & step actions."""
+
+    route_id: str
+    start_plate: int = Field(..., ge=1, le=81)
+    start_name: str
+    target_plate: int = Field(..., ge=1, le=81)
+    target_name: str
+    current_plate: int = Field(..., ge=1, le=81)
+    current_name: str
+    visited_plates: list[int]
+    optimal_hops: int
+    steps_taken: int
+    completed: bool
+    is_valid_step: Optional[bool] = None
+    meb_outcome: str = "SB.4.3.1"
+    feedback_title: str
+    feedback_message: str
+    points_earned: int = 0
+    hint_plate: Optional[int] = None
+    profile: Optional[StudentProfileResponse] = None
+
+
+class RouteHintResponse(BaseModel):
+    """Response payload for POST /api/v1/route/hint."""
+
+    hint_plate: int = Field(..., ge=1, le=81)
+    hint_name: str
+    region_name: str
+    hint_text: str
+    remaining_hops: int
+
+
+# --- Faz 2: Teacher Classroom Analytics Schemas ---
+
+
+class ClassroomRegionHeatmapItem(BaseModel):
+    """Aggregated BKT mastery & accuracy metrics for a geographical region across a classroom."""
+
+    region_id: str
+    region_name: str
+    avg_mastery: float
+    total_attempts: int
+    total_correct: int
+    accuracy: float
+    student_count: int
+
+
+class HardestProvinceItem(BaseModel):
+    """Province with the lowest accuracy across a classroom for targeted remediation."""
+
+    plate: int = Field(..., ge=1, le=81)
+    name: str
+    region_id: str
+    region_name: str
+    attempts: int
+    correct: int
+    accuracy: float
+
+
+class TopExplorerItem(BaseModel):
+    """Leaderboard item for classroom teacher view (nickname only, Zero-PII)."""
+
+    student_id: str
+    nickname: str
+    stars: int
+    explored_count: int
+    routes_completed: int
+    accuracy: float
+    rank: str
+
+
+class ThematicBadgeSummaryItem(BaseModel):
+    """Classroom-wide unlock summary for one thematic badge."""
+
+    id: str
+    name: str
+    icon: str
+    unlocked_count: int
+    total_students: int
+    unlock_rate: float
+
+
+class ClassroomAnalyticsResponse(BaseModel):
+    """Response payload for GET /api/v1/teacher/classroom/{classroom_code}/analytics."""
+
+    classroom_code: str
+    student_count: int
+    total_questions_answered: int
+    total_routes_completed: int
+    avg_accuracy: float
+    avg_explored_provinces: float
+    region_heatmap: list[ClassroomRegionHeatmapItem]
+    hardest_provinces: list[HardestProvinceItem]
+    top_explorers: list[TopExplorerItem]
+    thematic_badge_summary: list[ThematicBadgeSummaryItem]
+
+
+# --- System & AIOps Schemas ---
+
+
 class HealthResponse(BaseModel):
     """Response payload for GET /api/v1/health."""
 
     status: str = "ok"
     service: str
     version: str
+    database: str = "sqlite"
     ai_provider: str
     prompt_version: str
     provinces_loaded: int

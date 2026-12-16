@@ -1,12 +1,18 @@
-"""Adaptive Game Engine: BKT mastery tracking, ZPD selection, 4 quiz modes, explorer passport."""
+"""Adaptive Game Engine: BKT mastery tracking, ZPD selection, SQLite persistence, badges, quests & classroom analytics."""
 
 from __future__ import annotations
 
+import csv
+import io
+import json
 import random
 import threading
 import uuid
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from typing import Optional
+
+from sqlalchemy import select
 
 from app.ai.bkt import (
     DEFAULT_BKT_PARAMS,
@@ -22,16 +28,32 @@ from app.ai.providers import (
     record_question_telemetry,
 )
 from app.ai.telemetry import TelemetryManager
+from app.db.database import DatabaseManager
+from app.db.models import (
+    QuestionHistoryORM,
+    StudentExploredORM,
+    StudentORM,
+    StudentProvinceStatORM,
+    StudentRegionMasteryORM,
+    utc_now_iso,
+)
 from app.models.schemas import (
     AnswerResponse,
+    ClassroomAnalyticsResponse,
+    ClassroomRegionHeatmapItem,
+    DailyQuestProgress,
     ExploreResponse,
     GameMode,
+    HardestProvinceItem,
     HintResponse,
     OptionId,
     QuestionResponse,
     RegionBadgeStatus,
     ResolvedGameMode,
     StudentProfileResponse,
+    ThematicBadgeProgress,
+    ThematicBadgeSummaryItem,
+    TopExplorerItem,
 )
 from app.services.data_loader import ProvinceRepository
 
@@ -49,6 +71,67 @@ BADGE_CORRECT_THRESHOLD = 3
 EXPLORE_STAR_REWARD = 5
 CORRECT_STAR_REWARD = 15
 STREAK_BONUS_STARS = 5
+ROUTE_BKT_NUDGE = 0.03
+
+# Amasya(5), Ankara(6), Afyonkarahisar(3), Çanakkale(17), Erzurum(25), İzmir(35), Samsun(55), Sivas(58)
+MILLI_MUCADELE_PLATES: frozenset[int] = frozenset({3, 5, 6, 17, 25, 35, 55, 58})
+
+THEMATIC_BADGE_SPECS: tuple[dict[str, object], ...] = (
+    {
+        "id": "milli-mucadele",
+        "name": "Millî Mücadele Yolcusu",
+        "description": "Millî Mücadele'nin izlerini taşıyan en az 3 ili keşfet.",
+        "icon": "landmark",
+        "target": 3,
+    },
+    {
+        "id": "lezzet-kasifi",
+        "name": "Lezzet Kaşifi",
+        "description": "Yöresel lezzetler ve kültürle ilgili 3 soruyu doğru cevapla.",
+        "icon": "utensils",
+        "target": 3,
+    },
+    {
+        "id": "dogal-miras",
+        "name": "Doğal Miras Koruyucusu",
+        "description": "Türkiye'nin coğrafi güzellikleriyle ilgili 3 soruyu doğru cevapla.",
+        "icon": "mountain",
+        "target": 3,
+    },
+    {
+        "id": "rota-ustasi",
+        "name": "Rota Ustası",
+        "description": "En az 1 Komşu İl Rotası görevini başarıyla tamamla.",
+        "icon": "compass",
+        "target": 1,
+    },
+)
+
+DAILY_QUEST_SPECS: tuple[dict[str, object], ...] = (
+    {
+        "id": "explore_3",
+        "title": "Haritada 3 yeni il keşfet",
+        "target": 3,
+        "reward_stars": 25,
+    },
+    {
+        "id": "correct_2",
+        "title": "2 soruyu doğru cevapla",
+        "target": 2,
+        "reward_stars": 20,
+    },
+    {
+        "id": "route_1",
+        "title": "1 Komşu İl Rotası tamamla",
+        "target": 1,
+        "reward_stars": 30,
+    },
+)
+
+
+def today_iso() -> str:
+    """Return current UTC date string in YYYY-MM-DD format."""
+    return datetime.now(timezone.utc).date().isoformat()
 
 
 def compute_rank(stars: int) -> str:
@@ -66,6 +149,24 @@ def normalize_region_id(region_id: Optional[str]) -> Optional[str]:
     return region_id.strip().lower().replace("_", "-")
 
 
+def sanitize_nickname(nickname: Optional[str]) -> str:
+    """Sanitize a Zero-PII explorer nickname (trimmed, max 32 chars)."""
+    if not nickname:
+        return "Minik Kaşif"
+    cleaned = " ".join(nickname.strip().split())
+    if not cleaned:
+        return "Minik Kaşif"
+    return cleaned[:32]
+
+
+def normalize_classroom_code(classroom_code: Optional[str]) -> Optional[str]:
+    """Normalize classroom code to stripped uppercase (or None if blank)."""
+    if not classroom_code:
+        return None
+    cleaned = classroom_code.strip().upper()[:24]
+    return cleaned or None
+
+
 @dataclass
 class ActiveQuestionRecord:
     """In-memory active question tracked until the student submits an answer."""
@@ -78,26 +179,48 @@ class ActiveQuestionRecord:
 
 
 @dataclass
+class ProvinceStatRecord:
+    """Per-student per-province attempt and accuracy counters."""
+
+    attempts: int = 0
+    correct: int = 0
+    mastery: float = DEFAULT_BKT_PARAMS.p_init
+
+
+@dataclass
 class StudentState:
     """Per-student adaptive learning state (Zero-PII anonymous session ID)."""
 
     student_id: str
+    nickname: str = "Minik Kaşif"
+    classroom_code: Optional[str] = None
     stars: int = 0
     streak: int = 0
     best_streak: int = 0
     total_answered: int = 0
     total_correct: int = 0
+    routes_completed: int = 0
+    regional_correct: int = 0
+    geographical_correct: int = 0
+    historical_correct: int = 0
+    daily_date: str = field(default_factory=today_iso)
+    daily_explored: int = 0
+    daily_correct: int = 0
+    daily_routes: int = 0
+    daily_claimed: set[str] = field(default_factory=set)
     question_counter: int = 0
     explored_plates: set[int] = field(default_factory=set)
     recent_plates: list[int] = field(default_factory=list)
     region_mastery: dict[str, float] = field(default_factory=dict)
     province_mastery: dict[int, float] = field(default_factory=dict)
+    province_stats: dict[int, ProvinceStatRecord] = field(default_factory=dict)
     region_correct_counts: dict[str, int] = field(default_factory=dict)
+    region_attempts: dict[str, int] = field(default_factory=dict)
     unlocked_badge_region_ids: set[str] = field(default_factory=set)
 
 
 class GameEngine:
-    """Coordinates BKT, ZPD selection, AI generation, guardrails, and student sessions."""
+    """Coordinates BKT, ZPD selection, AI generation, guardrails, SQLite persistence & analytics."""
 
     def __init__(
         self,
@@ -107,27 +230,299 @@ class GameEngine:
         telemetry: TelemetryManager,
         prompt_version: str = "v1",
         seed: Optional[int] = None,
+        db: Optional[DatabaseManager] = None,
     ) -> None:
         self._repo = repository
         self._ai = ai_provider
         self._telemetry = telemetry
         self._prompt_version = prompt_version
+        self._db = db
         self._rng = random.Random(seed) if seed is not None else random.Random()
         self._lock = threading.Lock()
         self._students: dict[str, StudentState] = {}
         self._active_questions: dict[str, ActiveQuestionRecord] = {}
 
+    def _new_empty_state(self, student_id: str) -> StudentState:
+        initial_mastery = {r.id: DEFAULT_BKT_PARAMS.p_init for r in self._repo.regions}
+        initial_correct = {r.id: 0 for r in self._repo.regions}
+        initial_attempts = {r.id: 0 for r in self._repo.regions}
+        return StudentState(
+            student_id=student_id,
+            daily_date=today_iso(),
+            region_mastery=initial_mastery,
+            region_correct_counts=initial_correct,
+            region_attempts=initial_attempts,
+        )
+
+    def _load_student_from_db(self, student_id: str) -> Optional[StudentState]:
+        if self._db is None:
+            return None
+        with self._db.session() as session:
+            row = session.get(StudentORM, student_id)
+            if row is None:
+                return None
+
+            state = self._new_empty_state(student_id)
+            state.nickname = row.nickname or "Minik Kaşif"
+            state.classroom_code = row.classroom_code
+            state.stars = int(row.stars)
+            state.streak = int(row.streak)
+            state.best_streak = int(row.best_streak)
+            state.total_answered = int(row.questions_answered)
+            state.total_correct = int(row.correct_answers)
+            state.routes_completed = int(row.routes_completed)
+            state.regional_correct = int(row.regional_correct)
+            state.geographical_correct = int(row.geographical_correct)
+            state.historical_correct = int(row.historical_correct)
+            state.daily_date = row.daily_date or today_iso()
+            state.daily_explored = int(row.daily_explored)
+            state.daily_correct = int(row.daily_correct)
+            state.daily_routes = int(row.daily_routes)
+            try:
+                claimed = json.loads(row.daily_claimed_json or "[]")
+                state.daily_claimed = {str(item) for item in claimed}
+            except (TypeError, ValueError):
+                state.daily_claimed = set()
+            state.question_counter = state.total_answered
+
+            reg_rows = (
+                session.execute(
+                    select(StudentRegionMasteryORM).where(
+                        StudentRegionMasteryORM.student_id == student_id
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            for reg in reg_rows:
+                state.region_mastery[reg.region_id] = float(reg.mastery)
+                state.region_correct_counts[reg.region_id] = int(reg.correct_count)
+                state.region_attempts[reg.region_id] = int(reg.attempts)
+                if (
+                    reg.mastery >= BADGE_MASTERY_THRESHOLD
+                    or reg.correct_count >= BADGE_CORRECT_THRESHOLD
+                ):
+                    state.unlocked_badge_region_ids.add(reg.region_id)
+
+            exp_rows = (
+                session.execute(
+                    select(StudentExploredORM).where(
+                        StudentExploredORM.student_id == student_id
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            state.explored_plates = {int(e.plate) for e in exp_rows}
+
+            prov_rows = (
+                session.execute(
+                    select(StudentProvinceStatORM).where(
+                        StudentProvinceStatORM.student_id == student_id
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            for pstat in prov_rows:
+                state.province_mastery[int(pstat.plate)] = float(pstat.mastery)
+                state.province_stats[int(pstat.plate)] = ProvinceStatRecord(
+                    attempts=int(pstat.attempts),
+                    correct=int(pstat.correct),
+                    mastery=float(pstat.mastery),
+                )
+
+            return state
+
+    def _persist_student_to_db(
+        self,
+        state: StudentState,
+        *,
+        touched_regions: Optional[set[str]] = None,
+        newly_explored_plates: Optional[set[int]] = None,
+        touched_plates: Optional[set[int]] = None,
+        history_entry: Optional[QuestionHistoryORM] = None,
+        sync_all_regions: bool = False,
+    ) -> None:
+        """Persist student progression & child tables atomically into SQLite."""
+        if self._db is None:
+            return
+        now = utc_now_iso()
+        with self._db.session() as session:
+            row = session.get(StudentORM, state.student_id)
+            created_new = row is None
+            if row is None:
+                row = StudentORM(
+                    student_id=state.student_id,
+                    created_at=now,
+                    updated_at=now,
+                )
+                session.add(row)
+
+            row.nickname = state.nickname
+            row.classroom_code = state.classroom_code
+            row.stars = state.stars
+            row.streak = state.streak
+            row.best_streak = state.best_streak
+            row.questions_answered = state.total_answered
+            row.correct_answers = state.total_correct
+            row.routes_completed = state.routes_completed
+            row.regional_correct = state.regional_correct
+            row.geographical_correct = state.geographical_correct
+            row.historical_correct = state.historical_correct
+            row.daily_date = state.daily_date
+            row.daily_explored = state.daily_explored
+            row.daily_correct = state.daily_correct
+            row.daily_routes = state.daily_routes
+            row.daily_claimed_json = json.dumps(sorted(state.daily_claimed))
+            row.updated_at = now
+            session.flush()
+
+            regions_to_save = (
+                set(state.region_mastery.keys())
+                if (created_new or sync_all_regions)
+                else set(touched_regions or ())
+            )
+            for region_id in regions_to_save:
+                reg_row = session.get(
+                    StudentRegionMasteryORM, (state.student_id, region_id)
+                )
+                if reg_row is None:
+                    reg_row = StudentRegionMasteryORM(
+                        student_id=state.student_id,
+                        region_id=region_id,
+                    )
+                    session.add(reg_row)
+                reg_row.mastery = float(
+                    state.region_mastery.get(region_id, DEFAULT_BKT_PARAMS.p_init)
+                )
+                reg_row.correct_count = int(state.region_correct_counts.get(region_id, 0))
+                reg_row.attempts = int(state.region_attempts.get(region_id, 0))
+
+            plates_to_explore = (
+                set(state.explored_plates)
+                if created_new
+                else set(newly_explored_plates or ())
+            )
+            for plate in plates_to_explore:
+                exp_row = session.get(StudentExploredORM, (state.student_id, plate))
+                if exp_row is None:
+                    session.add(
+                        StudentExploredORM(
+                            student_id=state.student_id,
+                            plate=plate,
+                            explored_at=now,
+                        )
+                    )
+
+            for plate in set(touched_plates or ()):
+                stat = state.province_stats.get(plate)
+                if stat is None:
+                    continue
+                p_row = session.get(StudentProvinceStatORM, (state.student_id, plate))
+                if p_row is None:
+                    p_row = StudentProvinceStatORM(
+                        student_id=state.student_id,
+                        plate=plate,
+                    )
+                    session.add(p_row)
+                p_row.attempts = stat.attempts
+                p_row.correct = stat.correct
+                p_row.mastery = stat.mastery
+                p_row.last_seen_at = now
+
+            if history_entry is not None:
+                session.add(history_entry)
+
+    def _ensure_daily_date(self, state: StudentState) -> bool:
+        """Reset daily quest counters when the calendar date advances."""
+        today = today_iso()
+        if state.daily_date != today:
+            state.daily_date = today
+            state.daily_explored = 0
+            state.daily_correct = 0
+            state.daily_routes = 0
+            state.daily_claimed = set()
+            return True
+        return False
+
+    def _evaluate_daily_quests(self, state: StudentState) -> int:
+        """Auto-award star bonuses once per day for any newly completed daily quests."""
+        self._ensure_daily_date(state)
+        counters = {
+            "explore_3": state.daily_explored,
+            "correct_2": state.daily_correct,
+            "route_1": state.daily_routes,
+        }
+        bonus_stars = 0
+        for spec in DAILY_QUEST_SPECS:
+            q_id = str(spec["id"])
+            target = int(spec["target"])
+            reward = int(spec["reward_stars"])
+            if counters.get(q_id, 0) >= target and q_id not in state.daily_claimed:
+                state.daily_claimed.add(q_id)
+                state.stars += reward
+                bonus_stars += reward
+        return bonus_stars
+
+    def _compute_thematic_badges(self, state: StudentState) -> list[ThematicBadgeProgress]:
+        """Compute progress & unlock state for all 4 Faz 2 thematic badges."""
+        raw_values = {
+            "milli-mucadele": len(state.explored_plates & MILLI_MUCADELE_PLATES),
+            "lezzet-kasifi": state.regional_correct,
+            "dogal-miras": state.geographical_correct,
+            "rota-ustasi": state.routes_completed,
+        }
+        result: list[ThematicBadgeProgress] = []
+        for spec in THEMATIC_BADGE_SPECS:
+            b_id = str(spec["id"])
+            target = int(spec["target"])
+            raw = int(raw_values.get(b_id, 0))
+            result.append(
+                ThematicBadgeProgress(
+                    id=b_id,
+                    name=str(spec["name"]),
+                    description=str(spec["description"]),
+                    icon=str(spec["icon"]),
+                    current=min(raw, target),
+                    target=target,
+                    unlocked=raw >= target,
+                )
+            )
+        return result
+
+    def _compute_daily_quests(self, state: StudentState) -> list[DailyQuestProgress]:
+        """Build current daily quest progress records."""
+        self._ensure_daily_date(state)
+        counters = {
+            "explore_3": state.daily_explored,
+            "correct_2": state.daily_correct,
+            "route_1": state.daily_routes,
+        }
+        quests: list[DailyQuestProgress] = []
+        for spec in DAILY_QUEST_SPECS:
+            q_id = str(spec["id"])
+            target = int(spec["target"])
+            raw = int(counters.get(q_id, 0))
+            quests.append(
+                DailyQuestProgress(
+                    id=q_id,
+                    title=str(spec["title"]),
+                    current=min(raw, target),
+                    target=target,
+                    reward_stars=int(spec["reward_stars"]),
+                    completed=raw >= target or q_id in state.daily_claimed,
+                )
+            )
+        return quests
+
     def _get_or_create_student(self, student_id: str) -> StudentState:
         state = self._students.get(student_id)
         if state is None:
-            initial_mastery = {r.id: DEFAULT_BKT_PARAMS.p_init for r in self._repo.regions}
-            initial_correct = {r.id: 0 for r in self._repo.regions}
-            state = StudentState(
-                student_id=student_id,
-                region_mastery=initial_mastery,
-                region_correct_counts=initial_correct,
-            )
+            loaded = self._load_student_from_db(student_id)
+            state = loaded if loaded is not None else self._new_empty_state(student_id)
             self._students[student_id] = state
+        self._ensure_daily_date(state)
         return state
 
     def _compute_badges(self, state: StudentState) -> tuple[list[RegionBadgeStatus], list[str]]:
@@ -185,6 +580,8 @@ class GameEngine:
         self, state: StudentState
     ) -> tuple[StudentProfileResponse, list[str]]:
         badges, newly_unlocked = self._compute_badges(state)
+        thematic_badges = self._compute_thematic_badges(state)
+        daily_quests = self._compute_daily_quests(state)
         rank = compute_rank(state.stars)
         accuracy = (
             round(state.total_correct / state.total_answered, 4)
@@ -196,6 +593,8 @@ class GameEngine:
 
         profile = StudentProfileResponse(
             student_id=state.student_id,
+            nickname=state.nickname,
+            classroom_code=state.classroom_code,
             stars=state.stars,
             streak=state.streak,
             best_streak=state.best_streak,
@@ -205,6 +604,7 @@ class GameEngine:
             answered_count=state.total_answered,
             total_correct=state.total_correct,
             correct_count=state.total_correct,
+            routes_completed=state.routes_completed,
             accuracy=accuracy,
             explored_plates=sorted(state.explored_plates),
             explored_count=len(state.explored_plates),
@@ -217,10 +617,32 @@ class GameEngine:
             },
             badges=badges,
             unlocked_badges=unlocked_badge_names,
+            thematic_badges=thematic_badges,
+            daily_quests=daily_quests,
             recommended_region=rec_id,
             recommended_region_name=rec_name,
         )
         return profile, newly_unlocked
+
+    def upsert_session(
+        self,
+        *,
+        student_id: Optional[str] = None,
+        nickname: str,
+        classroom_code: Optional[str] = None,
+    ) -> StudentProfileResponse:
+        """Create or update a Zero-PII student session with nickname and optional classroom code."""
+        resolved_id = (student_id or "").strip() or f"kasif_{uuid.uuid4().hex[:10]}"
+        clean_nick = sanitize_nickname(nickname)
+        clean_class = normalize_classroom_code(classroom_code)
+
+        with self._lock:
+            state = self._get_or_create_student(resolved_id)
+            state.nickname = clean_nick
+            state.classroom_code = clean_class
+            self._persist_student_to_db(state, sync_all_regions=True)
+            profile, _ = self._build_profile(state)
+            return profile
 
     def get_profile(self, student_id: str) -> StudentProfileResponse:
         """Return current student profile & BKT mastery vector."""
@@ -240,6 +662,8 @@ class GameEngine:
             ]
             for qid in stale_qids:
                 self._active_questions.pop(qid, None)
+            if self._db is not None:
+                self._db.reset_student(student_id)
             state = self._get_or_create_student(student_id)
             profile, _ = self._build_profile(state)
             return profile
@@ -256,8 +680,14 @@ class GameEngine:
             stars_earned = 0
             if newly_explored:
                 state.explored_plates.add(plate)
+                state.daily_explored += 1
                 stars_earned = EXPLORE_STAR_REWARD
                 state.stars += stars_earned
+                quest_bonus = self._evaluate_daily_quests(state)
+                stars_earned += quest_bonus
+                self._persist_student_to_db(
+                    state, newly_explored_plates={plate}
+                )
                 message = (
                     f"Harika keşif! {province.name} ilini pasaportuna ekledin ve "
                     f"+{stars_earned} yıldız kazandın!"
@@ -284,6 +714,55 @@ class GameEngine:
                 profile=profile,
             )
 
+    def record_route_visit(self, student_id: str, plate: int) -> StudentProfileResponse:
+        """Mark a province visited during Komşu İl Rotası as explored in DB."""
+        with self._lock:
+            state = self._get_or_create_student(student_id)
+            newly_explored = plate not in state.explored_plates
+            if newly_explored:
+                state.explored_plates.add(plate)
+                state.daily_explored += 1
+                self._evaluate_daily_quests(state)
+                self._persist_student_to_db(state, newly_explored_plates={plate})
+            profile, _ = self._build_profile(state)
+            return profile
+
+    def complete_route(
+        self,
+        *,
+        student_id: str,
+        points_earned: int,
+        visited_plates: list[int],
+        region_ids: set[str],
+    ) -> tuple[StudentProfileResponse, int]:
+        """Finalize a completed neighbor route: award stars, BKT nudge, daily quest check & persist."""
+        with self._lock:
+            state = self._get_or_create_student(student_id)
+            state.routes_completed += 1
+            state.daily_routes += 1
+            state.stars += points_earned
+
+            newly_explored: set[int] = set()
+            for p in visited_plates:
+                if p not in state.explored_plates:
+                    state.explored_plates.add(p)
+                    newly_explored.add(p)
+
+            touched_regions: set[str] = set()
+            for r_id in region_ids:
+                prior = state.region_mastery.get(r_id, DEFAULT_BKT_PARAMS.p_init)
+                state.region_mastery[r_id] = round(min(0.98, prior + ROUTE_BKT_NUDGE), 6)
+                touched_regions.add(r_id)
+
+            quest_bonus = self._evaluate_daily_quests(state)
+            self._persist_student_to_db(
+                state,
+                touched_regions=touched_regions,
+                newly_explored_plates=newly_explored,
+            )
+            profile, _ = self._build_profile(state)
+            return profile, quest_bonus
+
     def next_question(
         self,
         *,
@@ -304,7 +783,10 @@ class GameEngine:
                 province = self._repo.get_province(plate)
                 if province is None:
                     raise KeyError(f"Province with plate {plate} not found.")
-                zpd_reason = f"Haritadan seçtiğin {province.name} ({province.region_name}) için özel soru oluşturuldu."
+                zpd_reason = (
+                    f"Haritadan seçtiğin {province.name} ({province.region_name}) için "
+                    "özel soru oluşturuldu."
+                )
             else:
                 province = select_zpd_province(
                     provinces=self._repo.provinces,
@@ -389,7 +871,7 @@ class GameEngine:
         question_id: str,
         selected_option_id: OptionId,
     ) -> AnswerResponse:
-        """Evaluate student answer, update BKT mastery & rewards, and return growth-mindset feedback."""
+        """Evaluate student answer, update BKT mastery & rewards, persist to DB, and return feedback."""
         with self._lock:
             record = self._active_questions.get(question_id)
             if record is None or record.student_id != student_id:
@@ -406,6 +888,13 @@ class GameEngine:
             )
             prior_province = state.province_mastery.get(payload.plate, prior_region)
 
+            correct_opt = next(
+                (o for o in payload.options if o.id == payload.correct_option_id),
+                None,
+            )
+            correct_opt_text = correct_opt.text if correct_opt else ""
+            category = correct_opt.category if correct_opt else None
+
             # Prevent double-scoring if submitted twice; update state only on first submission
             stars_earned = 0
             if not record.answered:
@@ -414,33 +903,71 @@ class GameEngine:
                 posterior_province = update_mastery(prior_province, is_correct)
 
                 state.region_mastery[payload.region_id] = posterior_region
+                state.region_attempts[payload.region_id] = (
+                    state.region_attempts.get(payload.region_id, 0) + 1
+                )
                 state.province_mastery[payload.plate] = posterior_province
+
+                p_stat = state.province_stats.get(payload.plate)
+                if p_stat is None:
+                    p_stat = ProvinceStatRecord(mastery=posterior_province)
+                    state.province_stats[payload.plate] = p_stat
+                p_stat.attempts += 1
+                p_stat.mastery = posterior_province
+
                 state.total_answered += 1
+                newly_explored = payload.plate not in state.explored_plates
                 state.explored_plates.add(payload.plate)
 
                 if is_correct:
                     state.total_correct += 1
+                    p_stat.correct += 1
                     state.streak += 1
                     state.best_streak = max(state.best_streak, state.streak)
                     state.region_correct_counts[payload.region_id] = (
                         state.region_correct_counts.get(payload.region_id, 0) + 1
                     )
+                    if category == "regional":
+                        state.regional_correct += 1
+                    elif category == "geographical":
+                        state.geographical_correct += 1
+                    elif category == "historical":
+                        state.historical_correct += 1
+
                     stars_earned = CORRECT_STAR_REWARD + (
                         STREAK_BONUS_STARS if state.streak >= 3 else 0
                     )
                     state.stars += stars_earned
+                    state.daily_correct += 1
+                    quest_bonus = self._evaluate_daily_quests(state)
+                    stars_earned += quest_bonus
                 else:
                     # Growth mindset: reset streak gently, NEVER subtract earned stars!
                     state.streak = 0
+
+                history_entry = QuestionHistoryORM(
+                    question_id=question_id,
+                    student_id=student_id,
+                    mode=payload.mode,
+                    plate=payload.plate,
+                    region_id=payload.region_id,
+                    category=category,
+                    is_correct=is_correct,
+                    points_earned=stars_earned,
+                    answered_at=utc_now_iso(),
+                )
+                self._persist_student_to_db(
+                    state,
+                    touched_regions={payload.region_id},
+                    newly_explored_plates={payload.plate} if newly_explored else None,
+                    touched_plates={payload.plate},
+                    history_entry=history_entry,
+                )
             else:
                 posterior_region = state.region_mastery.get(
                     payload.region_id, prior_region
                 )
 
-            correct_opt_text = next(
-                (o.text for o in payload.options if o.id == payload.correct_option_id),
-                "",
-            )
             feedback_msg = (
                 payload.encouragement_correct
                 if is_correct
@@ -514,3 +1041,328 @@ class GameEngine:
                 prompt_version=hint_payload.prompt_version,
                 guardrail_passed=hint_payload.guardrail_result.passed,
             )
+
+    # --- Faz 2: Teacher Classroom Analytics & CSV Export ---
+
+    def _collect_classroom_records(
+        self, norm_code: str
+    ) -> tuple[
+        list[dict[str, object]],
+        dict[str, dict[str, tuple[float, int, int]]],
+        dict[str, set[int]],
+        dict[int, list[int]],
+    ]:
+        """Load classroom student summaries, region masteries, explored plates & province stats."""
+        students_data: list[dict[str, object]] = []
+        region_by_student: dict[str, dict[str, tuple[float, int, int]]] = {}
+        explored_by_student: dict[str, set[int]] = {}
+        province_agg: dict[int, list[int]] = {}  # plate -> [attempts, correct]
+
+        if self._db is not None:
+            with self._db.session() as session:
+                stmt = select(StudentORM)
+                if norm_code != "ALL":
+                    stmt = stmt.where(StudentORM.classroom_code == norm_code)
+                student_rows = session.execute(stmt).scalars().all()
+                student_ids = [s.student_id for s in student_rows]
+
+                for s in student_rows:
+                    students_data.append(
+                        {
+                            "student_id": s.student_id,
+                            "nickname": s.nickname or "Minik Kaşif",
+                            "classroom_code": s.classroom_code or "",
+                            "stars": int(s.stars),
+                            "best_streak": int(s.best_streak),
+                            "questions_answered": int(s.questions_answered),
+                            "correct_answers": int(s.correct_answers),
+                            "routes_completed": int(s.routes_completed),
+                            "regional_correct": int(s.regional_correct),
+                            "geographical_correct": int(s.geographical_correct),
+                        }
+                    )
+                    region_by_student[s.student_id] = {}
+                    explored_by_student[s.student_id] = set()
+
+                if student_ids:
+                    reg_rows = (
+                        session.execute(
+                            select(StudentRegionMasteryORM).where(
+                                StudentRegionMasteryORM.student_id.in_(student_ids)
+                            )
+                        )
+                        .scalars()
+                        .all()
+                    )
+                    for r in reg_rows:
+                        region_by_student[r.student_id][r.region_id] = (
+                            float(r.mastery),
+                            int(r.attempts),
+                            int(r.correct_count),
+                        )
+
+                    exp_rows = (
+                        session.execute(
+                            select(StudentExploredORM).where(
+                                StudentExploredORM.student_id.in_(student_ids)
+                            )
+                        )
+                        .scalars()
+                        .all()
+                    )
+                    for e in exp_rows:
+                        explored_by_student[e.student_id].add(int(e.plate))
+
+                    pstat_rows = (
+                        session.execute(
+                            select(StudentProvinceStatORM).where(
+                                StudentProvinceStatORM.student_id.in_(student_ids)
+                            )
+                        )
+                        .scalars()
+                        .all()
+                    )
+                    for p in pstat_rows:
+                        bucket = province_agg.setdefault(int(p.plate), [0, 0])
+                        bucket[0] += int(p.attempts)
+                        bucket[1] += int(p.correct)
+        else:
+            for s in self._students.values():
+                if norm_code != "ALL" and s.classroom_code != norm_code:
+                    continue
+                students_data.append(
+                    {
+                        "student_id": s.student_id,
+                        "nickname": s.nickname,
+                        "classroom_code": s.classroom_code or "",
+                        "stars": s.stars,
+                        "best_streak": s.best_streak,
+                        "questions_answered": s.total_answered,
+                        "correct_answers": s.total_correct,
+                        "routes_completed": s.routes_completed,
+                        "regional_correct": s.regional_correct,
+                        "geographical_correct": s.geographical_correct,
+                    }
+                )
+                region_by_student[s.student_id] = {
+                    r_id: (
+                        s.region_mastery.get(r_id, DEFAULT_BKT_PARAMS.p_init),
+                        s.region_attempts.get(r_id, 0),
+                        s.region_correct_counts.get(r_id, 0),
+                    )
+                    for r_id in s.region_mastery
+                }
+                explored_by_student[s.student_id] = set(s.explored_plates)
+                for plate, pstat in s.province_stats.items():
+                    bucket = province_agg.setdefault(plate, [0, 0])
+                    bucket[0] += pstat.attempts
+                    bucket[1] += pstat.correct
+
+        return students_data, region_by_student, explored_by_student, province_agg
+
+    def get_classroom_analytics(self, classroom_code: str) -> ClassroomAnalyticsResponse:
+        """Aggregate classroom-level BKT heatmap, hardest provinces, top explorers & badge summary."""
+        norm_code = classroom_code.strip().upper() or "ALL"
+        with self._lock:
+            (
+                students_data,
+                region_by_student,
+                explored_by_student,
+                province_agg,
+            ) = self._collect_classroom_records(norm_code)
+
+        student_count = len(students_data)
+        total_questions = sum(int(s["questions_answered"]) for s in students_data)
+        total_correct = sum(int(s["correct_answers"]) for s in students_data)
+        total_routes = sum(int(s["routes_completed"]) for s in students_data)
+        avg_accuracy = (
+            round(total_correct / total_questions, 4) if total_questions > 0 else 0.0
+        )
+        avg_explored = (
+            round(
+                sum(
+                    len(explored_by_student.get(str(s["student_id"]), set()))
+                    for s in students_data
+                )
+                / student_count,
+                2,
+            )
+            if student_count > 0
+            else 0.0
+        )
+
+        # 1. Region mastery heatmap across all 7 geographical regions
+        region_heatmap: list[ClassroomRegionHeatmapItem] = []
+        for region in self._repo.regions:
+            masteries: list[float] = []
+            reg_attempts = 0
+            reg_correct = 0
+            for s in students_data:
+                sid = str(s["student_id"])
+                m, att, corr = region_by_student.get(sid, {}).get(
+                    region.id, (DEFAULT_BKT_PARAMS.p_init, 0, 0)
+                )
+                masteries.append(m)
+                reg_attempts += att
+                reg_correct += corr
+            avg_m = (
+                round(sum(masteries) / len(masteries), 4) if masteries else 0.0
+            )
+            reg_acc = round(reg_correct / reg_attempts, 4) if reg_attempts > 0 else 0.0
+            region_heatmap.append(
+                ClassroomRegionHeatmapItem(
+                    region_id=region.id,
+                    region_name=region.name,
+                    avg_mastery=avg_m,
+                    total_attempts=reg_attempts,
+                    total_correct=reg_correct,
+                    accuracy=reg_acc,
+                    student_count=student_count,
+                )
+            )
+
+        # 2. Hardest provinces ranked by lowest accuracy (then highest attempts)
+        hardest_provinces: list[HardestProvinceItem] = []
+        for plate, (att, corr) in province_agg.items():
+            if att <= 0:
+                continue
+            prov = self._repo.get_province(plate)
+            if prov is None:
+                continue
+            hardest_provinces.append(
+                HardestProvinceItem(
+                    plate=plate,
+                    name=prov.name,
+                    region_id=prov.region_id,
+                    region_name=prov.region_name,
+                    attempts=att,
+                    correct=corr,
+                    accuracy=round(corr / att, 4),
+                )
+            )
+        hardest_provinces.sort(key=lambda item: (item.accuracy, -item.attempts, item.plate))
+        hardest_provinces = hardest_provinces[:10]
+
+        # 3. Top explorers leaderboard (Zero-PII nickname only)
+        top_explorers: list[TopExplorerItem] = []
+        for s in students_data:
+            sid = str(s["student_id"])
+            q_ans = int(s["questions_answered"])
+            q_cor = int(s["correct_answers"])
+            stars = int(s["stars"])
+            exp_cnt = len(explored_by_student.get(sid, set()))
+            top_explorers.append(
+                TopExplorerItem(
+                    student_id=sid,
+                    nickname=str(s["nickname"]),
+                    stars=stars,
+                    explored_count=exp_cnt,
+                    routes_completed=int(s["routes_completed"]),
+                    accuracy=round(q_cor / q_ans, 4) if q_ans > 0 else 0.0,
+                    rank=compute_rank(stars),
+                )
+            )
+        top_explorers.sort(
+            key=lambda e: (-e.stars, -e.explored_count, -e.routes_completed, e.nickname)
+        )
+        top_explorers = top_explorers[:10]
+
+        # 4. Thematic badge unlock summary
+        unlock_counts = {str(spec["id"]): 0 for spec in THEMATIC_BADGE_SPECS}
+        for s in students_data:
+            sid = str(s["student_id"])
+            explored = explored_by_student.get(sid, set())
+            if len(explored & MILLI_MUCADELE_PLATES) >= 3:
+                unlock_counts["milli-mucadele"] += 1
+            if int(s["regional_correct"]) >= 3:
+                unlock_counts["lezzet-kasifi"] += 1
+            if int(s["geographical_correct"]) >= 3:
+                unlock_counts["dogal-miras"] += 1
+            if int(s["routes_completed"]) >= 1:
+                unlock_counts["rota-ustasi"] += 1
+
+        thematic_badge_summary: list[ThematicBadgeSummaryItem] = []
+        for spec in THEMATIC_BADGE_SPECS:
+            b_id = str(spec["id"])
+            u_cnt = unlock_counts[b_id]
+            thematic_badge_summary.append(
+                ThematicBadgeSummaryItem(
+                    id=b_id,
+                    name=str(spec["name"]),
+                    icon=str(spec["icon"]),
+                    unlocked_count=u_cnt,
+                    total_students=student_count,
+                    unlock_rate=(
+                        round(u_cnt / student_count, 4) if student_count > 0 else 0.0
+                    ),
+                )
+            )
+
+        return ClassroomAnalyticsResponse(
+            classroom_code=norm_code,
+            student_count=student_count,
+            total_questions_answered=total_questions,
+            total_routes_completed=total_routes,
+            avg_accuracy=avg_accuracy,
+            avg_explored_provinces=avg_explored,
+            region_heatmap=region_heatmap,
+            hardest_provinces=hardest_provinces,
+            top_explorers=top_explorers,
+            thematic_badge_summary=thematic_badge_summary,
+        )
+
+    def export_classroom_csv(self, classroom_code: str) -> str:
+        """Export classroom student progression summary as UTF-8-BOM CSV with Turkish headers."""
+        norm_code = classroom_code.strip().upper() or "ALL"
+        with self._lock:
+            (
+                students_data,
+                _,
+                explored_by_student,
+                _,
+            ) = self._collect_classroom_records(norm_code)
+
+        students_data.sort(
+            key=lambda s: (-int(s["stars"]), str(s["nickname"]).casefold())
+        )
+
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerow(
+            [
+                "Öğrenci ID",
+                "Takma Ad",
+                "Sınıf Kodu",
+                "Yıldız",
+                "Kaşif Rütbesi",
+                "Keşfedilen İl",
+                "Cevaplanan Soru",
+                "Doğru Sayısı",
+                "Başarı Oranı (%)",
+                "Tamamlanan Rota",
+                "En İyi Seri",
+            ]
+        )
+        for s in students_data:
+            sid = str(s["student_id"])
+            stars = int(s["stars"])
+            q_ans = int(s["questions_answered"])
+            q_cor = int(s["correct_answers"])
+            acc_pct = round((q_cor / q_ans) * 100.0, 1) if q_ans > 0 else 0.0
+            writer.writerow(
+                [
+                    sid,
+                    str(s["nickname"]),
+                    str(s["classroom_code"]),
+                    stars,
+                    compute_rank(stars),
+                    len(explored_by_student.get(sid, set())),
+                    q_ans,
+                    q_cor,
+                    acc_pct,
+                    int(s["routes_completed"]),
+                    int(s["best_streak"]),
+                ]
+            )
+
+        return "\ufeff" + buf.getvalue()

@@ -5,6 +5,8 @@ import { AiOpsDrawer } from './components/AiOpsDrawer';
 import { ExploreCard } from './components/ExploreCard';
 import { QuizPanel } from './components/QuizPanel';
 import { RegionPassport } from './components/RegionPassport';
+import { RoutePanel } from './components/RoutePanel';
+import { StudentBadgeModal } from './components/StudentBadgeModal';
 import { TopHud } from './components/TopHud';
 import { TurkeyMap } from './components/TurkeyMap';
 import {
@@ -13,10 +15,15 @@ import {
   fetchProvinces,
   fetchStudentProfile,
   getConnectionStatus,
+  getRouteHint,
+  getStoredIdentity,
   initializeBackend,
   requestNextQuestion,
   requestSocraticHint,
   resetStudentSession,
+  saveStudentSession,
+  startRoute,
+  stepRoute,
   submitQuizAnswer,
 } from './services/api';
 import { localEngine } from './services/localEngine';
@@ -32,6 +39,9 @@ import {
   type QuizMode,
   type RegionId,
   REGIONS,
+  type RouteDifficulty,
+  type RouteHint,
+  type RouteState,
   type StudentProfile,
   type TelemetrySnapshot,
 } from './types/game';
@@ -50,7 +60,9 @@ const INITIAL_TELEMETRY: TelemetrySnapshot = {
 
 export const App: React.FC = () => {
   const [provinces, setProvinces] = useState<ProvinceRecord[]>(() => localEngine.getProvinces());
-  const [profile, setProfile] = useState<StudentProfile>(() => localEngine.getProfile('default'));
+  const [profile, setProfile] = useState<StudentProfile>(() =>
+    localEngine.getProfile(getStoredIdentity().student_id)
+  );
   const [telemetry, setTelemetry] = useState<TelemetrySnapshot>(INITIAL_TELEMETRY);
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>(() =>
     getConnectionStatus()
@@ -61,6 +73,7 @@ export const App: React.FC = () => {
   const [selectedPlate, setSelectedPlate] = useState<number | null>(null);
   const [lastExploreBonus, setLastExploreBonus] = useState<number>(0);
 
+  // Quiz state
   const [activeQuestion, setActiveQuestion] = useState<QuestionItem | null>(null);
   const [answerResult, setAnswerResult] = useState<AnswerResult | null>(null);
   const [hints, setHints] = useState<HintResponse[]>([]);
@@ -69,8 +82,18 @@ export const App: React.FC = () => {
   const [loadingAnswer, setLoadingAnswer] = useState(false);
   const [loadingHint, setLoadingHint] = useState(false);
 
+  // Faz 2: Neighbor Route state
+  const [routeDifficulty, setRouteDifficulty] = useState<RouteDifficulty>('easy');
+  const [routeState, setRouteState] = useState<RouteState | null>(null);
+  const [routeHint, setRouteHint] = useState<RouteHint | null>(null);
+  const [loadingRoute, setLoadingRoute] = useState(false);
+  const [loadingRouteStep, setLoadingRouteStep] = useState(false);
+  const [loadingRouteHint, setLoadingRouteHint] = useState(false);
+
+  // UI chrome state
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [aiOpsOpen, setAiOpsOpen] = useState(false);
+  const [badgeModalOpen, setBadgeModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const provinceByPlate = useMemo(
@@ -154,6 +177,30 @@ export const App: React.FC = () => {
     [selectedRegion, refreshTelemetry]
   );
 
+  const handleStartNewRoute = useCallback(
+    async (difficultyOverride?: RouteDifficulty) => {
+      const diff = difficultyOverride ?? routeDifficulty;
+      setLoadingRoute(true);
+      setRouteHint(null);
+      try {
+        const nextRoute = await startRoute(diff);
+        setRouteState(nextRoute);
+        setSelectedPlate(nextRoute.start_plate);
+        setConnectionStatus(getConnectionStatus());
+        void refreshTelemetry();
+      } finally {
+        setLoadingRoute(false);
+      }
+    },
+    [routeDifficulty, refreshTelemetry]
+  );
+
+  const handleChangeRouteDifficulty = (nextDiff: RouteDifficulty) => {
+    sound.playPop();
+    setRouteDifficulty(nextDiff);
+    void handleStartNewRoute(nextDiff);
+  };
+
   const handleModeChange = (nextMode: GameMode) => {
     sound.playPop();
     setMode(nextMode);
@@ -166,13 +213,23 @@ export const App: React.FC = () => {
       return;
     }
 
+    if (nextMode === 'neighbor_route') {
+      setActiveQuestion(null);
+      setAnswerResult(null);
+      setHints([]);
+      if (!routeState || routeState.completed) {
+        void handleStartNewRoute(routeDifficulty);
+      }
+      return;
+    }
+
     void loadNextQuestion(nextMode);
   };
 
   const handleSelectRegion = (region: RegionId | 'all') => {
     sound.playPop();
     setSelectedRegion(region);
-    if (mode !== 'explore') {
+    if (mode !== 'explore' && mode !== 'neighbor_route') {
       void loadNextQuestion(mode, null, region);
     }
   };
@@ -202,7 +259,7 @@ export const App: React.FC = () => {
 
         if (res.newly_unlocked_badges.length > 0) {
           sound.playBadge();
-          showToast(`Yeni Pasaport Damgası: ${res.newly_unlocked_badges.join(', ')}!`);
+          showToast(`Yeni Rozet / Damga Açıldı: ${res.newly_unlocked_badges.join(', ')}!`);
           void confetti({
             particleCount: 95,
             spread: 95,
@@ -216,7 +273,65 @@ export const App: React.FC = () => {
     [activeQuestion, answerResult, loadingAnswer, refreshTelemetry, showToast]
   );
 
+  const handleRouteProvinceClick = async (plate: number) => {
+    if (!routeState || routeState.completed || loadingRouteStep) return;
+    setLoadingRouteStep(true);
+    try {
+      const updated = await stepRoute(routeState.route_id, plate);
+      setRouteState(updated);
+      setConnectionStatus(getConnectionStatus());
+
+      if (updated.last_step_valid === false) {
+        sound.playEncouragingRetry();
+      } else {
+        setRouteHint(null);
+        if (updated.completed) {
+          sound.playCorrect();
+          void confetti({
+            particleCount: 85,
+            spread: 85,
+            origin: { y: 0.6 },
+            colors: ['#6366F1', '#10B981', '#F59E0B', '#0EA5E9'],
+          });
+          if (updated.profile) {
+            setProfile(updated.profile);
+          } else {
+            const refreshed = await fetchStudentProfile();
+            setProfile(refreshed);
+          }
+          void refreshTelemetry();
+          if (updated.newly_unlocked_badges && updated.newly_unlocked_badges.length > 0) {
+            sound.playBadge();
+            showToast(`Yeni Rozet Açıldı: ${updated.newly_unlocked_badges.join(', ')}!`);
+          }
+        } else {
+          sound.playPop();
+        }
+      }
+    } finally {
+      setLoadingRouteStep(false);
+    }
+  };
+
+  const handleRequestRouteHint = async () => {
+    if (!routeState || routeState.completed || loadingRouteHint) return;
+    setLoadingRouteHint(true);
+    try {
+      const hint = await getRouteHint(routeState.route_id);
+      sound.playHint();
+      setRouteHint(hint);
+      void refreshTelemetry();
+    } finally {
+      setLoadingRouteHint(false);
+    }
+  };
+
   const handleProvinceClick = async (plate: number) => {
+    if (mode === 'neighbor_route') {
+      await handleRouteProvinceClick(plate);
+      return;
+    }
+
     if (mode === 'explore') {
       sound.playPop();
       setSelectedPlate(plate);
@@ -226,7 +341,7 @@ export const App: React.FC = () => {
       setConnectionStatus(getConnectionStatus());
       if (res.newly_unlocked_badges.length > 0) {
         sound.playBadge();
-        showToast(`Yeni Pasaport Damgası: ${res.newly_unlocked_badges.join(', ')}!`);
+        showToast(`Yeni Rozet / Damga Açıldı: ${res.newly_unlocked_badges.join(', ')}!`);
         void confetti({ particleCount: 80, spread: 80, origin: { y: 0.6 } });
       }
       return;
@@ -284,6 +399,17 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleSaveStudentBadge = async (nickname: string, classroomCode: string | null) => {
+    const updatedProfile = await saveStudentSession(nickname, classroomCode);
+    setProfile(updatedProfile);
+    sound.playPop();
+    showToast(
+      classroomCode
+        ? `Hoş geldin ${updatedProfile.nickname}! (${classroomCode} sınıfına bağlandın)`
+        : `Hoş geldin ${updatedProfile.nickname}!`
+    );
+  };
+
   const handleToggleSound = () => {
     const next = !soundEnabled;
     setSoundEnabled(next);
@@ -298,6 +424,8 @@ export const App: React.FC = () => {
     setActiveQuestion(null);
     setAnswerResult(null);
     setHints([]);
+    setRouteState(null);
+    setRouteHint(null);
     setLastExploreBonus(0);
     setSelectedRegion('all');
     setMode('explore');
@@ -305,7 +433,8 @@ export const App: React.FC = () => {
   };
 
   const selectedProvince = selectedPlate ? (provinceByPlate.get(selectedPlate) ?? null) : null;
-  const targetPlate = mode === 'explore' ? null : (activeQuestion?.plate ?? null);
+  const targetPlate =
+    mode === 'explore' || mode === 'neighbor_route' ? null : (activeQuestion?.plate ?? null);
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -320,12 +449,16 @@ export const App: React.FC = () => {
           void refreshTelemetry();
           setAiOpsOpen(true);
         }}
+        onOpenBadgeModal={() => {
+          sound.playPop();
+          setBadgeModalOpen(true);
+        }}
         connectionStatus={connectionStatus}
       />
 
       {/* Badge / Celebration Toast */}
       {toastMessage && (
-        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 animate-pop-in">
+        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 animate-pop-in print:hidden">
           <div className="flex items-center gap-2.5 px-5 py-3 rounded-2xl bg-slate-900 text-white border-2 border-amber-400 shadow-2xl font-black text-sm">
             <Trophy className="w-5 h-5 text-amber-400 shrink-0" />
             <span>{toastMessage}</span>
@@ -334,7 +467,7 @@ export const App: React.FC = () => {
       )}
 
       {/* Main Responsive Interactive Workspace */}
-      <main className="flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-5 py-4 sm:py-5 flex flex-col gap-4 sm:gap-5">
+      <main className="flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-5 py-4 sm:py-5 flex flex-col gap-4 sm:gap-5 print:hidden">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-stretch">
           {/* Left (~60%): Interactive 81-Province Turkey SVG Map */}
           <div className="lg:col-span-7 xl:col-span-7 flex flex-col">
@@ -347,11 +480,13 @@ export const App: React.FC = () => {
               activeQuestion={activeQuestion}
               questionAnswered={Boolean(answerResult)}
               exploredPlates={profile.explored_plates}
+              routeState={mode === 'neighbor_route' ? routeState : null}
+              routeHintPlate={mode === 'neighbor_route' ? (routeHint?.hint_plate ?? null) : null}
               onProvinceClick={(plate) => void handleProvinceClick(plate)}
             />
           </div>
 
-          {/* Right (~40%): Dynamic Explorer Card OR Interactive Quiz Panel */}
+          {/* Right (~40%): Dynamic Explorer Card OR Neighbor Route Panel OR Interactive Quiz Panel */}
           <div className="lg:col-span-5 xl:col-span-5 flex flex-col">
             {mode === 'explore' ? (
               <ExploreCard
@@ -360,6 +495,18 @@ export const App: React.FC = () => {
                 exploredCount={profile.explored_plates.length}
                 onStartQuizForProvince={handleStartQuizForProvince}
                 onRandomExplore={handleRandomExplore}
+              />
+            ) : mode === 'neighbor_route' ? (
+              <RoutePanel
+                routeState={routeState}
+                difficulty={routeDifficulty}
+                routeHint={routeHint}
+                loadingRoute={loadingRoute}
+                loadingStep={loadingRouteStep}
+                loadingHint={loadingRouteHint}
+                onChangeDifficulty={handleChangeRouteDifficulty}
+                onStartNewRoute={(diff) => void handleStartNewRoute(diff)}
+                onRequestHint={() => void handleRequestRouteHint()}
               />
             ) : (
               <QuizPanel
@@ -378,7 +525,7 @@ export const App: React.FC = () => {
           </div>
         </div>
 
-        {/* Bottom Strip: 7 Bölge Kaşif Pasaportu */}
+        {/* Bottom Strip: 7 Bölge Pasaportu + Tematik Rozetler + Günlük Görevler */}
         <RegionPassport
           profile={profile}
           selectedRegion={selectedRegion}
@@ -386,6 +533,15 @@ export const App: React.FC = () => {
           exploredByRegion={exploredByRegion}
         />
       </main>
+
+      {/* Anonymous Explorer Nickname & Classroom Code Modal */}
+      <StudentBadgeModal
+        open={badgeModalOpen}
+        onClose={() => setBadgeModalOpen(false)}
+        currentNickname={profile.nickname}
+        currentClassroomCode={profile.classroom_code}
+        onSave={handleSaveStudentBadge}
+      />
 
       {/* Teacher & Operational AI Telemetry Drawer */}
       <AiOpsDrawer

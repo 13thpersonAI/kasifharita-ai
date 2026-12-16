@@ -13,16 +13,16 @@ import {
 } from 'lucide-react';
 import {
   type AnswerResult,
-  type GameMode,
   type HintResponse,
   type OptionId,
   type QuestionItem,
+  type QuizMode,
   REGION_MAP,
 } from '../types/game';
 import { MascotOwl, type OwlMood } from './MascotOwl';
 
 interface QuizPanelProps {
-  mode: Exclude<GameMode, 'explore'>;
+  mode: QuizMode;
   question: QuestionItem | null;
   answerResult: AnswerResult | null;
   hints: HintResponse[];

@@ -72,6 +72,11 @@
   50% { opacity: 1; transform: scale(1.25); }
 }
 
+@keyframes route-hint-pulse {
+  0%, 100% { opacity: 0.85; }
+  50% { opacity: 1; }
+}
+
 .animate-beacon-ring {
   transform-box: fill-box;
   transform-origin: center;
@@ -94,6 +99,16 @@
   transform-box: fill-box;
   transform-origin: center;
   animation: star-twinkle 2.6s ease-in-out infinite;
+}
+
+.animate-route-hint-pulse {
+  animation: route-hint-pulse 1.2s ease-in-out infinite;
+}
+
+@media print {
+  body {
+    background: #FFFFFF !important;
+  }
 }
 
 /* Tactile atlas paper card shadow */
