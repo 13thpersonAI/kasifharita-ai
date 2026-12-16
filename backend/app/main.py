@@ -1,17 +1,20 @@
-"""FastAPI entrypoint for KaşifHarita AI — Operasyonel Yapay Zekâ API."""
+"""FastAPI entrypoint for KaşifHarita AI — Operasyonel Yapay Zekâ API (v0.2.0)."""
 
 from __future__ import annotations
 
 from fastapi import FastAPI, HTTPException, Path as FastAPIPath
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response
 
 from app.ai.prompt_registry import default_prompt_registry
 from app.ai.providers import build_ai_provider
 from app.ai.telemetry import TelemetryManager
 from app.config import Settings, get_settings
+from app.db.database import DatabaseManager
 from app.models.schemas import (
     AnswerRequest,
     AnswerResponse,
+    ClassroomAnalyticsResponse,
     ExploreResponse,
     HealthResponse,
     HintRequest,
@@ -20,26 +23,52 @@ from app.models.schemas import (
     ProvinceInfo,
     ProvincesResponse,
     QuestionResponse,
+    RouteHintRequest,
+    RouteHintResponse,
+    RouteStartRequest,
+    RouteStateResponse,
+    RouteStepRequest,
     StudentProfileResponse,
+    StudentSessionRequest,
     TelemetryResponse,
 )
 from app.services.data_loader import ProvinceRepository
 from app.services.game_engine import GameEngine
+from app.services.route_engine import RouteEngine
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    database_url: str | None = None,
+) -> FastAPI:
     """Create and wire a configured FastAPI application instance."""
     cfg = settings or get_settings()
 
     repo = ProvinceRepository(data_path=cfg.resolved_data_path)
     repo.load()
 
-    telemetry = TelemetryManager(max_recent=20, log_path=cfg.TELEMETRY_LOG_PATH)
+    effective_db_url = database_url or cfg.resolved_database_url
+    db = DatabaseManager(effective_db_url)
+    db.init_db()
+
+    telemetry = TelemetryManager(
+        max_recent=20,
+        log_path=cfg.TELEMETRY_LOG_PATH,
+        db=db,
+    )
     ai_provider = build_ai_provider(cfg, prompt_registry=default_prompt_registry)
     engine = GameEngine(
         repository=repo,
         ai_provider=ai_provider,
         telemetry=telemetry,
+        prompt_version=cfg.PROMPT_VERSION,
+        db=db,
+    )
+    route_engine = RouteEngine(
+        repository=repo,
+        game_engine=engine,
+        telemetry=telemetry,
+        neighbors_path=cfg.resolved_neighbors_path,
         prompt_version=cfg.PROMPT_VERSION,
     )
 
@@ -64,10 +93,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # Expose components on app.state for testing and operational inspection
     app.state.settings = cfg
+    app.state.db = db
     app.state.repository = repo
     app.state.telemetry = telemetry
     app.state.ai_provider = ai_provider
     app.state.game_engine = engine
+    app.state.route_engine = route_engine
 
     @app.get("/api/v1/health", response_model=HealthResponse, tags=["System"])
     def health() -> HealthResponse:
@@ -75,6 +106,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             status="ok",
             service=cfg.APP_NAME,
             version=cfg.APP_VERSION,
+            database=db.dialect_name,
             ai_provider=ai_provider.provider_name,
             prompt_version=cfg.PROMPT_VERSION,
             provinces_loaded=len(repo.provinces),
@@ -93,6 +125,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if province is None:
             raise HTTPException(status_code=404, detail=f"Plaka kodu {plate} bulunamadı.")
         return province
+
+    @app.post(
+        "/api/v1/student/session",
+        response_model=StudentProfileResponse,
+        tags=["Student"],
+    )
+    def upsert_student_session(req: StudentSessionRequest) -> StudentProfileResponse:
+        return engine.upsert_session(
+            student_id=req.student_id,
+            nickname=req.nickname,
+            classroom_code=req.classroom_code,
+        )
 
     @app.post(
         "/api/v1/student/{student_id}/explore/{plate}",
@@ -156,6 +200,48 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
+    @app.post(
+        "/api/v1/route/start",
+        response_model=RouteStateResponse,
+        tags=["Route"],
+    )
+    def start_route(req: RouteStartRequest) -> RouteStateResponse:
+        return route_engine.start_route(
+            student_id=req.student_id,
+            difficulty=req.difficulty,
+        )
+
+    @app.post(
+        "/api/v1/route/step",
+        response_model=RouteStateResponse,
+        tags=["Route"],
+    )
+    def step_route(req: RouteStepRequest) -> RouteStateResponse:
+        try:
+            return route_engine.step_route(
+                student_id=req.student_id,
+                route_id=req.route_id,
+                clicked_plate=req.clicked_plate,
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post(
+        "/api/v1/route/hint",
+        response_model=RouteHintResponse,
+        tags=["Route"],
+    )
+    def route_hint(req: RouteHintRequest) -> RouteHintResponse:
+        try:
+            return route_engine.get_hint(
+                student_id=req.student_id,
+                route_id=req.route_id,
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
     @app.get(
         "/api/v1/student/{student_id}/profile",
         response_model=StudentProfileResponse,
@@ -171,6 +257,34 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     def reset_student(student_id: str) -> StudentProfileResponse:
         return engine.reset_student(student_id=student_id)
+
+    @app.get(
+        "/api/v1/teacher/classroom/{classroom_code}/analytics",
+        response_model=ClassroomAnalyticsResponse,
+        tags=["Teacher"],
+    )
+    def teacher_classroom_analytics(classroom_code: str) -> ClassroomAnalyticsResponse:
+        return engine.get_classroom_analytics(classroom_code=classroom_code)
+
+    @app.get(
+        "/api/v1/teacher/classroom/{classroom_code}/export.csv",
+        tags=["Teacher"],
+    )
+    def teacher_classroom_export_csv(classroom_code: str) -> Response:
+        norm_code = classroom_code.strip().upper() or "ALL"
+        safe_filename = "".join(
+            ch if (ch.isalnum() or ch in ("-", "_")) else "_" for ch in norm_code
+        )
+        csv_content = engine.export_classroom_csv(classroom_code=classroom_code)
+        return Response(
+            content=csv_content.encode("utf-8"),
+            media_type="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition": (
+                    f'attachment; filename="kasifharita_{safe_filename}.csv"'
+                )
+            },
+        )
 
     @app.get(
         "/api/v1/ai-ops/telemetry",

@@ -1,7 +1,11 @@
 import {
   type AnswerResult,
+  type ClassroomAnalytics,
+  type ClassroomRegionHeatmapItem,
   type ConnectionStatus,
+  type DailyQuestProgress,
   type ExploreResult,
+  type HardestProvinceItem,
   type HintResponse,
   type OptionId,
   type ProvinceRecord,
@@ -11,8 +15,14 @@ import {
   type RegionId,
   REGION_MAP,
   REGIONS,
+  type RouteDifficulty,
+  type RouteHint,
+  type RouteState,
   type StudentProfile,
   type TelemetrySnapshot,
+  type ThematicBadgeProgress,
+  type ThematicBadgeSummaryItem,
+  type TopExplorerItem,
   normalizeRegionId,
 } from '../types/game';
 import { localEngine } from './localEngine';
@@ -21,7 +31,76 @@ const API_BASE_URL =
   (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/+$/, '') ||
   'http://localhost:8000/api/v1';
 
-const STUDENT_ID = 'default';
+const IDENTITY_STORAGE_KEY = 'kasifharita_identity_v2';
+
+export interface StoredIdentity {
+  student_id: string;
+  nickname: string;
+  classroom_code: string | null;
+}
+
+function generateAnonymousId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  const rand = Math.random().toString(16).slice(2, 10);
+  const ts = Date.now().toString(16);
+  return `kasif-${ts}-${rand}`;
+}
+
+function loadIdentity(): StoredIdentity {
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = window.localStorage.getItem(IDENTITY_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<StoredIdentity>;
+        if (typeof parsed.student_id === 'string' && parsed.student_id.trim()) {
+          return {
+            student_id: parsed.student_id.trim(),
+            nickname:
+              typeof parsed.nickname === 'string' && parsed.nickname.trim()
+                ? parsed.nickname.trim()
+                : 'Minik Kaşif',
+            classroom_code:
+              typeof parsed.classroom_code === 'string' && parsed.classroom_code.trim()
+                ? parsed.classroom_code.trim().toUpperCase()
+                : null,
+          };
+        }
+      }
+    } catch {
+      // Fallback to new anonymous identity
+    }
+  }
+  const created: StoredIdentity = {
+    student_id: generateAnonymousId(),
+    nickname: 'Minik Kaşif',
+    classroom_code: null,
+  };
+  persistIdentity(created);
+  return created;
+}
+
+function persistIdentity(identity: StoredIdentity): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(IDENTITY_STORAGE_KEY, JSON.stringify(identity));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+let currentIdentity: StoredIdentity = loadIdentity();
+// Keep offline engine synced with stored nickname/classroom on load
+localEngine.saveSession(
+  currentIdentity.nickname,
+  currentIdentity.classroom_code,
+  currentIdentity.student_id
+);
+
+export function getStoredIdentity(): StoredIdentity {
+  return { ...currentIdentity };
+}
 
 let connectionState: ConnectionStatus = {
   mode: 'offline',
@@ -90,6 +169,101 @@ function normalizeRegionMastery(raw?: Record<string, number>): Record<RegionId, 
   return result;
 }
 
+const BADGE_ICON_TO_EMOJI: Record<string, string> = {
+  landmark: '🏛️',
+  utensils: '🍽️',
+  mountain: '🏔️',
+  compass: '🧭',
+  'milli-mucadele': '🏛️',
+  'lezzet-kasifi': '🍽️',
+  'dogal-miras': '🏔️',
+  'rota-ustasi': '🧭',
+};
+
+function resolveBadgeEmoji(rawEmoji: unknown, rawIcon: unknown, badgeId: string): string {
+  const candidate = String(rawEmoji ?? rawIcon ?? '').trim();
+  const key = candidate.toLowerCase();
+  if (key && BADGE_ICON_TO_EMOJI[key]) return BADGE_ICON_TO_EMOJI[key];
+  if (candidate && !/^[a-z0-9_-]+$/i.test(candidate)) return candidate;
+  return BADGE_ICON_TO_EMOJI[badgeId.toLowerCase()] ?? '🏅';
+}
+
+function normalizeThematicBadges(raw?: unknown): ThematicBadgeProgress[] {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return localEngine.getProfile(currentIdentity.student_id).thematic_badges;
+  }
+  return raw.map((item) => {
+    const b = item as Record<string, unknown>;
+    const id = String(b.id ?? b.badge_id ?? '');
+    const current = Number(b.current ?? b.progress ?? 0);
+    const target = Math.max(1, Number(b.target ?? b.required ?? 4));
+    return {
+      id,
+      title: String(b.title ?? b.name ?? ''),
+      description: String(b.description ?? ''),
+      emoji: resolveBadgeEmoji(b.emoji, b.icon, id),
+      current,
+      target,
+      unlocked: Boolean(b.unlocked ?? current >= target),
+      required_plates: Array.isArray(b.required_plates)
+        ? (b.required_plates as number[]).map(Number)
+        : undefined,
+      completed_plates: Array.isArray(b.completed_plates)
+        ? (b.completed_plates as number[]).map(Number)
+        : undefined,
+    };
+  });
+}
+
+const DAILY_QUEST_UI_FALLBACKS: Record<string, { emoji: string; description: string }> = {
+  explore: {
+    emoji: '🗺️',
+    description: 'Bugün haritada yeni iller keşfederek bilgi kartlarını incele!',
+  },
+  quiz: {
+    emoji: '⭐',
+    description: 'Bugün test modlarında soruları doğru yanıtlayarak yıldız topla!',
+  },
+  route: {
+    emoji: '🧭',
+    description: 'Komşu İl Rotası modunda başlangıçtan hedef ile ulaş!',
+  },
+};
+
+function inferDailyQuestMeta(id: string, title: string): { emoji: string; description: string } {
+  const hay = `${id} ${title}`.toLowerCase();
+  if (hay.includes('rota') || hay.includes('route')) return DAILY_QUEST_UI_FALLBACKS.route;
+  if (hay.includes('soru') || hay.includes('quiz') || hay.includes('cevap')) {
+    return DAILY_QUEST_UI_FALLBACKS.quiz;
+  }
+  return DAILY_QUEST_UI_FALLBACKS.explore;
+}
+
+function normalizeDailyQuests(raw?: unknown): DailyQuestProgress[] {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return localEngine.getProfile(currentIdentity.student_id).daily_quests;
+  }
+  return raw.map((item) => {
+    const q = item as Record<string, unknown>;
+    const id = String(q.id ?? q.quest_id ?? '');
+    const title = String(q.title ?? q.name ?? '');
+    const fallback = inferDailyQuestMeta(id, title);
+    const current = Number(q.current ?? q.progress ?? 0);
+    const target = Math.max(1, Number(q.target ?? 1));
+    return {
+      id,
+      title,
+      description: q.description ? String(q.description) : fallback.description,
+      emoji: q.emoji ? String(q.emoji) : fallback.emoji,
+      current,
+      target,
+      completed: Boolean(q.completed ?? current >= target),
+      reward_stars: Number(q.reward_stars ?? q.stars_reward ?? 15),
+      quest_date: q.quest_date ? String(q.quest_date) : undefined,
+    };
+  });
+}
+
 function normalizeProfile(raw: Record<string, unknown>): StudentProfile {
   const regionMastery = normalizeRegionMastery(raw.region_mastery as Record<string, number>);
   const rawBadges = (raw.badges as Record<string, unknown>[] | undefined) ?? [];
@@ -108,8 +282,21 @@ function normalizeProfile(raw: Record<string, unknown>): StudentProfile {
   });
 
   const recRegion = normalizeRegionId(String(raw.recommended_region ?? 'marmara'));
+  const nickname =
+    typeof raw.nickname === 'string' && raw.nickname.trim()
+      ? raw.nickname.trim()
+      : currentIdentity.nickname;
+  const classroomCode =
+    typeof raw.classroom_code === 'string' && raw.classroom_code.trim()
+      ? raw.classroom_code.trim().toUpperCase()
+      : raw.classroom_code === null
+        ? null
+        : currentIdentity.classroom_code;
+
   return {
-    student_id: String(raw.student_id ?? STUDENT_ID),
+    student_id: String(raw.student_id ?? currentIdentity.student_id),
+    nickname,
+    classroom_code: classroomCode,
     stars: Number(raw.stars ?? 0),
     streak: Number(raw.streak ?? 0),
     best_streak: Number(raw.best_streak ?? 0),
@@ -117,11 +304,167 @@ function normalizeProfile(raw: Record<string, unknown>): StudentProfile {
     explored_plates: ((raw.explored_plates as number[]) ?? []).map(Number),
     answered_count: Number(raw.answered_count ?? raw.total_answered ?? 0),
     correct_count: Number(raw.correct_count ?? raw.total_correct ?? 0),
+    routes_completed: Number(raw.routes_completed ?? 0),
     region_mastery: regionMastery,
     badges,
-    unlocked_badges: (raw.unlocked_badges as string[]) ?? badges.filter((b) => b.unlocked).map((b) => b.badge_name),
+    unlocked_badges:
+      (raw.unlocked_badges as string[]) ?? badges.filter((b) => b.unlocked).map((b) => b.badge_name),
+    thematic_badges: normalizeThematicBadges(raw.thematic_badges),
+    daily_quests: normalizeDailyQuests(raw.daily_quests),
     recommended_region: recRegion,
     recommended_region_name: String(raw.recommended_region_name || REGION_MAP[recRegion].name),
+  };
+}
+
+function normalizeRouteState(raw: Record<string, unknown>, fallbackDifficulty: RouteDifficulty): RouteState {
+  const startPlate = Number(raw.start_plate ?? 6);
+  const targetPlate = Number(raw.target_plate ?? 7);
+  const currentPlate = Number(raw.current_plate ?? startPlate);
+  const visitedPlates = Array.isArray(raw.visited_plates)
+    ? (raw.visited_plates as number[]).map(Number)
+    : [startPlate];
+  const visitedNames = Array.isArray(raw.visited_names)
+    ? (raw.visited_names as string[]).map(String)
+    : visitedPlates.map((p) => localEngine.getProvince(p)?.name ?? String(p));
+
+  const diffRaw = String(raw.difficulty ?? fallbackDifficulty).toLowerCase();
+  const difficulty: RouteDifficulty =
+    diffRaw === 'hard' || diffRaw === 'medium' || diffRaw === 'easy' ? diffRaw : fallbackDifficulty;
+
+  return {
+    route_id: String(raw.route_id ?? ''),
+    student_id: raw.student_id ? String(raw.student_id) : currentIdentity.student_id,
+    difficulty,
+    start_plate: startPlate,
+    start_name: String(raw.start_name ?? localEngine.getProvince(startPlate)?.name ?? ''),
+    target_plate: targetPlate,
+    target_name: String(raw.target_name ?? localEngine.getProvince(targetPlate)?.name ?? ''),
+    current_plate: currentPlate,
+    current_name: String(raw.current_name ?? localEngine.getProvince(currentPlate)?.name ?? ''),
+    visited_plates: visitedPlates,
+    visited_names: visitedNames,
+    optimal_steps: Number(raw.optimal_hops ?? raw.optimal_steps ?? raw.shortest_path_length ?? 2),
+    steps_taken: Number(raw.steps_taken ?? Math.max(0, visitedPlates.length - 1)),
+    valid_neighbors: Array.isArray(raw.valid_neighbors)
+      ? (raw.valid_neighbors as number[]).map(Number)
+      : localEngine.getNeighbors(currentPlate),
+    completed: Boolean(raw.completed ?? raw.is_completed ?? currentPlate === targetPlate),
+    stars_earned: Number(raw.points_earned ?? raw.stars_earned ?? 0),
+    feedback_message: String(raw.feedback_message ?? raw.message ?? ''),
+    last_step_valid:
+      raw.is_valid_step !== undefined && raw.is_valid_step !== null
+        ? Boolean(raw.is_valid_step)
+        : raw.last_step_valid !== undefined && raw.last_step_valid !== null
+          ? Boolean(raw.last_step_valid)
+          : raw.valid_move !== undefined && raw.valid_move !== null
+            ? Boolean(raw.valid_move)
+            : null,
+    newly_unlocked_badges: Array.isArray(raw.newly_unlocked_badges)
+      ? (raw.newly_unlocked_badges as string[]).map(String)
+      : [],
+    profile: raw.profile ? normalizeProfile(raw.profile as Record<string, unknown>) : undefined,
+    meb_outcome: String(raw.meb_outcome ?? 'SB.4.3.1'),
+  };
+}
+
+function normalizeClassroomAnalytics(raw: Record<string, unknown>, fallbackCode: string): ClassroomAnalytics {
+  const rawHeatmap = (raw.region_heatmap as Record<string, unknown>[] | undefined) ?? [];
+  const regionHeatmap: ClassroomRegionHeatmapItem[] =
+    rawHeatmap.length > 0
+      ? rawHeatmap.map((item) => {
+          const rid = normalizeRegionId(String(item.region_id));
+          return {
+            region_id: rid,
+            region_name: String(item.region_name || REGION_MAP[rid].name),
+            avg_mastery: Number(item.avg_mastery ?? item.mastery ?? 0),
+            attempts: Number(item.total_attempts ?? item.attempts ?? 0),
+            correct: Number(item.total_correct ?? item.correct ?? item.correct_count ?? 0),
+            accuracy: Number(item.accuracy ?? 0),
+          };
+        })
+      : REGIONS.map((r) => ({
+          region_id: r.id,
+          region_name: r.name,
+          avg_mastery: 0,
+          attempts: 0,
+          correct: 0,
+          accuracy: 0,
+        }));
+
+  const rawHardest = (raw.hardest_provinces as Record<string, unknown>[] | undefined) ?? [];
+  const hardestProvinces: HardestProvinceItem[] = rawHardest.map((item) => {
+    const plate = Number(item.plate ?? 1);
+    const prov = localEngine.getProvince(plate);
+    const rid = normalizeRegionId(String(item.region_id ?? prov?.region_id ?? 'ic-anadolu'));
+    const attempts = Number(item.attempts ?? item.total_attempts ?? 0);
+    const correct =
+      item.correct !== undefined ? Number(item.correct) : undefined;
+    const wrong =
+      item.wrong_count !== undefined
+        ? Number(item.wrong_count)
+        : item.incorrect_count !== undefined
+          ? Number(item.incorrect_count)
+          : correct !== undefined
+            ? Math.max(0, attempts - correct)
+            : 0;
+    const accuracyVal =
+      item.accuracy !== undefined
+        ? Number(item.accuracy)
+        : attempts > 0
+          ? (attempts - wrong) / attempts
+          : 0;
+    return {
+      plate,
+      province_name: String(item.province_name ?? item.name ?? prov?.name ?? `İl ${plate}`),
+      region_id: rid,
+      region_name: String(item.region_name || REGION_MAP[rid].name),
+      attempts,
+      wrong_count: wrong,
+      error_rate: Number(
+        item.error_rate ?? (attempts > 0 ? Math.max(0, 1 - accuracyVal) : 0)
+      ),
+    };
+  });
+
+  const rawTop = (raw.top_explorers as Record<string, unknown>[] | undefined) ?? [];
+  const topExplorers: TopExplorerItem[] = rawTop.map((item) => ({
+    student_id: String(item.student_id ?? ''),
+    nickname: String(item.nickname ?? 'Minik Kaşif'),
+    classroom_code: item.classroom_code ? String(item.classroom_code) : null,
+    stars: Number(item.stars ?? 0),
+    explorer_rank: String(item.explorer_rank ?? item.rank ?? 'Minik Gezgin'),
+    explored_count: Number(item.explored_count ?? 0),
+    answered_count: Number(item.answered_count ?? item.total_answered ?? 0),
+    correct_count: Number(item.correct_count ?? item.total_correct ?? 0),
+    accuracy: Number(item.accuracy ?? 0),
+    routes_completed: Number(item.routes_completed ?? 0),
+  }));
+
+  const rawSummary = (raw.thematic_badge_summary as Record<string, unknown>[] | undefined) ?? [];
+  const thematicBadgeSummary: ThematicBadgeSummaryItem[] = rawSummary.map((item) => {
+    const id = String(item.id ?? item.badge_id ?? '');
+    return {
+      id,
+      title: String(item.title ?? item.name ?? ''),
+      emoji: resolveBadgeEmoji(item.emoji, item.icon, id),
+      unlocked_count: Number(item.unlocked_count ?? 0),
+      total_students: Number(item.total_students ?? raw.student_count ?? 0),
+    };
+  });
+
+  return {
+    classroom_code: String(raw.classroom_code ?? fallbackCode),
+    generated_at: String(raw.generated_at ?? new Date().toISOString()),
+    student_count: Number(raw.student_count ?? raw.total_students ?? topExplorers.length),
+    total_questions: Number(
+      raw.total_questions_answered ?? raw.total_questions ?? raw.total_answered ?? 0
+    ),
+    avg_accuracy: Number(raw.avg_accuracy ?? raw.average_accuracy ?? 0),
+    total_routes_completed: Number(raw.total_routes_completed ?? raw.routes_completed ?? 0),
+    region_heatmap: regionHeatmap,
+    hardest_provinces: hardestProvinces,
+    top_explorers: topExplorers,
+    thematic_badge_summary: thematicBadgeSummary,
   };
 }
 
@@ -144,6 +487,19 @@ export async function initializeBackend(): Promise<ConnectionStatus> {
         prompt_version: health.prompt_version || 'v1',
         backend_url: API_BASE_URL,
       };
+      // Sync anonymous session with backend silently
+      try {
+        await fetchJson('/student/session', {
+          method: 'POST',
+          body: JSON.stringify({
+            student_id: currentIdentity.student_id,
+            nickname: currentIdentity.nickname,
+            classroom_code: currentIdentity.classroom_code,
+          }),
+        });
+      } catch {
+        // Older v0.1 backend without /student/session is still supported
+      }
       return getConnectionStatus();
     }
   } catch {
@@ -157,6 +513,40 @@ export async function initializeBackend(): Promise<ConnectionStatus> {
     backend_url: API_BASE_URL,
   };
   return getConnectionStatus();
+}
+
+export async function saveStudentSession(
+  nickname: string,
+  classroomCode: string | null
+): Promise<StudentProfile> {
+  const cleanNickname = nickname.trim().slice(0, 32) || 'Minik Kaşif';
+  const cleanCode = classroomCode ? classroomCode.trim().toUpperCase().slice(0, 20) || null : null;
+
+  currentIdentity = {
+    ...currentIdentity,
+    nickname: cleanNickname,
+    classroom_code: cleanCode,
+  };
+  persistIdentity(currentIdentity);
+  localEngine.saveSession(cleanNickname, cleanCode, currentIdentity.student_id);
+
+  if (connectionState.mode === 'live') {
+    try {
+      const data = await fetchJson<Record<string, unknown>>('/student/session', {
+        method: 'POST',
+        body: JSON.stringify({
+          student_id: currentIdentity.student_id,
+          nickname: cleanNickname,
+          classroom_code: cleanCode,
+        }),
+      });
+      return normalizeProfile((data.profile as Record<string, unknown> | undefined) ?? data);
+    } catch {
+      // Keep local update if backend does not expose session endpoint yet
+    }
+  }
+
+  return localEngine.getProfile(currentIdentity.student_id);
 }
 
 export async function fetchProvinces(): Promise<ProvinceRecord[]> {
@@ -176,20 +566,22 @@ export async function fetchProvinces(): Promise<ProvinceRecord[]> {
 export async function fetchStudentProfile(): Promise<StudentProfile> {
   if (connectionState.mode === 'live') {
     try {
-      const data = await fetchJson<Record<string, unknown>>(`/student/${STUDENT_ID}/profile`);
+      const data = await fetchJson<Record<string, unknown>>(
+        `/student/${encodeURIComponent(currentIdentity.student_id)}/profile`
+      );
       return normalizeProfile(data);
     } catch {
       connectionState = { ...connectionState, mode: 'offline' };
     }
   }
-  return localEngine.getProfile(STUDENT_ID);
+  return localEngine.getProfile(currentIdentity.student_id);
 }
 
 export async function exploreProvince(plate: number): Promise<ExploreResult> {
   if (connectionState.mode === 'live') {
     try {
       const data = await fetchJson<Record<string, unknown>>(
-        `/student/${STUDENT_ID}/explore/${plate}`,
+        `/student/${encodeURIComponent(currentIdentity.student_id)}/explore/${plate}`,
         { method: 'POST' }
       );
       const profile = normalizeProfile(data.profile as Record<string, unknown>);
@@ -209,7 +601,7 @@ export async function exploreProvince(plate: number): Promise<ExploreResult> {
       connectionState = { ...connectionState, mode: 'offline' };
     }
   }
-  return localEngine.exploreProvince(plate, STUDENT_ID);
+  return localEngine.exploreProvince(plate, currentIdentity.student_id);
 }
 
 export async function requestNextQuestion(params: {
@@ -220,7 +612,7 @@ export async function requestNextQuestion(params: {
   if (connectionState.mode === 'live') {
     try {
       const payload: Record<string, unknown> = {
-        student_id: STUDENT_ID,
+        student_id: currentIdentity.student_id,
         mode: params.mode,
       };
       if (params.plate) payload.plate = params.plate;
@@ -266,7 +658,7 @@ export async function submitQuizAnswer(
       const data = await fetchJson<Record<string, unknown>>('/game/answer', {
         method: 'POST',
         body: JSON.stringify({
-          student_id: STUDENT_ID,
+          student_id: currentIdentity.student_id,
           question_id: questionId,
           selected_option_id: selectedOptionId,
         }),
@@ -299,7 +691,7 @@ export async function submitQuizAnswer(
       connectionState = { ...connectionState, mode: 'offline' };
     }
   }
-  return localEngine.submitAnswer(questionId, selectedOptionId, STUDENT_ID);
+  return localEngine.submitAnswer(questionId, selectedOptionId, currentIdentity.student_id);
 }
 
 export async function requestSocraticHint(
@@ -311,7 +703,7 @@ export async function requestSocraticHint(
       const data = await fetchJson<Record<string, unknown>>('/game/hint', {
         method: 'POST',
         body: JSON.stringify({
-          student_id: STUDENT_ID,
+          student_id: currentIdentity.student_id,
           question_id: questionId,
           tier,
         }),
@@ -333,18 +725,251 @@ export async function requestSocraticHint(
   return localEngine.getHint(questionId, tier);
 }
 
+// ==================== FAZ 2: NEIGHBOR ROUTE API ====================
+
+const ROUTE_DIFFICULTY_TO_INT: Record<RouteDifficulty, 1 | 2 | 3> = {
+  easy: 1,
+  medium: 2,
+  hard: 3,
+};
+
+export async function startRoute(difficulty: RouteDifficulty = 'easy'): Promise<RouteState> {
+  if (connectionState.mode === 'live') {
+    try {
+      const data = await fetchJson<Record<string, unknown>>('/route/start', {
+        method: 'POST',
+        body: JSON.stringify({
+          student_id: currentIdentity.student_id,
+          difficulty: ROUTE_DIFFICULTY_TO_INT[difficulty],
+        }),
+      });
+      return normalizeRouteState(data, difficulty);
+    } catch {
+      // Fallback seamlessly to local BFS route engine
+    }
+  }
+  return localEngine.startRoute(difficulty, currentIdentity.student_id);
+}
+
+export async function stepRoute(routeId: string, clickedPlate: number): Promise<RouteState> {
+  if (connectionState.mode === 'live' && !routeId.startsWith('local-r-')) {
+    try {
+      const data = await fetchJson<Record<string, unknown>>('/route/step', {
+        method: 'POST',
+        body: JSON.stringify({
+          student_id: currentIdentity.student_id,
+          route_id: routeId,
+          clicked_plate: clickedPlate,
+        }),
+      });
+      return normalizeRouteState(data, 'easy');
+    } catch {
+      // Fallback seamlessly if backend drops
+    }
+  }
+  return localEngine.stepRoute(routeId, clickedPlate, currentIdentity.student_id);
+}
+
+export async function getRouteHint(routeId: string): Promise<RouteHint> {
+  if (connectionState.mode === 'live' && !routeId.startsWith('local-r-')) {
+    try {
+      const data = await fetchJson<Record<string, unknown>>('/route/hint', {
+        method: 'POST',
+        body: JSON.stringify({
+          student_id: currentIdentity.student_id,
+          route_id: routeId,
+        }),
+      });
+      const hintPlate = Number(
+        data.hint_plate ?? data.recommended_next_plate ?? data.next_plate ?? 6
+      );
+      const prov = localEngine.getProvince(hintPlate);
+      return {
+        route_id: String(data.route_id ?? routeId),
+        hint_plate: hintPlate,
+        hint_province_name: String(
+          data.hint_name ?? data.hint_province_name ?? data.recommended_next_name ?? prov?.name ?? ''
+        ),
+        hint_text: String(data.hint_text ?? data.message ?? ''),
+        remaining_steps: Number(data.remaining_hops ?? data.remaining_steps ?? 1),
+        mascot_name: String(data.mascot_name ?? 'Kaşif Baykuş'),
+        provider: data.provider ? String(data.provider) : 'deterministic',
+        prompt_version: data.prompt_version ? String(data.prompt_version) : 'v1',
+      };
+    } catch {
+      // Fallback seamlessly
+    }
+  }
+  return localEngine.getRouteHint(routeId);
+}
+
+// ==================== FAZ 2: CLASSROOM ANALYTICS & CSV ====================
+
+export async function getClassroomAnalytics(classroomCode = 'ALL'): Promise<ClassroomAnalytics> {
+  const cleanCode = classroomCode.trim().toUpperCase() || 'ALL';
+  if (connectionState.mode === 'live') {
+    try {
+      const data = await fetchJson<Record<string, unknown>>(
+        `/teacher/classroom/${encodeURIComponent(cleanCode)}/analytics`
+      );
+      return normalizeClassroomAnalytics(data, cleanCode);
+    } catch {
+      // Fallback seamlessly to local classroom analytics
+    }
+  }
+  return localEngine.getClassroomAnalytics(cleanCode, currentIdentity.student_id);
+}
+
+function escapeCsvCell(val: string | number | null | undefined): string {
+  const s = String(val ?? '');
+  if (s.includes(',') || s.includes('"') || s.includes('\n')) {
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+  return s;
+}
+
+export function buildClassroomCsvContent(analytics: ClassroomAnalytics): string {
+  const lines: string[] = [];
+  lines.push(
+    [
+      'Sinif Kodu',
+      'Takma Ad',
+      'Kasif Rutbesi',
+      'Yildiz',
+      'Kesfedilen Il',
+      'Toplam Soru',
+      'Dogru Cevap',
+      'Dogruluk (%)',
+      'Tamamlanan Rota',
+    ]
+      .map(escapeCsvCell)
+      .join(',')
+  );
+
+  for (const st of analytics.top_explorers) {
+    lines.push(
+      [
+        st.classroom_code || analytics.classroom_code,
+        st.nickname,
+        st.explorer_rank,
+        st.stars,
+        st.explored_count,
+        st.answered_count,
+        st.correct_count,
+        Math.round(st.accuracy * 100),
+        st.routes_completed,
+      ]
+        .map(escapeCsvCell)
+        .join(',')
+    );
+  }
+
+  lines.push('');
+  lines.push(['Bolge', 'Ortalama BKT (%)', 'Soru Denemesi', 'Dogru', 'Dogruluk (%)'].join(','));
+  for (const r of analytics.region_heatmap) {
+    lines.push(
+      [
+        r.region_name,
+        Math.round(r.avg_mastery * 100),
+        r.attempts,
+        r.correct,
+        Math.round(r.accuracy * 100),
+      ]
+        .map(escapeCsvCell)
+        .join(',')
+    );
+  }
+
+  if (analytics.hardest_provinces.length > 0) {
+    lines.push('');
+    lines.push(['Zorlanilan Il', 'Plaka', 'Bolge', 'Deneme', 'Yanlis', 'Hata Orani (%)'].join(','));
+    for (const p of analytics.hardest_provinces) {
+      lines.push(
+        [
+          p.province_name,
+          String(p.plate).padStart(2, '0'),
+          p.region_name,
+          p.attempts,
+          p.wrong_count,
+          Math.round(p.error_rate * 100),
+        ]
+          .map(escapeCsvCell)
+          .join(',')
+      );
+    }
+  }
+
+  // UTF-8 BOM for seamless Turkish character support in Microsoft Excel
+  return `\uFEFF${lines.join('\r\n')}`;
+}
+
+export function getClassroomCsvUrl(classroomCode = 'ALL'): string {
+  const cleanCode = classroomCode.trim().toUpperCase() || 'ALL';
+  if (connectionState.mode === 'live') {
+    return `${API_BASE_URL}/teacher/classroom/${encodeURIComponent(cleanCode)}/export.csv`;
+  }
+  const analytics = localEngine.getClassroomAnalytics(cleanCode, currentIdentity.student_id);
+  const csv = buildClassroomCsvContent(analytics);
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  return URL.createObjectURL(blob);
+}
+
+export async function downloadClassroomCsv(
+  classroomCode = 'ALL',
+  cachedAnalytics?: ClassroomAnalytics | null
+): Promise<void> {
+  const cleanCode = classroomCode.trim().toUpperCase() || 'ALL';
+  const filename = `kasifharita-sinif-raporu-${cleanCode.toLowerCase()}.csv`;
+
+  if (connectionState.mode === 'live') {
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/teacher/classroom/${encodeURIComponent(cleanCode)}/export.csv`
+      );
+      if (res.ok) {
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        return;
+      }
+    } catch {
+      // Fallback to client-side CSV generation
+    }
+  }
+
+  const analytics =
+    cachedAnalytics ?? localEngine.getClassroomAnalytics(cleanCode, currentIdentity.student_id);
+  const csv = buildClassroomCsvContent(analytics);
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export async function resetStudentSession(): Promise<StudentProfile> {
   if (connectionState.mode === 'live') {
     try {
-      const data = await fetchJson<Record<string, unknown>>(`/student/${STUDENT_ID}/reset`, {
-        method: 'POST',
-      });
+      const data = await fetchJson<Record<string, unknown>>(
+        `/student/${encodeURIComponent(currentIdentity.student_id)}/reset`,
+        { method: 'POST' }
+      );
       return normalizeProfile(data);
     } catch {
       connectionState = { ...connectionState, mode: 'offline' };
     }
   }
-  return localEngine.reset(STUDENT_ID);
+  return localEngine.reset(currentIdentity.student_id);
 }
 
 export async function fetchAiOpsTelemetry(): Promise<TelemetrySnapshot> {

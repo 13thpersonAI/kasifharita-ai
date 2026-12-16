@@ -12,6 +12,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 REPO_ROOT = BACKEND_DIR.parent
 DEFAULT_DATA_PATH = REPO_ROOT / "data" / "provinces_tr.json"
+DEFAULT_NEIGHBORS_PATH = REPO_ROOT / "data" / "turkey_neighbors.json"
+DEFAULT_DB_PATH = REPO_ROOT / "data" / "runtime" / "kasifharita.db"
 
 
 class Settings(BaseSettings):
@@ -24,7 +26,7 @@ class Settings(BaseSettings):
     )
 
     APP_NAME: str = "KaşifHarita AI — Operasyonel Yapay Zekâ API"
-    APP_VERSION: str = "1.0.0"
+    APP_VERSION: str = "0.2.0"
 
     # AI Provider settings
     GEMINI_API_KEY: str = ""
@@ -33,8 +35,10 @@ class Settings(BaseSettings):
     PROMPT_VERSION: str = "v1"
     GEMINI_TIMEOUT_SECONDS: float = 8.0
 
-    # Data & observability
+    # Data, persistence & observability
     DATA_PATH: str = str(DEFAULT_DATA_PATH)
+    NEIGHBORS_DATA_PATH: str = str(DEFAULT_NEIGHBORS_PATH)
+    DATABASE_URL: str = f"sqlite:///{DEFAULT_DB_PATH.as_posix()}"
     TELEMETRY_LOG_PATH: Optional[str] = None
 
     @property
@@ -46,6 +50,30 @@ class Settings(BaseSettings):
         if (REPO_ROOT / candidate).exists():
             return REPO_ROOT / candidate
         return (BACKEND_DIR / candidate).resolve()
+
+    @property
+    def resolved_neighbors_path(self) -> Path:
+        """Return resolved Path to turkey_neighbors.json."""
+        candidate = Path(self.NEIGHBORS_DATA_PATH)
+        if candidate.is_absolute():
+            return candidate
+        if (REPO_ROOT / candidate).exists():
+            return REPO_ROOT / candidate
+        return (BACKEND_DIR / candidate).resolve()
+
+    @property
+    def resolved_database_url(self) -> str:
+        """Return database URL, auto-creating parent directory for SQLite file paths."""
+        url = self.DATABASE_URL.strip()
+        if url.startswith("sqlite:///") and not url.endswith(":memory:"):
+            raw_path = url[len("sqlite:///") :]
+            if raw_path and raw_path != ":memory:" and not raw_path.startswith("file:"):
+                db_path = Path(raw_path)
+                if not db_path.is_absolute():
+                    db_path = (REPO_ROOT / db_path).resolve()
+                db_path.parent.mkdir(parents=True, exist_ok=True)
+                return f"sqlite:///{db_path.as_posix()}"
+        return url
 
     @property
     def effective_provider_mode(self) -> Literal["gemini", "deterministic"]:
