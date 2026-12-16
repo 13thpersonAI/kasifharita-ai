@@ -22,7 +22,7 @@
 6. [Oyun Modları ve Oyunlaştırma](#6-oyun-modları-ve-oyunlaştırma)
 7. [Hızlı Başlangıç (Windows PowerShell & Docker)](#7-hızlı-başlangıç-windows-powershell--docker)
 8. [Proje Dizin Yapısı](#8-proje-dizin-yapısı)
-9. [1. Aşama (Mevcut Durum) vs Final Aşaması Yol Haritası](#9-1-aşama-mevcut-durum-vs-final-aşaması-yol-haritası)
+9. [6 Fazlı Operasyonel YZ Geliştirme Yol Haritası](#9-6-fazlı-operasyonel-yz-geliştirme-yol-haritası)
 10. [Dokümantasyon ve Lisans](#10-dokümantasyon-ve-lisans)
 
 ---
@@ -197,6 +197,7 @@ kasifharita-ai/
 │   ├── AI_OPERATIONS.md                 # Operasyonel YZ / LLMOps şartnamesi ve eval raporu
 │   ├── ARCHITECTURE.md                  # Sistem mimarisi, API sözleşmesi ve veri şeması
 │   ├── PEDAGOGY_MEB.md                  # MEB 2018 & TYMM 2024+ pedagojik tasarım standardı
+│   ├── ROADMAP.md                       # 6 fazlı Operasyonel YZ geliştirme yol haritası (v0.1 -> v1.0)
 │   └── ci.workflow.example.yml          # GitHub Actions CI iş akışı şablonu (.github/workflows/ci.yml)
 ├── evals/
 │   ├── run_ai_evals.py                  # 50 oturum / 500 soru sentetik AIOps kıyaslaması
@@ -220,15 +221,20 @@ kasifharita-ai/
 
 ---
 
-## 9. 1. Aşama (Mevcut Durum) vs Final Aşaması Yol Haritası
+## 9. 6 Fazlı Operasyonel YZ Geliştirme Yol Haritası
 
-| Alan | 1. Aşama — Mevcut Teslim (Tamamlandı ✅) | Final Aşaması — Genişleme Planı (Planlandı 🗺️) |
-| :--- | :--- | :--- |
-| **Veri ve Müfredat** | 81 il, 7 bölge, 486 benzersiz MEB 2018 & TYMM 2024+ özelliği; `validate_dataset.py` `%100 PASS`. | Görsel/sesli il kartları, fiziki harita katmanı (dağlar, göller, akarsular) ve MEB ünite bazlı görev paketleri. |
-| **Uyarlanabilir YZ (BKT + ZPD)** | 4 parametreli BKT ustalık takibi, 3 kademeli ZPD seçici, aralıklı tekrar ve 4 oyun modu. | Çok becerili (coğrafi/tarihî/yöresel alt-beceri) BKT matrisi ve gerçek öğrenci verisiyle parametre kalibrasyonu (EM/grid search). |
-| **LLM & Prompt Ops** | `v1` istem kayıt defteri, `GeminiProvider` + otomatik `DeterministicPedagogicalProvider` yedeği. | `v1` vs `v2` istem A/B deneyleri, anlamsal önbellekleme (*semantic caching*) ve LLM-as-a-Judge pedagojik değerlendirme hattı. |
-| **Güvenlik & Gözlemlenebilirlik** | 4 katmanlı guardrail motoru (`%100` geçiş), anti-spoiler denetimi, canlı `AiOpsDrawer` ve JSONL telemetri. | Prometheus/Grafana panosu, gecikme/maliyet/drift uyarı kuralları ve sınıf bazlı anonim öğretmen rapor ekranı. |
-| **Kalıcılık & Dağıtım** | Bellek içi anonim oturumlar, çevrimdışı tarayıcı yedeği, Docker Compose ve GitHub Actions CI. | SQLite/PostgreSQL oturum kalıcılığı, PWA (Progressive Web App) tablet desteği ve bulut (Cloud Run / Container Apps) dağıtımı. |
+Proje, Operasyonel Yapay Zekâ yaşam döngüsüne (SDLC + MLOps / LLMOps) uygun olarak **6 iteratif faz** ve semantik sürüm etiketi (`v0.1.0` → `v1.0.0`) hâlinde planlanmıştır:
+
+| Faz | Sürüm | Odak Alanı | Temel Teslimatlar ve Ölçülebilir Hedefler | Durum |
+| :--- | :--- | :--- | :--- | :--- |
+| **Faz 1** | `v0.1.0` | **Temel Mimari, 81 İl Veri Seti & Deterministik MVP** | MEB 2018 & TYMM 2024+ uyumu, 81 il/486 özellik (`validate_dataset.py` `%100`), FastAPI + React 19 SVG harita, BKT + ZPD, `v1` prompt, guardrails ve `23/23 pytest`. | ✅ Tamamlandı |
+| **Faz 2** | `v0.2.0` | **Veri Kalıcılığı, Sınıf Analitiği & Komşuluk Oyunu** | SQLite/PostgreSQL kalıcı oturum & telemetri, anonim sınıf koduyla öğretmen ısı haritası & CSV/PDF rapor, `neighbors[]` tabanlı *"Komşu İl Rotası"* oyun modu. | 🔜 Sıradaki |
+| **Faz 3** | `v0.3.0` | **Canlı LLMOps, Grounded RAG & PromptOps** | `v1` vs `v2` prompt A/B deneyleri, doğrulanmış MEB verisiyle halüsinasyon önleyici RAG bağlamı, anlamsal önbellekleme, maliyet bütçesi ve *circuit breaker* fallback. | 🗺️ Planlandı |
+| **Faz 4** | `v0.4.0` | **Çok Modlu (Multimodal) Öğrenme & Erişilebilirlik** | İlkokul düzeyi Türkçe sesli anlatım (TTS), fiziki harita katmanı (dağlar/göller/akarsular — `SB.4.3.5`), renk körlüğü & disleksi dostu mod, tablet uyumlu PWA. | 🗺️ Planlandı |
+| **Faz 5** | `v0.5.0` | **AI Evals, Ateşman Okunabilirlik & Red-Teaming** | Ateşman Türkçe Okunabilirlik denetimi (`≥ 70`), `LLM-as-a-Judge` pedagojik puanlama, *prompt injection* / güvenlik red-teaming, BKT kalibrasyonu ve Playwright E2E + yük testi. | 🗺️ Planlandı |
+| **Faz 6** | `v1.0.0` | **CI/CD, Üretim Gözlemlenebilirliği & Bulut Canlı Yayını** | GitHub Actions CI/CD SLA kapıları, Prometheus `/metrics` (P50/P95 gecikme, guardrail/fallback/drift takibi), bulut HTTPS canlı yayını ve final teknik raporu. | 🗺️ Planlandı |
+
+> Her fazın ayrıntılı görev listesi, çıkış kriterleri (KPI/SLA) ve sürümleme politikası için bkz. [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ---
 
@@ -237,6 +243,7 @@ kasifharita-ai/
 - 📘 **Pedagojik Tasarım ve MEB Uyum Standardı:** [`docs/PEDAGOGY_MEB.md`](docs/PEDAGOGY_MEB.md)
 - 🏗️ **Sistem Mimarisi ve REST API Sözleşmesi:** [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
 - 🤖 **Operasyonel Yapay Zekâ (AIOps / LLMOps) Şartnamesi:** [`docs/AI_OPERATIONS.md`](docs/AI_OPERATIONS.md)
+- 🗺️ **6 Fazlı Geliştirme Yol Haritası (`v0.1` → `v1.0`):** [`docs/ROADMAP.md`](docs/ROADMAP.md)
 - 📄 **Lisans:** Bu proje [MIT Lisansı](LICENSE) altında lisanslanmıştır.
 
 ---
