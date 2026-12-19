@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
@@ -9,11 +9,22 @@ import {
   Loader2,
   ShieldCheck,
   Sparkles,
+  Square,
   Star,
   Trophy,
+  Volume2,
   Zap,
 } from 'lucide-react';
+import { getRegionPalette } from '../services/a11y';
 import {
+  isCurrentlySpeaking,
+  isTtsSupported,
+  speakTurkish,
+  stopSpeaking,
+  subscribeTtsState,
+} from '../services/tts';
+import {
+  type AccessibilitySettings,
   type AnswerResult,
   type HintResponse,
   type OptionId,
@@ -31,6 +42,7 @@ interface QuizPanelProps {
   loadingQuestion: boolean;
   loadingAnswer: boolean;
   loadingHint: boolean;
+  a11y: AccessibilitySettings;
   onSelectOption: (optionId: OptionId) => void;
   onRequestHint: () => void;
   onNextAdaptiveQuestion: () => void;
@@ -81,10 +93,52 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
   loadingQuestion,
   loadingAnswer,
   loadingHint,
+  a11y,
   onSelectOption,
   onRequestHint,
   onNextAdaptiveQuestion,
 }) => {
+  const [speakingKey, setSpeakingKey] = useState<string | null>(null);
+  const ttsAvailable = isTtsSupported();
+
+  useEffect(() => {
+    const unsub = subscribeTtsState((speaking) => {
+      if (!speaking) {
+        setSpeakingKey(null);
+      }
+    });
+    return () => {
+      unsub();
+      stopSpeaking();
+    };
+  }, []);
+
+  // Auto-read newly loaded question prompt when ttsAutoRead is enabled
+  useEffect(() => {
+    setSpeakingKey(null);
+    stopSpeaking();
+    if (question && a11y.ttsAutoRead && ttsAvailable) {
+      setSpeakingKey('question');
+      speakTurkish(question.prompt, {
+        rate: a11y.ttsRate,
+        onEnd: () => setSpeakingKey((prev) => (prev === 'question' ? null : prev)),
+      });
+    }
+  }, [question?.question_id]);
+
+  const toggleSpeak = (key: string, text: string) => {
+    if (!ttsAvailable) return;
+    if (speakingKey === key && isCurrentlySpeaking()) {
+      stopSpeaking();
+      setSpeakingKey(null);
+      return;
+    }
+    setSpeakingKey(key);
+    speakTurkish(text, {
+      rate: a11y.ttsRate,
+      onEnd: () => setSpeakingKey((prev) => (prev === key ? null : prev)),
+    });
+  };
   if (loadingQuestion && !question) {
     return (
       <aside className="atlas-card rounded-3xl p-6 flex flex-col items-center justify-center text-center gap-4 min-h-[420px]">
@@ -120,8 +174,13 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
   const modeMeta = MODE_LABELS[question.mode];
   const tierMeta = TIER_LABELS[question.difficulty_tier] ?? TIER_LABELS[1];
   const region = REGION_MAP[question.region_id];
+  const palette = getRegionPalette(question.region_id, a11y.colorblindMode);
   const nextHintTier = hints.length + 1;
   const canAskHint = !answerResult && nextHintTier <= 3;
+
+  const questionSpeechText = `${question.prompt} ${question.options
+    .map((o) => `${o.id} şıkkı: ${o.text}.`)
+    .join(' ')}`;
 
   const owlMood: OwlMood = answerResult
     ? answerResult.correct
@@ -163,16 +222,16 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
       {question.mode !== 'identify_province' && question.province_name && (
         <div
           style={{
-            backgroundColor: region.badgeBg,
-            borderColor: `${region.color}50`,
-            color: region.badgeText,
+            backgroundColor: palette.badgeBg,
+            borderColor: `${palette.color}66`,
+            color: palette.badgeText,
           }}
           className="rounded-2xl px-3.5 py-2 border-2 flex items-center justify-between gap-2"
         >
           <div className="flex items-center gap-2">
             <span
-              style={{ backgroundColor: region.color }}
-              className="px-2 py-0.5 rounded-lg text-white text-xs font-black"
+              style={{ backgroundColor: palette.color, color: palette.contrastText }}
+              className="px-2 py-0.5 rounded-lg text-xs font-black"
             >
               {String(question.plate).padStart(2, '0')}
             </span>
@@ -186,14 +245,39 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
         </div>
       )}
 
-      {/* Question Prompt Bubble with Kaşif Baykuş */}
+      {/* Question Prompt Bubble with Kaşif Baykuş + TTS Listen Button */}
       <div className="rounded-2xl bg-gradient-to-br from-amber-50/90 to-white border-2 border-amber-200/80 p-3.5 flex items-start gap-3">
         <div className="shrink-0">
           <MascotOwl mood={owlMood} size={50} />
         </div>
         <div className="flex-1 min-w-0">
-          <div className="text-[11px] font-black text-amber-700 uppercase tracking-wide mb-0.5">
-            Kaşif Baykuş Soruyor
+          <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1">
+            <div className="text-[11px] font-black text-amber-700 uppercase tracking-wide">
+              Kaşif Baykuş Soruyor
+            </div>
+            {ttsAvailable && (
+              <button
+                type="button"
+                onClick={() => toggleSpeak('question', questionSpeechText)}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-black border transition-colors cursor-pointer ${
+                  speakingKey === 'question'
+                    ? 'bg-rose-500 border-rose-600 text-white'
+                    : 'bg-white hover:bg-sky-50 border-sky-300 text-sky-900'
+                }`}
+              >
+                {speakingKey === 'question' ? (
+                  <>
+                    <Square className="w-2.5 h-2.5 fill-white" />
+                    <span>⏹️ Durdur</span>
+                  </>
+                ) : (
+                  <>
+                    <Volume2 className="w-3 h-3 text-sky-600" />
+                    <span>🔊 Soruyu Dinle</span>
+                  </>
+                )}
+              </button>
+            )}
           </div>
           <p className="text-sm sm:text-base font-extrabold text-slate-800 leading-snug">
             {question.prompt}
@@ -267,7 +351,22 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
                   <Lightbulb className="w-3.5 h-3.5 text-amber-500" />
                   {HINT_TIER_LABELS[h.hint_level] ?? `${h.hint_level}. Kademe İpucu`}
                 </span>
-                <span className="text-[10px] font-bold text-sky-600">Kaşif Baykuş</span>
+                <div className="flex items-center gap-1.5">
+                  {ttsAvailable && (
+                    <button
+                      type="button"
+                      onClick={() => toggleSpeak(`hint-${h.hint_level}`, h.hint_text)}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black border transition-colors cursor-pointer ${
+                        speakingKey === `hint-${h.hint_level}`
+                          ? 'bg-rose-500 border-rose-600 text-white'
+                          : 'bg-white hover:bg-sky-100 border-sky-300 text-sky-900'
+                      }`}
+                    >
+                      {speakingKey === `hint-${h.hint_level}` ? '⏹️ Durdur' : '🔊 Dinle'}
+                    </button>
+                  )}
+                  <span className="text-[10px] font-bold text-sky-600">Kaşif Baykuş</span>
+                </div>
               </div>
               <p className="text-xs sm:text-sm font-bold text-slate-700 leading-snug">
                 {h.hint_text}
@@ -305,12 +404,32 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
               )}
             </span>
 
-            {answerResult.stars_earned > 0 && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-900 text-xs font-black">
-                <Star className="w-3.5 h-3.5 fill-white text-white" />
-                +{answerResult.stars_earned} Yıldız
-              </span>
-            )}
+            <div className="flex items-center gap-1.5">
+              {ttsAvailable && !answerResult.socratic_explanation && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    toggleSpeak(
+                      'feedback',
+                      `${answerResult.encouragement} ${answerResult.explanation}`
+                    )
+                  }
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black border transition-colors cursor-pointer ${
+                    speakingKey === 'feedback'
+                      ? 'bg-rose-500 border-rose-600 text-white'
+                      : 'bg-white hover:bg-sky-50 border-sky-300 text-sky-900'
+                  }`}
+                >
+                  {speakingKey === 'feedback' ? '⏹️ Durdur' : '🔊 Dinle'}
+                </button>
+              )}
+              {answerResult.stars_earned > 0 && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-900 text-xs font-black">
+                  <Star className="w-3.5 h-3.5 fill-white text-white" />
+                  +{answerResult.stars_earned} Yıldız
+                </span>
+              )}
+            </div>
           </div>
 
           <p className="text-xs sm:text-sm font-extrabold text-slate-800 leading-snug">
@@ -334,10 +453,30 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
                   <span className="text-[11px] font-black text-amber-900">
                     🦉 Kaşif Baykuş'un Sokratik Açıklaması
                   </span>
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-800 text-[10px] font-black">
-                    <ShieldCheck className="w-3 h-3 text-emerald-600" />
-                    %{Math.round((answerResult.grounding_score ?? 1) * 100)} MEB Kaynaklı
-                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {ttsAvailable && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          toggleSpeak(
+                            'socratic',
+                            `${answerResult.encouragement} ${answerResult.explanation} ${answerResult.socratic_explanation ?? ''}`
+                          )
+                        }
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black border transition-colors cursor-pointer ${
+                          speakingKey === 'socratic'
+                            ? 'bg-rose-500 border-rose-600 text-white'
+                            : 'bg-white hover:bg-sky-50 border-sky-300 text-sky-900'
+                        }`}
+                      >
+                        {speakingKey === 'socratic' ? '⏹️ Durdur' : '🔊 Dinle'}
+                      </button>
+                    )}
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-800 text-[10px] font-black">
+                      <ShieldCheck className="w-3 h-3 text-emerald-600" />
+                      %{Math.round((answerResult.grounding_score ?? 1) * 100)} MEB Kaynaklı
+                    </span>
+                  </div>
                 </div>
                 <p className="text-xs sm:text-sm font-bold text-slate-700 leading-snug">
                   {answerResult.socratic_explanation}

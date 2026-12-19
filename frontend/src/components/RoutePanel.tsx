@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
@@ -11,10 +11,24 @@ import {
   RefreshCw,
   Route as RouteIcon,
   Sparkles,
+  Square,
   Star,
   Trophy,
+  Volume2,
 } from 'lucide-react';
-import { type RouteDifficulty, type RouteHint, type RouteState } from '../types/game';
+import {
+  isCurrentlySpeaking,
+  isTtsSupported,
+  speakTurkish,
+  stopSpeaking,
+  subscribeTtsState,
+} from '../services/tts';
+import {
+  type AccessibilitySettings,
+  type RouteDifficulty,
+  type RouteHint,
+  type RouteState,
+} from '../types/game';
 import { MascotOwl, type OwlMood } from './MascotOwl';
 
 interface RoutePanelProps {
@@ -24,6 +38,7 @@ interface RoutePanelProps {
   loadingRoute: boolean;
   loadingStep: boolean;
   loadingHint: boolean;
+  a11y: AccessibilitySettings;
   onChangeDifficulty: (difficulty: RouteDifficulty) => void;
   onStartNewRoute: (difficulty?: RouteDifficulty) => void;
   onRequestHint: () => void;
@@ -42,10 +57,51 @@ export const RoutePanel: React.FC<RoutePanelProps> = ({
   loadingRoute,
   loadingStep,
   loadingHint,
+  a11y,
   onChangeDifficulty,
   onStartNewRoute,
   onRequestHint,
 }) => {
+  const [speakingMission, setSpeakingMission] = useState(false);
+  const ttsAvailable = isTtsSupported();
+
+  useEffect(() => {
+    const unsub = subscribeTtsState((speaking) => {
+      if (!speaking) setSpeakingMission(false);
+    });
+    return () => {
+      unsub();
+      stopSpeaking();
+    };
+  }, []);
+
+  const handleToggleSpeakMission = () => {
+    if (!routeState || !ttsAvailable) return;
+    if (speakingMission && isCurrentlySpeaking()) {
+      stopSpeaking();
+      setSpeakingMission(false);
+      return;
+    }
+    const parts: string[] = [
+      `Komşu il rotası görevi. Başlangıç ili ${routeState.start_name}, hedef il ${routeState.target_name}.`,
+      `En kısa yol ${routeState.optimal_steps} adım.`,
+      routeState.completed
+        ? `Tebrikler, ${routeState.target_name} hedefine ulaştın!`
+        : `Şu an ${routeState.current_name} ilindesin.`,
+    ];
+    if (routeState.feedback_message) {
+      parts.push(routeState.feedback_message);
+    }
+    if (routeHint && !routeState.completed) {
+      parts.push(`Rota ipucu: ${routeHint.hint_text}`);
+    }
+
+    setSpeakingMission(true);
+    speakTurkish(parts.join(' '), {
+      rate: a11y.ttsRate,
+      onEnd: () => setSpeakingMission(false),
+    });
+  };
   if (loadingRoute && !routeState) {
     return (
       <aside className="atlas-card rounded-3xl p-6 flex flex-col items-center justify-center text-center gap-4 min-h-[420px]">
@@ -97,16 +153,41 @@ export const RoutePanel: React.FC<RoutePanelProps> = ({
       key={routeState.route_id}
       className="atlas-card rounded-3xl p-4 sm:p-5 flex flex-col gap-3.5 h-full animate-pop-in"
     >
-      {/* Top Meta Row: Mode Badge + MEB SB.4.3.1 */}
+      {/* Top Meta Row: Mode Badge + TTS Listen Button + MEB SB.4.3.1 */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-black bg-indigo-100 text-indigo-800 border border-indigo-200">
           <RouteIcon className="w-3.5 h-3.5" />
           Komşu İl Rotası
         </span>
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] font-extrabold text-emerald-800">
-          <BookOpen className="w-3 h-3 text-emerald-600" />
-          SB.4.3.1 • Yön & Komşuluk
-        </span>
+        <div className="flex items-center gap-1.5">
+          {ttsAvailable && (
+            <button
+              type="button"
+              onClick={handleToggleSpeakMission}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-black border transition-colors cursor-pointer ${
+                speakingMission
+                  ? 'bg-rose-500 border-rose-600 text-white'
+                  : 'bg-sky-50 hover:bg-sky-100 border-sky-300 text-sky-900'
+              }`}
+            >
+              {speakingMission ? (
+                <>
+                  <Square className="w-2.5 h-2.5 fill-white" />
+                  <span>⏹️ Durdur</span>
+                </>
+              ) : (
+                <>
+                  <Volume2 className="w-3.5 h-3.5 text-sky-600" />
+                  <span>🔊 Görevi Dinle</span>
+                </>
+              )}
+            </button>
+          )}
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] font-extrabold text-emerald-800">
+            <BookOpen className="w-3 h-3 text-emerald-600" />
+            SB.4.3.1
+          </span>
+        </div>
       </div>
 
       {/* Difficulty Selector Pills */}

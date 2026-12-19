@@ -13,6 +13,7 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 REPO_ROOT = BACKEND_DIR.parent
 DEFAULT_DATA_PATH = REPO_ROOT / "data" / "provinces_tr.json"
 DEFAULT_NEIGHBORS_PATH = REPO_ROOT / "data" / "turkey_neighbors.json"
+DEFAULT_PHYSICAL_LAYERS_PATH = REPO_ROOT / "data" / "turkey_physical_layers.json"
 DEFAULT_DB_PATH = REPO_ROOT / "data" / "runtime" / "kasifharita.db"
 
 
@@ -26,7 +27,7 @@ class Settings(BaseSettings):
     )
 
     APP_NAME: str = "KaşifHarita AI — Operasyonel Yapay Zekâ API"
-    APP_VERSION: str = "0.3.0"
+    APP_VERSION: str = "0.4.0"
 
     # AI Provider settings
     GEMINI_API_KEY: str = ""
@@ -48,6 +49,7 @@ class Settings(BaseSettings):
     # Data, persistence & observability
     DATA_PATH: str = str(DEFAULT_DATA_PATH)
     NEIGHBORS_DATA_PATH: str = str(DEFAULT_NEIGHBORS_PATH)
+    PHYSICAL_LAYERS_PATH: str = str(DEFAULT_PHYSICAL_LAYERS_PATH)
     DATABASE_URL: str = f"sqlite:///{DEFAULT_DB_PATH.as_posix()}"
     TELEMETRY_LOG_PATH: Optional[str] = None
 
@@ -65,6 +67,16 @@ class Settings(BaseSettings):
     def resolved_neighbors_path(self) -> Path:
         """Return resolved Path to turkey_neighbors.json."""
         candidate = Path(self.NEIGHBORS_DATA_PATH)
+        if candidate.is_absolute():
+            return candidate
+        if (REPO_ROOT / candidate).exists():
+            return REPO_ROOT / candidate
+        return (BACKEND_DIR / candidate).resolve()
+
+    @property
+    def resolved_physical_layers_path(self) -> Path:
+        """Return resolved Path to turkey_physical_layers.json."""
+        candidate = Path(self.PHYSICAL_LAYERS_PATH)
         if candidate.is_absolute():
             return candidate
         if (REPO_ROOT / candidate).exists():

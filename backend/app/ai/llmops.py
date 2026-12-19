@@ -471,7 +471,7 @@ class LLMOpsManager:
         self,
         *,
         active_provider: str = "deterministic",
-        version: str = "0.3.0",
+        version: str = "0.4.0",
     ) -> LLMOpsStatusResponse:
         """Assemble the full LLMOps operational snapshot for GET /api/v1/ai-ops/llmops."""
         ab_raw = self.prompt_router.get_status()

@@ -1,0 +1,348 @@
+{
+  "schema_version": "1.0.0",
+  "meb_alignment": [
+    "MEB-2018-SB.4.3.3",
+    "MEB-2018-SB.4.3.5",
+    "TYMM-2024-SB.4.2.1",
+    "TYMM-2024-SB.4.2.2"
+  ],
+  "svg_viewbox": "0 80 1050 585",
+  "elevation_palette": {
+    "marmara": { "fill": "#86EFAC", "label": "Alçak Ova ve Kıyı (0–500 m)" },
+    "ege": { "fill": "#A7F3D0", "label": "Kıyı Ovaları ve Vadiler (0–600 m)" },
+    "akdeniz": { "fill": "#BBF7D0", "label": "Kıyı ve Toros Yamaçları (0–1000 m)" },
+    "karadeniz": { "fill": "#6EE7B7", "label": "Yeşil Kıyı ve Sıradağlar (0–1500 m)" },
+    "ic-anadolu": { "fill": "#FDE68A", "label": "Yüksek Platolar ve Bozkır (800–1200 m)" },
+    "guneydogu-anadolu": { "fill": "#FCD34D", "label": "Sıcak Platolar ve Düzlükler (500–800 m)" },
+    "dogu-anadolu": { "fill": "#FDBA74", "label": "Yüksek Dağlık Yaylalar (1500–5137 m)" }
+  },
+  "mountains": [
+    {
+      "id": "agri-dagi",
+      "name": "Ağrı Dağı",
+      "elevation_m": 5137,
+      "x": 965,
+      "y": 308,
+      "region_id": "dogu-anadolu",
+      "province_plates": [4, 76],
+      "meb_outcome": "SB.4.3.5",
+      "fact": "5.137 metre yüksekliğiyle Türkiye'nin en yüksek dağıdır; zirvesi yıl boyunca karla kaplıdır."
+    },
+    {
+      "id": "kackar-dagi",
+      "name": "Kaçkar Dağı",
+      "elevation_m": 3937,
+      "x": 815,
+      "y": 240,
+      "region_id": "karadeniz",
+      "province_plates": [53, 8],
+      "meb_outcome": "SB.4.3.5",
+      "fact": "Doğu Karadeniz'in en yüksek doruğudur; yemyeşil yaylaları ve buzul gölleriyle ünlüdür."
+    },
+    {
+      "id": "erciyes-dagi",
+      "name": "Erciyes Dağı",
+      "elevation_m": 3917,
+      "x": 538,
+      "y": 405,
+      "region_id": "ic-anadolu",
+      "province_plates": [38],
+      "meb_outcome": "SB.4.3.5",
+      "fact": "İç Anadolu'nun en yüksek dağıdır; sönmüş bir yanardağ olup kış sporları merkezidir."
+    },
+    {
+      "id": "palandoken-dagi",
+      "name": "Palandöken Dağı",
+      "elevation_m": 3176,
+      "x": 842,
+      "y": 300,
+      "region_id": "dogu-anadolu",
+      "province_plates": [25],
+      "meb_outcome": "SB.4.3.5",
+      "fact": "Uzun kış mevsimi ve yumuşak karıyla Türkiye'nin en ünlü kayak merkezlerinden biridir."
+    },
+    {
+      "id": "toros-daglari",
+      "name": "Toros Dağları",
+      "elevation_m": 3756,
+      "x": 430,
+      "y": 505,
+      "region_id": "akdeniz",
+      "province_plates": [7, 33, 1, 51],
+      "meb_outcome": "SB.4.3.5",
+      "fact": "Akdeniz kıyısına paralel uzanan görkemli sıradağlardır; yazın serin yaylalarıyla tanınır."
+    },
+    {
+      "id": "uludag",
+      "name": "Uludağ",
+      "elevation_m": 2543,
+      "x": 196,
+      "y": 290,
+      "region_id": "marmara",
+      "province_plates": [16],
+      "meb_outcome": "SB.4.3.5",
+      "fact": "Marmara Bölgesi'nin en yüksek dağıdır; milli parkı, ormanları ve teleferiğiyle çok sevilir."
+    },
+    {
+      "id": "kaz-daglari",
+      "name": "Kaz Dağları",
+      "elevation_m": 1774,
+      "x": 92,
+      "y": 295,
+      "region_id": "marmara",
+      "province_plates": [17, 10],
+      "meb_outcome": "SB.4.3.3",
+      "fact": "Bol oksijenli çam ormanları ve serin pınarlarıyla doğa yürüyüşlerinin gözdesidir."
+    },
+    {
+      "id": "nemrut-dagi",
+      "name": "Nemrut Dağı",
+      "elevation_m": 2150,
+      "x": 678,
+      "y": 444,
+      "region_id": "guneydogu-anadolu",
+      "province_plates": [2],
+      "meb_outcome": "SB.4.3.3",
+      "fact": "Zirvesindeki dev taş heykellerle UNESCO Dünya Mirası listesinde yer alan eşsiz bir dağdır."
+    }
+  ],
+  "lakes": [
+    {
+      "id": "van-golu",
+      "name": "Van Gölü",
+      "area_km2": 3713,
+      "x": 935,
+      "y": 392,
+      "region_id": "dogu-anadolu",
+      "province_plates": [65, 13],
+      "meb_outcome": "SB.4.3.5",
+      "fact": "Türkiye'nin en büyük gölüdür; sodalı suyu ve içindeki Akdamar Adası ile ünlüdür."
+    },
+    {
+      "id": "tuz-golu",
+      "name": "Tuz Gölü",
+      "area_km2": 1665,
+      "x": 425,
+      "y": 385,
+      "region_id": "ic-anadolu",
+      "province_plates": [6, 42, 68],
+      "meb_outcome": "SB.4.3.5",
+      "fact": "Ülkemizin tuz ihtiyacının büyük bölümünü karşılar ve pembe flamingolara yuva olur."
+    },
+    {
+      "id": "beysehir-golu",
+      "name": "Beyşehir Gölü",
+      "area_km2": 656,
+      "x": 315,
+      "y": 456,
+      "region_id": "ic-anadolu",
+      "province_plates": [42, 32],
+      "meb_outcome": "SB.4.3.5",
+      "fact": "Türkiye'nin en büyük tatlı su gölüdür; çevresinde pek çok kuş türü yaşar."
+    },
+    {
+      "id": "egirdir-golu",
+      "name": "Eğirdir Gölü",
+      "area_km2": 482,
+      "x": 292,
+      "y": 434,
+      "region_id": "akdeniz",
+      "province_plates": [32],
+      "meb_outcome": "SB.4.3.3",
+      "fact": "Günün saatine göre rengi değiştiği için yedi renkli göl olarak da anılır."
+    },
+    {
+      "id": "salda-golu",
+      "name": "Salda Gölü",
+      "area_km2": 44,
+      "x": 225,
+      "y": 472,
+      "region_id": "akdeniz",
+      "province_plates": [15],
+      "meb_outcome": "SB.4.3.3",
+      "fact": "Bembeyaz kumsalı ve turkuaz suyuyla Türkiye'nin en berrak doğal göllerinden biridir."
+    },
+    {
+      "id": "iznik-golu",
+      "name": "İznik Gölü",
+      "area_km2": 298,
+      "x": 204,
+      "y": 268,
+      "region_id": "marmara",
+      "province_plates": [16],
+      "meb_outcome": "SB.4.3.3",
+      "fact": "Marmara Bölgesi'nin en büyük doğal gölüdür; çevresi zeytin bahçeleriyle süslüdür."
+    }
+  ],
+  "rivers": [
+    {
+      "id": "kizilirmak",
+      "name": "Kızılırmak",
+      "length_km": 1355,
+      "points": [
+        [638, 326],
+        [542, 376],
+        [470, 382],
+        [435, 325],
+        [472, 265],
+        [536, 206]
+      ],
+      "label_x": 468,
+      "label_y": 318,
+      "region_id": "ic-anadolu",
+      "meb_outcome": "SB.4.3.5",
+      "fact": "1.355 km uzunluğuyla sınırlarımız içinde doğup Karadeniz'e dökülen en uzun akarsuyumuzdur."
+    },
+    {
+      "id": "firat-nehri",
+      "name": "Fırat Nehri",
+      "length_km": 1263,
+      "points": [
+        [815, 295],
+        [727, 324],
+        [692, 400],
+        [695, 472],
+        [688, 518]
+      ],
+      "label_x": 702,
+      "label_y": 388,
+      "region_id": "dogu-anadolu",
+      "meb_outcome": "SB.4.3.5",
+      "fact": "Doğu Anadolu'dan doğarak Güneydoğu ovalarına hayat veren çok güçlü bir akarsudur."
+    },
+    {
+      "id": "dicle-nehri",
+      "name": "Dicle Nehri",
+      "length_km": 523,
+      "points": [
+        [732, 408],
+        [788, 428],
+        [845, 458],
+        [898, 486]
+      ],
+      "label_x": 815,
+      "label_y": 442,
+      "region_id": "guneydogu-anadolu",
+      "meb_outcome": "SB.4.3.5",
+      "fact": "Tarihi Diyarbakır surlarının ve verimli Hevsel Bahçeleri'nin yanından süzülerek akar."
+    },
+    {
+      "id": "sakarya-nehri",
+      "name": "Sakarya Nehri",
+      "length_km": 824,
+      "points": [
+        [298, 342],
+        [345, 318],
+        [276, 262],
+        [272, 224]
+      ],
+      "label_x": 292,
+      "label_y": 288,
+      "region_id": "marmara",
+      "meb_outcome": "SB.4.3.5",
+      "fact": "İç Anadolu ve Marmara ovalarını sulayarak Karadeniz'e ulaşan önemli bir akarsuyumuzdur."
+    },
+    {
+      "id": "yesilirmak",
+      "name": "Yeşilırmak",
+      "length_km": 519,
+      "points": [
+        [635, 305],
+        [578, 266],
+        [574, 218]
+      ],
+      "label_x": 598,
+      "label_y": 258,
+      "region_id": "karadeniz",
+      "meb_outcome": "SB.4.3.5",
+      "fact": "Amasya'nın tarihi yalıboyu evlerinin arasından geçerek Karadeniz'e dökülür."
+    },
+    {
+      "id": "seyhan-nehri",
+      "name": "Seyhan Nehri",
+      "length_km": 560,
+      "points": [
+        [542, 438],
+        [533, 481],
+        [528, 520]
+      ],
+      "label_x": 540,
+      "label_y": 484,
+      "region_id": "akdeniz",
+      "meb_outcome": "SB.4.3.5",
+      "fact": "Verimli Çukurova topraklarını besler ve tarihi Taşköprü'nün altından Akdeniz'e ulaşır."
+    }
+  ],
+  "climate_zones": [
+    {
+      "region_id": "karadeniz",
+      "region_name": "Karadeniz İklimi",
+      "climate_summary": "Her mevsim yağışlı, yazları serin, kışları ılık",
+      "crops": ["Çay", "Fındık", "Mısır"],
+      "emoji": "🌧️🍃",
+      "x": 595,
+      "y": 225,
+      "fact": "Bol yağış sayesinde Türkiye'nin en gür ormanları ve çay bahçeleri burada yetişir."
+    },
+    {
+      "region_id": "akdeniz",
+      "region_name": "Akdeniz İklimi",
+      "climate_summary": "Yazları sıcak ve kurak, kışları ılık ve yağışlı",
+      "crops": ["Portakal", "Muz", "Pamuk"],
+      "emoji": "☀️🍊",
+      "x": 385,
+      "y": 515,
+      "fact": "Güneşli gün sayısı çok fazladır; turunçgil bahçeleri ve seracılık gelişmiştir."
+    },
+    {
+      "region_id": "ege",
+      "region_name": "Ege (Akdeniz Geçiş)",
+      "climate_summary": "Kıyılarda ılık ve güneşli, iç kesimler daha serin",
+      "crops": ["Zeytin", "Üzüm", "İncir"],
+      "emoji": "🫒🍇",
+      "x": 152,
+      "y": 404,
+      "fact": "Verimli kıyı ovaları sayesinde zeytin, üzüm ve incir üretiminde önde gelir."
+    },
+    {
+      "region_id": "marmara",
+      "region_name": "Marmara Geçiş İklimi",
+      "climate_summary": "Karadeniz, Akdeniz ve karasal iklimin buluşması",
+      "crops": ["Ayçiçeği", "Şeftali", "Zeytin"],
+      "emoji": "🌻🍑",
+      "x": 182,
+      "y": 236,
+      "fact": "Üç iklimin birleştiği bu bölgede sarı ayçiçeği tarlaları ve meyve bahçeleri yaygındır."
+    },
+    {
+      "region_id": "ic-anadolu",
+      "region_name": "Ilıman Karasal İklim",
+      "climate_summary": "Yazları sıcak ve kurak, kışları soğuk ve karlı",
+      "crops": ["Buğday", "Arpa", "Şeker Pancarı"],
+      "emoji": "🌾☀️",
+      "x": 452,
+      "y": 356,
+      "fact": "Geniş ovaları sayesinde Türkiye'nin tahıl ambarı olarak bilinir."
+    },
+    {
+      "region_id": "dogu-anadolu",
+      "region_name": "Sert Karasal İklim",
+      "climate_summary": "Yüksek dağlar nedeniyle kışları uzun ve karlı",
+      "crops": ["Kayısı", "Büyükbaş Hayvancılık", "Bal"],
+      "emoji": "❄️🍑",
+      "x": 835,
+      "y": 345,
+      "fact": "Yüksek ve serin yaylaları yaz aylarında çiçek açar; hayvancılık ve kayısı üretiminde ünlüdür."
+    },
+    {
+      "region_id": "guneydogu-anadolu",
+      "region_name": "Sıcak Karasal İklim",
+      "climate_summary": "Yazları çok sıcak ve güneşli, kışları serin",
+      "crops": ["Antep Fıstığı", "Kırmızı Mercimek", "Pamuk"],
+      "emoji": "☀️🌰",
+      "x": 775,
+      "y": 472,
+      "fact": "Geniş güneşli ovaları fıstık, mercimek ve pamuk tarımı için çok elverişlidir."
+    }
+  ]
+}

@@ -11,18 +11,34 @@ import {
   ShieldCheck,
   Shuffle,
   Sparkles,
+  Square,
   Star,
   Utensils,
+  Volume2,
   Zap,
 } from 'lucide-react';
+import { getRegionPalette } from '../services/a11y';
 import { fetchMicroStory } from '../services/api';
-import { type MicroStoryResponse, type ProvinceRecord, REGION_MAP } from '../types/game';
+import {
+  isCurrentlySpeaking,
+  isTtsSupported,
+  speakTurkish,
+  stopSpeaking,
+  subscribeTtsState,
+} from '../services/tts';
+import {
+  type AccessibilitySettings,
+  type MicroStoryResponse,
+  type ProvinceRecord,
+  REGION_MAP,
+} from '../types/game';
 import { MascotOwl } from './MascotOwl';
 
 interface ExploreCardProps {
   province: ProvinceRecord | null;
   lastExploreBonus: number;
   exploredCount: number;
+  a11y: AccessibilitySettings;
   onStartQuizForProvince: (plate: number) => void;
   onRandomExplore: () => void;
   onStoryGenerated?: () => void;
@@ -32,18 +48,98 @@ export const ExploreCard: React.FC<ExploreCardProps> = ({
   province,
   lastExploreBonus,
   exploredCount,
+  a11y,
   onStartQuizForProvince,
   onRandomExplore,
   onStoryGenerated,
 }) => {
   const [story, setStory] = useState<MicroStoryResponse | null>(null);
   const [loadingStory, setLoadingStory] = useState(false);
+  const [activeTtsTarget, setActiveTtsTarget] = useState<'province' | 'story' | null>(null);
+  const ttsAvailable = isTtsSupported();
 
-  // Cleanly reset micro-story whenever the selected province changes
+  useEffect(() => {
+    const unsub = subscribeTtsState((speaking) => {
+      if (!speaking) {
+        setActiveTtsTarget(null);
+      }
+    });
+    return () => {
+      unsub();
+      stopSpeaking();
+    };
+  }, []);
+
+  // Cleanly reset micro-story whenever the selected province changes & auto-read if enabled
   useEffect(() => {
     setStory(null);
     setLoadingStory(false);
+    setActiveTtsTarget(null);
+    stopSpeaking();
+
+    if (province && a11y.ttsAutoRead && ttsAvailable) {
+      const regionMeta = REGION_MAP[province.region_id];
+      const introSpeech = [
+        `${province.name}.`,
+        `${province.region_name || regionMeta.name}.`,
+        province.short_intro,
+      ]
+        .filter(Boolean)
+        .join(' ');
+      setActiveTtsTarget('province');
+      speakTurkish(introSpeech, {
+        rate: a11y.ttsRate,
+        onEnd: () => setActiveTtsTarget((prev) => (prev === 'province' ? null : prev)),
+      });
+    }
   }, [province?.plate]);
+
+  const handleToggleSpeakProvince = () => {
+    if (!province || !ttsAvailable) return;
+    if (activeTtsTarget === 'province' && isCurrentlySpeaking()) {
+      stopSpeaking();
+      setActiveTtsTarget(null);
+      return;
+    }
+    const regionMeta = REGION_MAP[province.region_id];
+    const parts: string[] = [
+      `${province.name}.`,
+      `${province.region_name || regionMeta.name}.`,
+    ];
+    if (province.short_intro) parts.push(province.short_intro);
+    if (province.regional.length > 0) {
+      parts.push(`Yöresel lezzetler: ${province.regional.slice(0, 2).join('. ')}.`);
+    }
+    if (province.historical.length > 0) {
+      parts.push(`Tarihî eserler: ${province.historical.slice(0, 2).join('. ')}.`);
+    }
+    if (province.geographical.length > 0) {
+      parts.push(`Coğrafi özellikler: ${province.geographical.slice(0, 2).join('. ')}.`);
+    }
+    if (province.fun_fact) {
+      parts.push(`İlginç bilgi: ${province.fun_fact}`);
+    }
+
+    setActiveTtsTarget('province');
+    speakTurkish(parts.join(' '), {
+      rate: a11y.ttsRate,
+      onEnd: () => setActiveTtsTarget((prev) => (prev === 'province' ? null : prev)),
+    });
+  };
+
+  const handleToggleSpeakStory = () => {
+    if (!story || !ttsAvailable) return;
+    if (activeTtsTarget === 'story' && isCurrentlySpeaking()) {
+      stopSpeaking();
+      setActiveTtsTarget(null);
+      return;
+    }
+    setActiveTtsTarget('story');
+    speakTurkish(`${story.title}. ${story.story_text}`, {
+      rate: a11y.ttsRate,
+      onEnd: () => setActiveTtsTarget((prev) => (prev === 'story' ? null : prev)),
+    });
+  };
 
   const handleReadMicroStory = async (promptVersionOverride?: string) => {
     if (!province || loadingStory) return;
@@ -98,6 +194,7 @@ export const ExploreCard: React.FC<ExploreCardProps> = ({
   }
 
   const region = REGION_MAP[province.region_id];
+  const palette = getRegionPalette(province.region_id, a11y.colorblindMode);
   const plateStr = province.plate_code || String(province.plate).padStart(2, '0');
 
   return (
@@ -108,25 +205,25 @@ export const ExploreCard: React.FC<ExploreCardProps> = ({
       {/* Province Header Banner */}
       <div
         style={{
-          background: `linear-gradient(135deg, ${region.badgeBg} 0%, #FFFFFF 100%)`,
-          borderColor: `${region.color}40`,
+          background: `linear-gradient(135deg, ${palette.badgeBg} 0%, #FFFFFF 100%)`,
+          borderColor: `${palette.color}55`,
         }}
         className="rounded-2xl p-4 border-2 flex flex-col gap-2"
       >
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3">
+        <div className="flex items-start justify-between gap-2.5">
+          <div className="flex items-center gap-3 min-w-0">
             <div
-              style={{ backgroundColor: region.color }}
-              className="w-12 h-12 rounded-2xl flex items-center justify-center text-white font-black text-lg shadow-sm shrink-0"
+              style={{ backgroundColor: palette.color, color: palette.contrastText }}
+              className="w-12 h-12 rounded-2xl flex items-center justify-center font-black text-lg shadow-sm shrink-0"
             >
               {plateStr}
             </div>
-            <div>
-              <h2 className="text-xl sm:text-2xl font-black text-slate-800 leading-tight">
+            <div className="min-w-0">
+              <h2 className="text-xl sm:text-2xl font-black text-slate-800 leading-tight truncate">
                 {province.name}
               </h2>
               <span
-                style={{ backgroundColor: `${region.color}20`, color: region.badgeText }}
+                style={{ backgroundColor: `${palette.color}24`, color: palette.badgeText }}
                 className="inline-flex items-center gap-1 mt-1 px-2.5 py-0.5 rounded-full text-xs font-extrabold"
               >
                 <span>{region.emoji}</span>
@@ -135,12 +232,39 @@ export const ExploreCard: React.FC<ExploreCardProps> = ({
             </div>
           </div>
 
-          {lastExploreBonus > 0 && (
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-400 text-slate-900 text-xs font-black shadow-xs animate-bounce shrink-0">
-              <Star className="w-3.5 h-3.5 fill-white text-white" />
-              +{lastExploreBonus} Yıldız!
-            </span>
-          )}
+          <div className="flex flex-col items-end gap-1.5 shrink-0">
+            {ttsAvailable && (
+              <button
+                type="button"
+                onClick={handleToggleSpeakProvince}
+                aria-label={activeTtsTarget === 'province' ? 'Sesli anlatımı durdur' : `${province.name} ilini sesli dinle`}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-black border-2 transition-all cursor-pointer active:scale-95 ${
+                  activeTtsTarget === 'province'
+                    ? 'bg-rose-500 border-rose-600 text-white shadow-xs'
+                    : 'bg-white/95 hover:bg-sky-50 border-sky-300 text-sky-900'
+                }`}
+              >
+                {activeTtsTarget === 'province' ? (
+                  <>
+                    <Square className="w-3 h-3 fill-white" />
+                    <span>⏹️ Durdur</span>
+                  </>
+                ) : (
+                  <>
+                    <Volume2 className="w-3.5 h-3.5 text-sky-600" />
+                    <span>🔊 İli Dinle</span>
+                  </>
+                )}
+              </button>
+            )}
+
+            {lastExploreBonus > 0 && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-400 text-slate-900 text-xs font-black shadow-xs animate-bounce shrink-0">
+                <Star className="w-3.5 h-3.5 fill-white text-white" />
+                +{lastExploreBonus} Yıldız!
+              </span>
+            )}
+          </div>
         </div>
 
         {province.short_intro && (
@@ -295,8 +419,34 @@ export const ExploreCard: React.FC<ExploreCardProps> = ({
                 </span>
               </div>
 
-              {/* Cache Test / Re-Read Button */}
-              <div className="flex items-center justify-end pt-0.5">
+              {/* TTS Listen & Cache Test / Re-Read Buttons */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                {ttsAvailable ? (
+                  <button
+                    type="button"
+                    onClick={handleToggleSpeakStory}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-black transition-colors cursor-pointer ${
+                      activeTtsTarget === 'story'
+                        ? 'bg-rose-500 border-rose-600 text-white'
+                        : 'bg-sky-50 hover:bg-sky-100 border-sky-300 text-sky-900'
+                    }`}
+                  >
+                    {activeTtsTarget === 'story' ? (
+                      <>
+                        <Square className="w-3 h-3 fill-white" />
+                        <span>⏹️ Durdur</span>
+                      </>
+                    ) : (
+                      <>
+                        <Volume2 className="w-3.5 h-3.5 text-sky-600" />
+                        <span>🔊 Hikâyeyi Dinle</span>
+                      </>
+                    )}
+                  </button>
+                ) : (
+                  <span />
+                )}
+
                 <button
                   type="button"
                   onClick={() => void handleReadMicroStory(story.prompt_version)}

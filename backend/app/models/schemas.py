@@ -609,3 +609,81 @@ class CacheClearResponse(BaseModel):
     cleared_entries: int
     status: str = "ok"
     llmops: Optional[LLMOpsStatusResponse] = None
+
+
+# --- Faz 4: Physical Geography & Climate Layers Schemas ---
+
+
+class ElevationLegendItem(BaseModel):
+    """Color and Turkish elevation label for a region in physical map mode."""
+
+    fill: str
+    label: str
+
+
+class MountainFeature(BaseModel):
+    """Notable mountain peak or range marker on Turkey's physical map."""
+
+    id: str
+    name: str
+    elevation_m: int = Field(..., gt=0)
+    x: float
+    y: float
+    region_id: str
+    province_plates: list[int] = Field(default_factory=list)
+    meb_outcome: str
+    fact: str
+
+
+class LakeFeature(BaseModel):
+    """Notable lake marker on Turkey's physical map."""
+
+    id: str
+    name: str
+    area_km2: int = Field(..., gt=0)
+    x: float
+    y: float
+    region_id: str
+    province_plates: list[int] = Field(default_factory=list)
+    meb_outcome: str
+    fact: str
+
+
+class RiverFeature(BaseModel):
+    """Notable river polyline and label coordinates on Turkey's physical map."""
+
+    id: str
+    name: str
+    length_km: int = Field(..., gt=0)
+    points: list[tuple[float, float]] = Field(..., min_length=2)
+    label_x: float
+    label_y: float
+    region_id: str
+    meb_outcome: str
+    fact: str
+
+
+class ClimateZoneFeature(BaseModel):
+    """Regional climate zone and agricultural crops overlay item."""
+
+    region_id: str
+    region_name: str
+    climate_summary: str
+    crops: list[str] = Field(default_factory=list)
+    emoji: str
+    x: float
+    y: float
+    fact: str
+
+
+class PhysicalLayersResponse(BaseModel):
+    """Response payload for GET /api/v1/physical-layers."""
+
+    schema_version: str
+    meb_alignment: list[str]
+    svg_viewbox: str
+    elevation_palette: dict[str, ElevationLegendItem]
+    mountains: list[MountainFeature]
+    lakes: list[LakeFeature]
+    rivers: list[RiverFeature]
+    climate_zones: list[ClimateZoneFeature]

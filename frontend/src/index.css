@@ -17,11 +17,44 @@
   }
 
   button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
   [role="button"]:focus-visible,
-  path:focus-visible {
-    outline: 3px solid #F59E0B;
+  [role="switch"]:focus-visible,
+  [role="tab"]:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 3px solid #D97706;
     outline-offset: 2px;
   }
+
+  svg path:focus-visible,
+  svg g[role="button"]:focus-visible {
+    outline: 3px solid #0F172A;
+    outline-offset: 1px;
+  }
+}
+
+/* Faz 4: Dyslexia-friendly reading mode (Lexend font, wide tracking/leading, warm cream canvas) */
+[data-dyslexia="true"] body {
+  font-family: 'Lexend', 'Nunito', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  letter-spacing: 0.055em;
+  word-spacing: 0.14em;
+  line-height: 1.72;
+  background-color: #FAF6EB;
+  background-image: none;
+}
+
+[data-dyslexia="true"] .atlas-card {
+  background: #FFFDF6;
+  border-color: #E7DFCC;
+}
+
+[data-dyslexia="true"] p,
+[data-dyslexia="true"] li,
+[data-dyslexia="true"] span,
+[data-dyslexia="true"] button {
+  letter-spacing: 0.04em;
 }
 
 @keyframes beacon-ring {

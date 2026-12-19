@@ -17,6 +17,77 @@ export type GameMode = 'explore' | QuizMode | 'neighbor_route';
 export type OptionId = 'A' | 'B' | 'C' | 'D';
 export type RouteDifficulty = 'easy' | 'medium' | 'hard';
 export type PromptABMode = 'ab_test' | 'v1' | 'v2';
+export type MapLayerMode = 'political' | 'physical' | 'climate';
+
+export interface AccessibilitySettings {
+  dyslexiaMode: boolean;
+  colorblindMode: boolean;
+  ttsAutoRead: boolean;
+  ttsRate: 0.85 | 1.0;
+}
+
+export interface ElevationPaletteEntry {
+  fill: string;
+  label: string;
+}
+
+export interface MountainFeature {
+  id: string;
+  name: string;
+  elevation_m: number;
+  x: number;
+  y: number;
+  region_id: RegionId;
+  province_plates: number[];
+  meb_outcome: string;
+  fact: string;
+}
+
+export interface LakeFeature {
+  id: string;
+  name: string;
+  area_km2: number;
+  x: number;
+  y: number;
+  region_id: RegionId;
+  province_plates: number[];
+  meb_outcome: string;
+  fact: string;
+}
+
+export interface RiverFeature {
+  id: string;
+  name: string;
+  length_km: number;
+  points: [number, number][];
+  label_x: number;
+  label_y: number;
+  region_id: RegionId;
+  meb_outcome: string;
+  fact: string;
+}
+
+export interface ClimateZoneFeature {
+  region_id: RegionId;
+  region_name: string;
+  climate_summary: string;
+  crops: string[];
+  emoji: string;
+  x: number;
+  y: number;
+  fact: string;
+}
+
+export interface PhysicalLayersData {
+  schema_version: string;
+  meb_alignment: string[];
+  svg_viewbox: string;
+  elevation_palette: Record<RegionId, ElevationPaletteEntry>;
+  mountains: MountainFeature[];
+  lakes: LakeFeature[];
+  rivers: RiverFeature[];
+  climate_zones: ClimateZoneFeature[];
+}
 
 export interface AIMetadata {
   provider?: string;

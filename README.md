@@ -88,7 +88,8 @@ Tüm metrikler depo içindeki doğrulama betikleri çalıştırılarak gerçek k
 | Doğrulama Katmanı | Komut | Ölçülen Sonuç | SLA / Hedef | Durum |
 | :--- | :--- | :--- | :---: | :---: |
 | **81 İl Veri Seti Doğrulaması** | `python evals/validate_dataset.py` | `81/81` il · `7` bölge · `486/486` benzersiz özellik · `891` cümle (maks. `19` kelime) · `0` hata / `0` uyarı | `0` hata | ✅ PASS |
-| **Backend Birim & API Testleri** | `pytest backend/tests -v` | **`42 / 42`** test geçti *(kalıcılık, rota, analitik, RAG, LLMOps dahil)* | `%100` | ✅ PASS |
+| **Backend Birim & API Testleri** | `pytest backend/tests -v` | **`46 / 46`** test geçti *(kalıcılık, rota, analitik, RAG, LLMOps, fiziki katman dahil)* | `%100` | ✅ PASS |
+| **Faz 4 Fiziki Katman & PWA Doğrulaması** | `python evals/validate_faz4_assets.py` | `8` dağ · `6` göl · `6` akarsu · `7` iklim · `manifest.webmanifest` + `sw.js` | `0` hata | ✅ PASS |
 | **AI Evals — Guardrail & Anti-Spoiler** | `python evals/run_ai_evals.py` | **`100.0%`** (`500 / 500` soru & `500 / 500` kademeli ipucu) | $\ge 100\%$ | ✅ PASS |
 | **AI Evals — Çeldirici Benzersizliği** | `python evals/run_ai_evals.py` | **`100.0%`** (`500 / 500` soru) | $\ge 100\%$ | ✅ PASS |
 | **AI Evals — BKT Yakınsama Farkı** | `python evals/run_ai_evals.py` | **`+0.6331`** (Usta: `0.9966` vs. Başlangıç: `0.3635`) | $\ge +0.25$ | ✅ PASS |
@@ -197,7 +198,8 @@ kasifharita-ai/
 │   └── requirements.txt
 ├── data/
 │   ├── provinces_tr.json                # 81 il, 7 bölge, 486 benzersiz MEB özelliği (v1.0.0)
-│   └── turkey_neighbors.json            # 81 il doğrulanmış sınır komşuluk grafı (BFS rota motoru)
+│   ├── turkey_neighbors.json            # 81 il doğrulanmış sınır komşuluk grafı (BFS rota motoru)
+│   └── turkey_physical_layers.json      # Fiziki harita katmanı: 8 dağ, 6 göl, 6 akarsu, 7 iklim (SB.4.3.5)
 ├── docs/
 │   ├── AI_OPERATIONS.md                 # Operasyonel YZ / LLMOps şartnamesi ve eval raporu
 │   ├── ARCHITECTURE.md                  # Sistem mimarisi, API sözleşmesi ve veri şeması
@@ -205,8 +207,9 @@ kasifharita-ai/
 │   ├── ROADMAP.md                       # 6 fazlı Operasyonel YZ geliştirme yol haritası (v0.1 -> v1.0)
 │   └── ci.workflow.example.yml          # GitHub Actions CI iş akışı şablonu (.github/workflows/ci.yml)
 ├── evals/
-│   ├── run_ai_evals.py                  # 50 oturum / 500 soru sentetik AIOps kıyaslaması
-│   └── validate_dataset.py              # 81 il veri seti bütünlük ve güvenlik doğrulayıcısı
+│   ├── run_ai_evals.py                  # 50 oturum / 500 soru sentetik AIOps & LLMOps kıyaslaması
+│   ├── validate_dataset.py              # 81 il veri seti bütünlük ve güvenlik doğrulayıcısı
+│   └── validate_faz4_assets.py          # Fiziki harita katmanı, çocuk güvenliği ve PWA doğrulayıcısı
 ├── frontend/
 │   ├── src/
 │   │   ├── components/                  # TurkeyMap, QuizPanel, ExploreCard, MascotOwl, RegionPassport, TopHud, AiOpsDrawer
@@ -235,8 +238,8 @@ Proje, Operasyonel Yapay Zekâ yaşam döngüsüne (SDLC + MLOps / LLMOps) uygun
 | **Faz 1** | `v0.1.0` | **Temel Mimari, 81 İl Veri Seti & Deterministik MVP** | MEB 2018 & TYMM 2024+ uyumu, 81 il/486 özellik (`validate_dataset.py` `%100`), FastAPI + React 19 SVG harita, BKT + ZPD, `v1` prompt, guardrails ve `23/23 pytest`. | ✅ Tamamlandı |
 | **Faz 2** | `v0.2.0` | **Veri Kalıcılığı, Sınıf Analitiği & Komşuluk Oyunu** | SQLite/PostgreSQL kalıcı oturum & telemetri (`31/31 pytest`), anonim sınıf koduyla öğretmen ısı haritası & CSV/PDF rapor, `neighbors[]` tabanlı *"Komşu İl Rotası"* oyun modu, 4 tematik rozet ve günlük görevler. | ✅ Tamamlandı |
 | **Faz 3** | `v0.3.0` | **Canlı LLMOps, Grounded RAG & PromptOps** | `v1` vs `v2` prompt A/B deneyleri (`42/42 pytest`), 81 il MEB Grounded RAG (`%100` kaynak uyumu), mikro-hikâye & bağlamsal Sokratik geri bildirim, anlamsal önbellekleme (`%48.8` isabet) ve `0.67 ms` *circuit breaker* fallback. | ✅ Tamamlandı |
-| **Faz 4** | `v0.4.0` | **Çok Modlu (Multimodal) Öğrenme & Erişilebilirlik** | İlkokul düzeyi Türkçe sesli anlatım (TTS), fiziki harita katmanı (dağlar/göller/akarsular — `SB.4.3.5`), renk körlüğü & disleksi dostu mod, tablet uyumlu PWA. | 🔜 Sıradaki |
-| **Faz 5** | `v0.5.0` | **AI Evals, Ateşman Okunabilirlik & Red-Teaming** | Ateşman Türkçe Okunabilirlik denetimi (`≥ 70`), `LLM-as-a-Judge` pedagojik puanlama, *prompt injection* / güvenlik red-teaming, BKT kalibrasyonu ve Playwright E2E + yük testi. | 🗺️ Planlandı |
+| **Faz 4** | `v0.4.0` | **Çok Modlu (Multimodal) Öğrenme & Erişilebilirlik** | Türkçe Web Speech TTS sesli anlatım, 3 katmanlı harita (`Siyasi` / `Fiziki SB.4.3.5` / `İklim & Tarım`), Okabe-Ito renk körlüğü paleti, Lexend disleksi modu, klavye navigasyonu ve PWA (`46/46 pytest`). | ✅ Tamamlandı |
+| **Faz 5** | `v0.5.0` | **AI Evals, Ateşman Okunabilirlik & Red-Teaming** | Ateşman Türkçe Okunabilirlik denetimi (`≥ 70`), `LLM-as-a-Judge` pedagojik puanlama, *prompt injection* / güvenlik red-teaming, BKT kalibrasyonu ve Playwright E2E + yük testi. | 🔜 Sıradaki |
 | **Faz 6** | `v1.0.0` | **CI/CD, Üretim Gözlemlenebilirliği & Bulut Canlı Yayını** | GitHub Actions CI/CD SLA kapıları, Prometheus `/metrics` (P50/P95 gecikme, guardrail/fallback/drift takibi), bulut HTTPS canlı yayını ve final teknik raporu. | 🗺️ Planlandı |
 
 > Her fazın ayrıntılı görev listesi, çıkış kriterleri (KPI/SLA) ve sürümleme politikası için bkz. [`docs/ROADMAP.md`](docs/ROADMAP.md).
