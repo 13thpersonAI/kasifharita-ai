@@ -3,11 +3,17 @@
 from __future__ import annotations
 
 import json
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Optional
 
 from app.config import get_settings
-from app.models.schemas import ProvinceFeatures, ProvinceInfo, RegionInfo
+from app.models.schemas import (
+    PhysicalLayersResponse,
+    ProvinceFeatures,
+    ProvinceInfo,
+    RegionInfo,
+)
 
 
 def _normalize_str_list(value: Any) -> list[str]:
@@ -276,3 +282,24 @@ def get_province_repository(data_path: Optional[Path | str] = None) -> ProvinceR
         _default_repo = ProvinceRepository()
         _default_repo.load()
     return _default_repo
+
+
+@lru_cache(maxsize=8)
+def _load_physical_layers_cached(resolved_path: Path) -> PhysicalLayersResponse:
+    if not resolved_path.exists():
+        raise FileNotFoundError(
+            f"Physical layers dataset not found at: {resolved_path}"
+        )
+    with resolved_path.open("r", encoding="utf-8") as fp:
+        payload = json.load(fp)
+    return PhysicalLayersResponse.model_validate(payload)
+
+
+def load_physical_layers(path: Optional[Path | str] = None) -> PhysicalLayersResponse:
+    """Load and Pydantic-validate Turkey's physical map layers with LRU caching."""
+    resolved = (
+        Path(path).resolve()
+        if path is not None
+        else get_settings().resolved_physical_layers_path.resolve()
+    )
+    return _load_physical_layers_cached(resolved)

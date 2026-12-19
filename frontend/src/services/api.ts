@@ -1,15 +1,21 @@
+import rawPhysicalLayers from '../../../data/turkey_physical_layers.json';
 import {
   type AnswerResult,
   type ClassroomAnalytics,
   type ClassroomRegionHeatmapItem,
+  type ClimateZoneFeature,
   type ConnectionStatus,
   type DailyQuestProgress,
+  type ElevationPaletteEntry,
   type ExploreResult,
   type HardestProvinceItem,
   type HintResponse,
+  type LakeFeature,
   type LLMOpsStatus,
   type MicroStoryResponse,
+  type MountainFeature,
   type OptionId,
+  type PhysicalLayersData,
   type PromptABMode,
   type PromptVariantStats,
   type ProvinceRecord,
@@ -19,6 +25,7 @@ import {
   type RegionId,
   REGION_MAP,
   REGIONS,
+  type RiverFeature,
   type RouteDifficulty,
   type RouteHint,
   type RouteState,
@@ -1213,4 +1220,121 @@ export async function clearSemanticCache(): Promise<{
     }
   }
   return localEngine.clearSemanticCache();
+}
+
+// ==================== FAZ 4: PHYSICAL & CLIMATE LAYERS (SB.4.3.5) ====================
+
+function normalizePhysicalLayers(raw: Record<string, unknown>): PhysicalLayersData {
+  const rawPalette =
+    (raw.elevation_palette as Record<string, { fill?: string; label?: string }> | undefined) ?? {};
+  const elevationPalette = REGIONS.reduce(
+    (acc, r) => {
+      const entry = rawPalette[r.id];
+      acc[r.id] = {
+        fill: String(entry?.fill ?? r.softFill),
+        label: String(entry?.label ?? r.name),
+      };
+      return acc;
+    },
+    {} as Record<RegionId, ElevationPaletteEntry>
+  );
+
+  const mountains: MountainFeature[] = Array.isArray(raw.mountains)
+    ? (raw.mountains as Record<string, unknown>[]).map((m) => ({
+        id: String(m.id ?? ''),
+        name: String(m.name ?? ''),
+        elevation_m: Number(m.elevation_m ?? 0),
+        x: Number(m.x ?? 0),
+        y: Number(m.y ?? 0),
+        region_id: normalizeRegionId(String(m.region_id ?? 'ic-anadolu')),
+        province_plates: Array.isArray(m.province_plates)
+          ? (m.province_plates as unknown[]).map(Number)
+          : [],
+        meb_outcome: String(m.meb_outcome ?? 'SB.4.3.5'),
+        fact: String(m.fact ?? ''),
+      }))
+    : [];
+
+  const lakes: LakeFeature[] = Array.isArray(raw.lakes)
+    ? (raw.lakes as Record<string, unknown>[]).map((l) => ({
+        id: String(l.id ?? ''),
+        name: String(l.name ?? ''),
+        area_km2: Number(l.area_km2 ?? 0),
+        x: Number(l.x ?? 0),
+        y: Number(l.y ?? 0),
+        region_id: normalizeRegionId(String(l.region_id ?? 'ic-anadolu')),
+        province_plates: Array.isArray(l.province_plates)
+          ? (l.province_plates as unknown[]).map(Number)
+          : [],
+        meb_outcome: String(l.meb_outcome ?? 'SB.4.3.5'),
+        fact: String(l.fact ?? ''),
+      }))
+    : [];
+
+  const rivers: RiverFeature[] = Array.isArray(raw.rivers)
+    ? (raw.rivers as Record<string, unknown>[]).map((r) => ({
+        id: String(r.id ?? ''),
+        name: String(r.name ?? ''),
+        length_km: Number(r.length_km ?? 0),
+        points: Array.isArray(r.points)
+          ? (r.points as unknown[]).map((pt) => {
+              const pair = Array.isArray(pt) ? pt : [0, 0];
+              return [Number(pair[0] ?? 0), Number(pair[1] ?? 0)] as [number, number];
+            })
+          : [],
+        label_x: Number(r.label_x ?? 0),
+        label_y: Number(r.label_y ?? 0),
+        region_id: normalizeRegionId(String(r.region_id ?? 'ic-anadolu')),
+        meb_outcome: String(r.meb_outcome ?? 'SB.4.3.5'),
+        fact: String(r.fact ?? ''),
+      }))
+    : [];
+
+  const climateZones: ClimateZoneFeature[] = Array.isArray(raw.climate_zones)
+    ? (raw.climate_zones as Record<string, unknown>[]).map((c) => ({
+        region_id: normalizeRegionId(String(c.region_id ?? 'ic-anadolu')),
+        region_name: String(c.region_name ?? ''),
+        climate_summary: String(c.climate_summary ?? ''),
+        crops: Array.isArray(c.crops) ? (c.crops as unknown[]).map(String) : [],
+        emoji: String(c.emoji ?? '🌤️'),
+        x: Number(c.x ?? 0),
+        y: Number(c.y ?? 0),
+        fact: String(c.fact ?? ''),
+      }))
+    : [];
+
+  return {
+    schema_version: String(raw.schema_version ?? '1.0.0'),
+    meb_alignment: Array.isArray(raw.meb_alignment)
+      ? (raw.meb_alignment as unknown[]).map(String)
+      : ['MEB-2018-SB.4.3.5'],
+    svg_viewbox: String(raw.svg_viewbox ?? '0 80 1050 585'),
+    elevation_palette: elevationPalette,
+    mountains,
+    lakes,
+    rivers,
+    climate_zones: climateZones,
+  };
+}
+
+const LOCAL_PHYSICAL_LAYERS: PhysicalLayersData = normalizePhysicalLayers(
+  rawPhysicalLayers as unknown as Record<string, unknown>
+);
+
+export function getLocalPhysicalLayers(): PhysicalLayersData {
+  return LOCAL_PHYSICAL_LAYERS;
+}
+
+export async function fetchPhysicalLayers(): Promise<PhysicalLayersData> {
+  if (connectionState.mode === 'live') {
+    try {
+      const data = await fetchJson<Record<string, unknown>>('/physical-layers');
+      if (data && Array.isArray(data.mountains)) {
+        return normalizePhysicalLayers(data);
+      }
+    } catch {
+      // Seamless fallback to bundled MEB SB.4.3.5 physical layers JSON
+    }
+  }
+  return LOCAL_PHYSICAL_LAYERS;
 }

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import confetti from 'canvas-confetti';
 import { Trophy } from 'lucide-react';
+import { AccessibilityMenu } from './components/AccessibilityMenu';
 import { AiOpsDrawer } from './components/AiOpsDrawer';
 import { ExploreCard } from './components/ExploreCard';
 import { QuizPanel } from './components/QuizPanel';
@@ -10,12 +11,19 @@ import { StudentBadgeModal } from './components/StudentBadgeModal';
 import { TopHud } from './components/TopHud';
 import { TurkeyMap } from './components/TurkeyMap';
 import {
+  applyA11yToDocument,
+  loadA11ySettings,
+  saveA11ySettings,
+} from './services/a11y';
+import {
   exploreProvince,
   fetchAiOpsTelemetry,
   fetchLLMOpsStatus,
+  fetchPhysicalLayers,
   fetchProvinces,
   fetchStudentProfile,
   getConnectionStatus,
+  getLocalPhysicalLayers,
   getRouteHint,
   getStoredIdentity,
   initializeBackend,
@@ -29,13 +37,17 @@ import {
 } from './services/api';
 import { localEngine } from './services/localEngine';
 import { sound } from './services/sound';
+import { stopSpeaking } from './services/tts';
 import {
+  type AccessibilitySettings,
   type AnswerResult,
   type ConnectionStatus,
   type GameMode,
   type HintResponse,
   type LLMOpsStatus,
+  type MapLayerMode,
   type OptionId,
+  type PhysicalLayersData,
   type ProvinceRecord,
   type QuestionItem,
   type QuizMode,
@@ -93,11 +105,23 @@ export const App: React.FC = () => {
   const [loadingRouteStep, setLoadingRouteStep] = useState(false);
   const [loadingRouteHint, setLoadingRouteHint] = useState(false);
 
-  // UI chrome state
+  // UI chrome & Faz 4 multimodal / accessibility state
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [aiOpsOpen, setAiOpsOpen] = useState(false);
   const [badgeModalOpen, setBadgeModalOpen] = useState(false);
+  const [a11yMenuOpen, setA11yMenuOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [a11y, setA11y] = useState<AccessibilitySettings>(() => loadA11ySettings());
+  const [mapLayer, setMapLayer] = useState<MapLayerMode>('political');
+  const [physicalLayers, setPhysicalLayers] = useState<PhysicalLayersData>(() =>
+    getLocalPhysicalLayers()
+  );
+
+  // Sync Dyslexia / Colorblind attributes to <html> and persist settings
+  useEffect(() => {
+    applyA11yToDocument(a11y);
+    saveA11ySettings(a11y);
+  }, [a11y]);
 
   const provinceByPlate = useMemo(
     () => new Map(provinces.map((p) => [p.plate, p])),
@@ -151,17 +175,19 @@ export const App: React.FC = () => {
       const status = await initializeBackend();
       if (!active) return;
       setConnectionStatus(status);
-      const [provList, prof, tele, llm] = await Promise.all([
+      const [provList, prof, tele, llm, phys] = await Promise.all([
         fetchProvinces(),
         fetchStudentProfile(),
         fetchAiOpsTelemetry(),
         fetchLLMOpsStatus(),
+        fetchPhysicalLayers(),
       ]);
       if (!active) return;
       setProvinces(provList);
       setProfile(prof);
       setTelemetry(tele);
       setLlmops(llm);
+      setPhysicalLayers(phys);
       setConnectionStatus(getConnectionStatus());
     })();
     return () => {
@@ -218,6 +244,7 @@ export const App: React.FC = () => {
 
   const handleModeChange = (nextMode: GameMode) => {
     sound.playPop();
+    stopSpeaking();
     setMode(nextMode);
     setLastExploreBonus(0);
 
@@ -432,7 +459,13 @@ export const App: React.FC = () => {
     if (next) sound.playPop();
   };
 
+  const handleChangeMapLayer = (nextLayer: MapLayerMode) => {
+    sound.playPop();
+    setMapLayer(nextLayer);
+  };
+
   const handleResetSession = async () => {
+    stopSpeaking();
     const freshProfile = await resetStudentSession();
     setProfile(freshProfile);
     setSelectedPlate(null);
@@ -460,6 +493,11 @@ export const App: React.FC = () => {
         profile={profile}
         soundEnabled={soundEnabled}
         onToggleSound={handleToggleSound}
+        a11y={a11y}
+        onOpenA11yMenu={() => {
+          sound.playPop();
+          setA11yMenuOpen(true);
+        }}
         onOpenAiOps={() => {
           refreshAiOpsAll();
           setAiOpsOpen(true);
@@ -497,6 +535,10 @@ export const App: React.FC = () => {
               exploredPlates={profile.explored_plates}
               routeState={mode === 'neighbor_route' ? routeState : null}
               routeHintPlate={mode === 'neighbor_route' ? (routeHint?.hint_plate ?? null) : null}
+              mapLayer={mapLayer}
+              onChangeMapLayer={handleChangeMapLayer}
+              physicalLayers={physicalLayers}
+              a11y={a11y}
               onProvinceClick={(plate) => void handleProvinceClick(plate)}
             />
           </div>
@@ -508,6 +550,7 @@ export const App: React.FC = () => {
                 province={selectedProvince}
                 lastExploreBonus={lastExploreBonus}
                 exploredCount={profile.explored_plates.length}
+                a11y={a11y}
                 onStartQuizForProvince={handleStartQuizForProvince}
                 onRandomExplore={handleRandomExplore}
                 onStoryGenerated={refreshAiOpsAll}
@@ -520,6 +563,7 @@ export const App: React.FC = () => {
                 loadingRoute={loadingRoute}
                 loadingStep={loadingRouteStep}
                 loadingHint={loadingRouteHint}
+                a11y={a11y}
                 onChangeDifficulty={handleChangeRouteDifficulty}
                 onStartNewRoute={(diff) => void handleStartNewRoute(diff)}
                 onRequestHint={() => void handleRequestRouteHint()}
@@ -533,6 +577,7 @@ export const App: React.FC = () => {
                 loadingQuestion={loadingQuestion}
                 loadingAnswer={loadingAnswer}
                 loadingHint={loadingHint}
+                a11y={a11y}
                 onSelectOption={(optId) => void handleSelectOption(optId)}
                 onRequestHint={() => void handleRequestHint()}
                 onNextAdaptiveQuestion={() => void loadNextQuestion(mode)}
@@ -547,8 +592,17 @@ export const App: React.FC = () => {
           selectedRegion={selectedRegion}
           onSelectRegion={handleSelectRegion}
           exploredByRegion={exploredByRegion}
+          colorblindMode={a11y.colorblindMode}
         />
       </main>
+
+      {/* Faz 4: WCAG 2.1 AA+ Accessibility Quick-Menu Modal */}
+      <AccessibilityMenu
+        open={a11yMenuOpen}
+        onClose={() => setA11yMenuOpen(false)}
+        settings={a11y}
+        onChange={setA11y}
+      />
 
       {/* Anonymous Explorer Nickname & Classroom Code Modal */}
       <StudentBadgeModal

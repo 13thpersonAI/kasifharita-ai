@@ -1,4 +1,4 @@
-"""FastAPI entrypoint for KaşifHarita AI — Operasyonel Yapay Zekâ API (v0.3.0)."""
+"""FastAPI entrypoint for KaşifHarita AI — Operasyonel Yapay Zekâ API (v0.4.0)."""
 
 from __future__ import annotations
 
@@ -31,6 +31,7 @@ from app.models.schemas import (
     MicroStoryRequest,
     MicroStoryResponse,
     NextQuestionRequest,
+    PhysicalLayersResponse,
     PromptExperimentRequest,
     PromptExperimentResponse,
     PromptVariantStats,
@@ -46,7 +47,7 @@ from app.models.schemas import (
     StudentSessionRequest,
     TelemetryResponse,
 )
-from app.services.data_loader import ProvinceRepository
+from app.services.data_loader import ProvinceRepository, load_physical_layers
 from app.services.game_engine import GameEngine
 from app.services.route_engine import RouteEngine
 
@@ -60,6 +61,7 @@ def create_app(
 
     repo = ProvinceRepository(data_path=cfg.resolved_data_path)
     repo.load()
+    physical_layers = load_physical_layers(cfg.resolved_physical_layers_path)
 
     effective_db_url = database_url or cfg.resolved_database_url
     db = DatabaseManager(effective_db_url)
@@ -138,6 +140,7 @@ def create_app(
     app.state.settings = cfg
     app.state.db = db
     app.state.repository = repo
+    app.state.physical_layers = physical_layers
     app.state.telemetry = telemetry
     app.state.llmops = llmops
     app.state.ai_provider = ai_provider
@@ -169,6 +172,14 @@ def create_app(
         if province is None:
             raise HTTPException(status_code=404, detail=f"Plaka kodu {plate} bulunamadı.")
         return province
+
+    @app.get(
+        "/api/v1/physical-layers",
+        response_model=PhysicalLayersResponse,
+        tags=["Geography"],
+    )
+    def get_physical_layers() -> PhysicalLayersResponse:
+        return load_physical_layers(cfg.resolved_physical_layers_path)
 
     @app.post(
         "/api/v1/student/session",

@@ -14,6 +14,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import {
+  type AccessibilitySettings,
   type ConnectionStatus,
   type GameMode,
   MODE_CONFIG,
@@ -27,6 +28,8 @@ interface TopHudProps {
   profile: StudentProfile;
   soundEnabled: boolean;
   onToggleSound: () => void;
+  a11y: AccessibilitySettings;
+  onOpenA11yMenu: () => void;
   onOpenAiOps: () => void;
   onOpenBadgeModal: () => void;
   connectionStatus: ConnectionStatus;
@@ -47,10 +50,15 @@ export const TopHud: React.FC<TopHudProps> = ({
   profile,
   soundEnabled,
   onToggleSound,
+  a11y,
+  onOpenA11yMenu,
   onOpenAiOps,
   onOpenBadgeModal,
   connectionStatus,
 }) => {
+  const activeA11yCount =
+    Number(a11y.dyslexiaMode) + Number(a11y.colorblindMode) + Number(a11y.ttsAutoRead);
+  const hasActiveA11y = activeA11yCount > 0;
   return (
     <header className="sticky top-0 z-30 backdrop-blur-md bg-[#FFFDF7]/90 border-b-2 border-[#EFE8D8] print:hidden">
       <div className="max-w-[1440px] mx-auto px-3 sm:px-5 py-2.5 flex flex-col gap-2.5">
@@ -130,6 +138,27 @@ export const TopHud: React.FC<TopHudProps> = ({
               <Shuffle className="w-3.5 h-3.5 text-sky-500" />
               <span>{profile.explorer_rank}</span>
             </div>
+
+            {/* Accessibility Quick-Menu Trigger (WCAG 2.1 AA+) */}
+            <button
+              type="button"
+              onClick={onOpenA11yMenu}
+              aria-label="Erişilebilirlik ayarlarını aç"
+              title="Disleksi dostu mod, renk körlüğü paleti ve Türkçe sesli okuma"
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-2xl border-2 font-black text-xs sm:text-sm shadow-xs transition-all cursor-pointer active:scale-95 ${
+                hasActiveA11y
+                  ? 'bg-sky-100 border-sky-400 text-sky-950 ring-2 ring-sky-200/80 hover:bg-sky-200/80'
+                  : 'bg-white border-slate-200 text-slate-700 hover:border-sky-300 hover:bg-sky-50/70'
+              }`}
+            >
+              <span aria-hidden="true">♿</span>
+              <span>Erişilebilirlik</span>
+              {hasActiveA11y && (
+                <span className="px-1.5 py-0.2 rounded-full bg-sky-600 text-white text-[10px] font-black">
+                  {activeA11yCount}
+                </span>
+              )}
+            </button>
 
             {/* Sound Toggle */}
             <button

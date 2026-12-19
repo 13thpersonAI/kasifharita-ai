@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Award, CalendarCheck2, CheckCircle2, Medal, Sparkles, Star } from 'lucide-react';
+import { getRegionPalette } from '../services/a11y';
 import { type RegionId, REGIONS, type StudentProfile } from '../types/game';
 
 interface RegionPassportProps {
@@ -7,6 +8,7 @@ interface RegionPassportProps {
   selectedRegion: RegionId | 'all';
   onSelectRegion: (region: RegionId | 'all') => void;
   exploredByRegion: Record<RegionId, number>;
+  colorblindMode?: boolean;
 }
 
 type PassportTab = 'regions' | 'thematic' | 'quests';
@@ -16,6 +18,7 @@ export const RegionPassport: React.FC<RegionPassportProps> = ({
   selectedRegion,
   onSelectRegion,
   exploredByRegion,
+  colorblindMode = false,
 }) => {
   const [activeTab, setActiveTab] = useState<PassportTab>('regions');
   const badgeMap = new Map(profile.badges.map((b) => [b.region_id, b]));
@@ -153,6 +156,7 @@ export const RegionPassport: React.FC<RegionPassportProps> = ({
 
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
             {REGIONS.map((region) => {
+              const palette = getRegionPalette(region.id, colorblindMode);
               const badge = badgeMap.get(region.id);
               const masteryProb = badge?.mastery ?? profile.region_mastery[region.id] ?? 0.25;
               const mastery = Math.round(masteryProb * 100);
@@ -172,11 +176,11 @@ export const RegionPassport: React.FC<RegionPassportProps> = ({
                   onClick={() => onSelectRegion(isSelected ? 'all' : region.id)}
                   style={{
                     borderColor: isSelected
-                      ? region.color
+                      ? palette.stroke
                       : isMastered
-                        ? `${region.color}88`
+                        ? `${palette.color}AA`
                         : '#ECE5D5',
-                    backgroundColor: isSelected ? region.badgeBg : '#FFFFFF',
+                    backgroundColor: isSelected ? palette.badgeBg : '#FFFFFF',
                   }}
                   className={`relative text-left rounded-2xl p-3 border-2 transition-all cursor-pointer hover:shadow-md hover:-translate-y-0.5 flex flex-col gap-2 ${
                     isSelected ? 'shadow-sm' : ''
@@ -219,13 +223,13 @@ export const RegionPassport: React.FC<RegionPassportProps> = ({
                   <div className="space-y-1">
                     <div className="flex items-center justify-between text-[10px] font-extrabold text-slate-600">
                       <span>BKT P(L)</span>
-                      <span style={{ color: region.badgeText }}>%{mastery}</span>
+                      <span style={{ color: palette.badgeText }}>%{mastery}</span>
                     </div>
                     <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
                       <div
                         style={{
                           width: `${Math.min(100, Math.max(8, mastery))}%`,
-                          backgroundColor: region.color,
+                          backgroundColor: palette.color,
                         }}
                         className="h-full rounded-full transition-all duration-500"
                       />

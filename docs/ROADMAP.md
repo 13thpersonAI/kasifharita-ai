@@ -10,8 +10,8 @@ Bu belge, **Operasyonel Yapay Zekâ Dersi** kapsamında geliştirilen **KaşifHa
 flowchart LR
     F1["Faz 1 (v0.1.0)<br/>Temel Mimari & 81 İl MVP<br/>✅ Tamamlandı"] --> F2["Faz 2 (v0.2.0)<br/>Veri Kalıcılığı & Analitik<br/>✅ Tamamlandı"]
     F2 --> F3["Faz 3 (v0.3.0)<br/>Canlı LLMOps & RAG<br/>✅ Tamamlandı"]
-    F3 --> F4["Faz 4 (v0.4.0)<br/>Çok Modlu & Erişilebilirlik<br/>🔜 Sıradaki"]
-    F4 --> F5["Faz 5 (v0.5.0)<br/>AI Evals & Red-Teaming<br/>🗺️ Planlandı"]
+    F3 --> F4["Faz 4 (v0.4.0)<br/>Çok Modlu & Erişilebilirlik<br/>✅ Tamamlandı"]
+    F4 --> F5["Faz 5 (v0.5.0)<br/>AI Evals & Red-Teaming<br/>🔜 Sıradaki"]
     F5 --> F6["Faz 6 (v1.0.0)<br/>CI/CD, Gözlemlenebilirlik & Canlı Yayın<br/>🚀 Final"]
 ```
 
@@ -24,8 +24,8 @@ flowchart LR
 | **Faz 1** | `v0.1.0` | Temel Mimari, 81 İl Veri Seti & Deterministik MVP | 81/81 il veri doğrulama `%100`, `pytest` `23/23 PASS`, AI eval guardrail & anti-spoiler `%100`, çalışan FastAPI + React SVG harita. | ✅ Tamamlandı |
 | **Faz 2** | `v0.2.0` | Veri Kalıcılığı, Sınıf Analitiği & Komşuluk Oyunu | SQLite/PostgreSQL ORM kalıcılığı (`31/31 pytest`), yeniden başlatmada oturum kaybı `%0`, 81 illi BFS Komşu İl Rotası modu ve UTF-8-BOM CSV/PDF öğretmen raporu. | ✅ Tamamlandı |
 | **Faz 3** | `v0.3.0` | Canlı LLMOps, Grounded RAG & PromptOps | `v1` vs `v2` prompt A/B yönlendirici (`42/42 pytest`), MEB Grounded RAG doğrulama `%100`, anlamsal önbellek isabeti `%48.8`, devre kesici fallback `0.67 ms` (`< 50 ms`). | ✅ Tamamlandı |
-| **Faz 4** | `v0.4.0` | Çok Modlu (Multimodal) Öğrenme & Erişilebilirlik | Türkçe sesli anlatım (TTS), fiziki harita katmanı (`SB.4.3.5`), WCAG 2.1 AA kontrast & klavye erişimi, renk körlüğü paleti ve PWA skoru `≥ 90`. | 🔜 Sıradaki |
-| **Faz 5** | `v0.5.0` | AI Evals, Ateşman Okunabilirlik & Red-Teaming | Ateşman Türkçe Okunabilirlik skoru `≥ 70` (ilkokul 3.-4. sınıf düzeyi), red-team güvenlik testleri `%100 PASS`, BKT parametre kalibrasyonu ve Playwright E2E `%100`. | 🗺️ Planlandı |
+| **Faz 4** | `v0.4.0` | Çok Modlu (Multimodal) Öğrenme & Erişilebilirlik | Türkçe Web Speech TTS, 3 katmanlı harita (`Siyasi` / `Fiziki SB.4.3.5` / `İklim & Tarım`), Okabe-Ito renk körlüğü paleti, Lexend disleksi modu, tam klavye navigasyonu ve PWA (`46/46 pytest`). | ✅ Tamamlandı |
+| **Faz 5** | `v0.5.0` | AI Evals, Ateşman Okunabilirlik & Red-Teaming | Ateşman Türkçe Okunabilirlik skoru `≥ 70` (ilkokul 3.-4. sınıf düzeyi), red-team güvenlik testleri `%100 PASS`, BKT parametre kalibrasyonu ve Playwright E2E `%100`. | 🔜 Sıradaki |
 | **Faz 6** | `v1.0.0` | CI/CD, Üretim Gözlemlenebilirliği & Bulut Canlı Yayını | GitHub Actions yeşil CI kapısı, `/metrics` (P50/P95 gecikme `< 2 sn`, guardrail ihlal `< %1`), HTTPS canlı yayın URL'si ve final teknik raporu. | 🗺️ Planlandı |
 
 ---
@@ -61,11 +61,11 @@ flowchart LR
 
 ---
 
-### Faz 4 — Çok Modlu (Multimodal) Öğrenme & Erişilebilirlik (`v0.4.0`) 🎨🔊
+### Faz 4 — Çok Modlu (Multimodal) Öğrenme & Erişilebilirlik (`v0.4.0`) ✅
 
-- [ ] **Türkçe Sesli Anlatım (TTS):** İlkokul 3.-4. sınıf düzeyinde işitsel öğrenmeyi desteklemek için il kartları, sorular ve Kaşif Baykuş ipuçları için sesli okuma desteği.
-- [ ] **Fiziki Harita & Katman Geçişi:** Siyasi harita görünümüne ek olarak Türkiye'nin başlıca dağları, gölleri, akarsuları ve tarım/iklim bölgelerini gösteren etkileşimli fiziki katman (`SB.4.3.5`).
-- [ ] **Kapsayıcı Erişilebilirlik (WCAG 2.1 AA+):** Renk körlüğü dostu (Okabe-Ito tabanlı) harita paleti seçeneği, disleksi dostu yazı tipi/satır aralığı modu, tam klavye ile il seçimi ve tablet/mobil uyumlu PWA paketi.
+- [x] **Türkçe Sesli Anlatım (TTS):** `frontend/src/services/tts.ts` Web Speech API (`tr-TR`) sarmalayıcısı; il kartları, Kaşif Baykuş mikro-hikâyeleri, sorular, Sokratik ipuçları, rota görevleri ve fiziki harita bilgi kartları için sesli dinleme (`0.85x` yavaş çocuk hızı / `1.0x` normal + otomatik okuma seçeneği).
+- [x] **Fiziki Harita & Katman Geçişi (`SB.4.3.5`):** `data/turkey_physical_layers.json` + `GET /api/v1/physical-layers` (8 dağ, 6 göl, 6 akarsu, 7 iklim/tarım bölgesi); Siyasi, Fiziki (yükselti renklendirmesi + etkileşimli dağ/göl/akarsu katmanları) ve İklim & Tarım harita görünümleri.
+- [x] **Kapsayıcı Erişilebilirlik (WCAG 2.1 AA+) & PWA:** `AccessibilityMenu.tsx` üzerinden Okabe-Ito renk körlüğü dostu 7 bölge paleti, Lexend yazı tipli Disleksi Dostu Mod (`data-dyslexia="true"`), 81 ilde tam klavye navigasyonu + `/` hızlı il arama çubuğu, `manifest.webmanifest`, `sw.js` Service Worker ve SVG uygulama ikonları (`evals/validate_faz4_assets.py` `%100 PASS`).
 
 ---
 
