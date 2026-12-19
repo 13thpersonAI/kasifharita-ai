@@ -1,0 +1,27 @@
+{
+  "name": "KaşifHarita AI — Türkiye Coğrafya Atlası",
+  "short_name": "KaşifHarita AI",
+  "description": "İlkokul 3-4. sınıf öğrencileri için MEB uyumlu, yapay zekâ destekli etkileşimli 81 il Türkiye haritası coğrafya oyunu.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#FFFDF7",
+  "theme_color": "#0EA5E9",
+  "lang": "tr",
+  "orientation": "any",
+  "categories": ["education", "games", "kids"],
+  "icons": [
+    {
+      "src": "./icons/icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
