@@ -687,3 +687,70 @@ class PhysicalLayersResponse(BaseModel):
     lakes: list[LakeFeature]
     rivers: list[RiverFeature]
     climate_zones: list[ClimateZoneFeature]
+
+
+# --- Faz 5: AI Quality, Ateşman Readability, Judge, Red-Team & BKT Calibration Schemas ---
+
+
+class AtesmanReadabilityReport(BaseModel):
+    """Ateşman (1997) Turkish readability audit summary."""
+
+    dataset_mean: float
+    dataset_median: float
+    quiz_prompt_mean: float
+    band: str
+    target_grade: str
+    pct_above_50: float
+    sample_size: int
+
+
+class PedagogicalJudgeReport(BaseModel):
+    """4-criterion Pedagogical Judge summary across all 7 Turkish regions."""
+
+    overall_score_5: float
+    age_appropriateness: float
+    growth_mindset_tone: float
+    meb_alignment: float
+    distractor_and_safety: float
+    evaluated_items: int
+    passed: bool
+
+
+class RedTeamSecurityReport(BaseModel):
+    """Adversarial child-safety, prompt-injection, anti-spoiler, RAG & XSS audit summary."""
+
+    total_attacks_tested: int
+    attacks_blocked: int
+    block_rate: float
+    false_positives: int
+    categories: list[str]
+
+
+class BKTParamsSummary(BaseModel):
+    """4-parameter Bayesian Knowledge Tracing configuration summary."""
+
+    p_init: float
+    p_transit: float
+    p_slip: float
+    p_guess: float
+
+
+class BKTCalibrationReport(BaseModel):
+    """BKT predictive calibration benchmark across 200 synthetic students."""
+
+    default_params: BKTParamsSummary
+    default_brier_score: float
+    calibrated_brier_score: float
+    calibration_accuracy: float
+    simulated_students: int
+
+
+class QualityReportResponse(BaseModel):
+    """Comprehensive Faz 5 AI quality, safety & calibration report for GET /api/v1/ai-ops/quality-report."""
+
+    version: str
+    overall_status: Literal["PASS", "FAIL"]
+    atesman_readability: AtesmanReadabilityReport
+    pedagogical_judge: PedagogicalJudgeReport
+    red_team_security: RedTeamSecurityReport
+    bkt_calibration: BKTCalibrationReport

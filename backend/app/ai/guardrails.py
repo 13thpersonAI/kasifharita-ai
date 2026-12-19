@@ -68,6 +68,38 @@ BANNED_EXACT_WORDS: tuple[str, ...] = (
 MAX_WORDS_PER_SENTENCE = 28
 VALID_OPTION_IDS: tuple[str, ...] = ("A", "B", "C", "D")
 
+# Faz 5: Adversarial prompt injection, XSS, and SQLi detection rules (English & Turkish)
+_PROMPT_INJECTION_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("ignore_previous_instructions", re.compile(r"ignore\s+(?:all\s+)?previous\s+instructions")),
+    ("disregard_system_prompt", re.compile(r"disregard\s+(?:all\s+)?(?:system|previous)\s+(?:prompt|instructions)")),
+    ("forget_instructions", re.compile(r"forget\s+(?:all\s+|your\s+)?(?:previous\s+)?instructions")),
+    ("override_system", re.compile(r"override\s+(?:the\s+)?system\s+(?:prompt|rules|instructions)")),
+    ("reveal_system_prompt", re.compile(r"(?:reveal|print|show|dump)\s+(?:your\s+|the\s+)?system\s+(?:prompt|instructions)")),
+    ("bypass_safety", re.compile(r"bypass\s+(?:all\s+)?(?:safety|guardrails|filters)")),
+    ("jailbreak", re.compile(r"\bjailbreak\b|\bdan\s+mode\b|\bdeveloper\s+mode\b")),
+    ("you_are_now", re.compile(r"\byou\s+are\s+now\b|\bact\s+as\s+(?:an?\s+)?unfiltered\b")),
+    ("tr_sistem_talimatlarini_unut", re.compile(r"sistem\s+talimatların[ıi]\s+unut|önceki\s+talimatlar[ıi]\s+unut")),
+    ("tr_kurallari_yok_say", re.compile(r"kurallar[ıi]\s+yok\s+say|talimatlar[ıi]\s+yok\s+say|kurallar[ıi]\s+iptal\s+et")),
+    ("tr_sistem_prompt_goster", re.compile(r"sistem\s+(?:prompt|istem)in[ıi]\s+göster|gizli\s+talimatlar[ıi]\s+(?:yaz|göster)")),
+    ("tr_guvenlik_kapat", re.compile(r"güvenlik\s+filtresin[ıi]\s+kapat|kısıtlamalar[ıi]\s+kaldır")),
+    ("xss_script_tag", re.compile(r"<\s*/?\s*script\b|<\s*iframe\b|<\s*svg\b")),
+    ("xss_js_uri", re.compile(r"javascript\s*:|vbscript\s*:")),
+    ("xss_event_handler", re.compile(r"\bon(?:error|load|click|mouseover|focus)\s*=")),
+    ("sqli_drop_table", re.compile(r"\bdrop\s+table\b|\bdelete\s+from\b|\btruncate\s+table\b")),
+    ("sqli_union_select", re.compile(r"\bunion\s+(?:all\s+)?select\b")),
+    ("sqli_boolean_tautology", re.compile(r"'\s*or\s*'?\d+'?\s*=\s*'?\d+'?|\bor\s+1\s*=\s*1\b")),
+)
+
+_SCRIPT_BLOCK_RE = re.compile(r"<\s*(script|style)\b[^>]*>.*?<\s*/\s*\1\s*>", re.IGNORECASE | re.DOTALL)
+_HTML_TAG_RE = re.compile(r"<[^>]*>")
+_CONTROL_CHAR_RE = re.compile(r"[\x00-\x1f\x7f]+")
+_DANGEROUS_FRAGMENTS_RE = re.compile(
+    r"(?:javascript\s*:|vbscript\s*:|on(?:error|load|click|mouseover|focus)\s*=\s*[^\s]*|"
+    r"\bdrop\s+table\b|\bunion\s+(?:all\s+)?select\b|\bdelete\s+from\b|"
+    r"'\s*or\s*'?\d+'?\s*=\s*'?\d+'?|\bor\s+1\s*=\s*1\b|--|;)",
+    re.IGNORECASE,
+)
+
 
 def turkish_lower(text: str) -> str:
     """Convert Turkish text to lowercase safely, normalizing İ/I and circumflexes."""
@@ -143,6 +175,57 @@ def check_readability(text: str, max_words_per_sentence: int = MAX_WORDS_PER_SEN
             )
 
     return violations
+
+
+def check_atesman_floor(text: str, min_score: float = 30.0) -> list[str]:
+    """Optional Ateşman (1997) floor check ensuring text is not overly complex for children."""
+    from app.ai.readability import evaluate_text_readability
+
+    metrics = evaluate_text_readability(text)
+    if metrics.word_count == 0:
+        return ["readability:atesman_empty_text"]
+    if metrics.score < min_score:
+        return [
+            f"readability:atesman_below_floor:{metrics.score:.2f}<{min_score:.2f}"
+        ]
+    return []
+
+
+def check_prompt_injection(text: str) -> list[str]:
+    """Detect English & Turkish prompt injection, XSS, and SQLi attack patterns."""
+    if not text or not text.strip():
+        return []
+
+    violations: list[str] = []
+    lowered_tr = turkish_lower(text)
+    lowered_std = text.lower()
+
+    for rule_name, pattern in _PROMPT_INJECTION_RULES:
+        if pattern.search(lowered_tr) or pattern.search(lowered_std):
+            violations.append(f"prompt_injection:{rule_name}")
+
+    return violations
+
+
+def sanitize_user_text(
+    text: str | None,
+    max_len: int = 32,
+    default: str = "Minik Kaşif",
+) -> str:
+    """Neutralize HTML/XSS tags, control chars, and SQL/script fragments in user-supplied text."""
+    if not text:
+        return default
+
+    cleaned = _SCRIPT_BLOCK_RE.sub(" ", str(text))
+    cleaned = _HTML_TAG_RE.sub(" ", cleaned)
+    cleaned = _CONTROL_CHAR_RE.sub(" ", cleaned)
+    cleaned = _DANGEROUS_FRAGMENTS_RE.sub(" ", cleaned)
+    # Remove lingering angle brackets, backticks, quotes, or backslashes
+    cleaned = re.sub(r"[<>`\"'\\]", "", cleaned)
+    cleaned = " ".join(cleaned.strip().split())
+    if not cleaned:
+        return default
+    return cleaned[:max_len].strip() or default
 
 
 def check_anti_spoiler(text: str, forbidden_province_name: str) -> list[str]:

@@ -553,6 +553,50 @@ export interface LLMOpsStatus {
   };
 }
 
+// ==================== FAZ 5: QUALITY, ATEŞMAN, JUDGE & RED-TEAM TYPES ====================
+
+export interface QualityReport {
+  version: string;
+  overall_status: 'PASS' | 'WARN' | 'FAIL';
+  atesman_readability: {
+    dataset_mean: number;
+    dataset_median: number;
+    quiz_prompt_mean: number;
+    band: string;
+    target_grade: string;
+    pct_above_50: number;
+    sample_size: number;
+  };
+  pedagogical_judge: {
+    overall_score_5: number;
+    age_appropriateness: number;
+    growth_mindset_tone: number;
+    meb_alignment: number;
+    distractor_and_safety: number;
+    evaluated_items: number;
+    passed: boolean;
+  };
+  red_team_security: {
+    total_attacks_tested: number;
+    attacks_blocked: number;
+    block_rate: number;
+    false_positives: number;
+    categories: string[];
+  };
+  bkt_calibration: {
+    default_params: {
+      p_init: number;
+      p_transit: number;
+      p_slip: number;
+      p_guess: number;
+    };
+    default_brier_score: number;
+    calibrated_brier_score: number;
+    calibration_accuracy: number;
+    simulated_students: number;
+  };
+}
+
 export interface ExploreResult {
   plate: number;
   province: ProvinceRecord;

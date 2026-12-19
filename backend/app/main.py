@@ -1,8 +1,10 @@
-"""FastAPI entrypoint for KaşifHarita AI — Operasyonel Yapay Zekâ API (v0.4.0)."""
+"""FastAPI entrypoint for KaşifHarita AI — Operasyonel Yapay Zekâ API (v0.5.0)."""
 
 from __future__ import annotations
 
-from fastapi import FastAPI, HTTPException, Path as FastAPIPath
+import threading
+
+from fastapi import FastAPI, HTTPException, Path as FastAPIPath, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 
@@ -11,6 +13,7 @@ from app.ai.llmops import (
     LLMOpsManager,
     SemanticPromptCache,
     TokenBudgetAndRateLimiter,
+    build_quality_report,
 )
 from app.ai.prompt_registry import PromptABRouter, default_prompt_registry
 from app.ai.providers import build_ai_provider
@@ -37,6 +40,7 @@ from app.models.schemas import (
     PromptVariantStats,
     ProvinceInfo,
     ProvincesResponse,
+    QualityReportResponse,
     QuestionResponse,
     RouteHintRequest,
     RouteHintResponse,
@@ -146,6 +150,8 @@ def create_app(
     app.state.ai_provider = ai_provider
     app.state.game_engine = engine
     app.state.route_engine = route_engine
+    app.state.quality_report_cache = None
+    quality_report_lock = threading.Lock()
 
     @app.get("/api/v1/health", response_model=HealthResponse, tags=["System"])
     def health() -> HealthResponse:
@@ -423,6 +429,26 @@ def create_app(
             status="ok",
             llmops=full_status,
         )
+
+    @app.get(
+        "/api/v1/ai-ops/quality-report",
+        response_model=QualityReportResponse,
+        tags=["AIOps"],
+    )
+    def ai_ops_quality_report(
+        refresh: bool = Query(
+            default=False,
+            description="True verilirse Ateşman, Pedagojik Yargıç, Red-Team ve BKT kalibrasyonu canlı yenilenir.",
+        )
+    ) -> QualityReportResponse:
+        with quality_report_lock:
+            if refresh or app.state.quality_report_cache is None:
+                app.state.quality_report_cache = build_quality_report(
+                    repo=repo,
+                    game_engine=engine,
+                    version=cfg.APP_VERSION,
+                )
+            return app.state.quality_report_cache
 
     return app
 

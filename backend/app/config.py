@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     )
 
     APP_NAME: str = "KaşifHarita AI — Operasyonel Yapay Zekâ API"
-    APP_VERSION: str = "0.4.0"
+    APP_VERSION: str = "0.5.0"
 
     # AI Provider settings
     GEMINI_API_KEY: str = ""

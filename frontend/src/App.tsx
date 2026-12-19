@@ -21,6 +21,7 @@ import {
   fetchLLMOpsStatus,
   fetchPhysicalLayers,
   fetchProvinces,
+  fetchQualityReport,
   fetchStudentProfile,
   getConnectionStatus,
   getLocalPhysicalLayers,
@@ -49,6 +50,7 @@ import {
   type OptionId,
   type PhysicalLayersData,
   type ProvinceRecord,
+  type QualityReport,
   type QuestionItem,
   type QuizMode,
   type RegionId,
@@ -79,6 +81,7 @@ export const App: React.FC = () => {
   );
   const [telemetry, setTelemetry] = useState<TelemetrySnapshot>(INITIAL_TELEMETRY);
   const [llmops, setLlmops] = useState<LLMOpsStatus>(() => localEngine.getLLMOpsStatus());
+  const [qualityReport, setQualityReport] = useState<QualityReport | null>(null);
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>(() =>
     getConnectionStatus()
   );
@@ -161,6 +164,11 @@ export const App: React.FC = () => {
   const refreshLLMOps = useCallback(async () => {
     const status = await fetchLLMOpsStatus();
     setLlmops(status);
+  }, []);
+
+  const refreshQualityReport = useCallback(async (refresh = false) => {
+    const report = await fetchQualityReport(refresh);
+    setQualityReport(report);
   }, []);
 
   const refreshAiOpsAll = useCallback(() => {
@@ -500,6 +508,7 @@ export const App: React.FC = () => {
         }}
         onOpenAiOps={() => {
           refreshAiOpsAll();
+          void refreshQualityReport(false);
           setAiOpsOpen(true);
         }}
         onOpenBadgeModal={() => {
@@ -621,10 +630,12 @@ export const App: React.FC = () => {
         profile={profile}
         telemetry={telemetry}
         llmops={llmops}
+        qualityReport={qualityReport}
         onLLMOpsChange={setLlmops}
         onResetSession={handleResetSession}
         onRefreshTelemetry={refreshTelemetry}
         onRefreshLLMOps={refreshLLMOps}
+        onRefreshQualityReport={refreshQualityReport}
       />
     </div>
   );
