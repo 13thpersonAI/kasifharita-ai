@@ -19,6 +19,7 @@ import {
   type PromptABMode,
   type PromptVariantStats,
   type ProvinceRecord,
+  type QualityReport,
   type QuestionItem,
   type QuizMode,
   type RegionBadgeStatus,
@@ -1337,4 +1338,103 @@ export async function fetchPhysicalLayers(): Promise<PhysicalLayersData> {
     }
   }
   return LOCAL_PHYSICAL_LAYERS;
+}
+
+// ==================== FAZ 5: QUALITY, ATEŞMAN, JUDGE & RED-TEAM ====================
+
+function normalizeQualityReport(raw: Record<string, unknown>): QualityReport {
+  const fallback = localEngine.getQualityReport();
+  const atesman = (raw.atesman_readability as Record<string, unknown> | undefined) ?? {};
+  const judge = (raw.pedagogical_judge as Record<string, unknown> | undefined) ?? {};
+  const redTeam = (raw.red_team_security as Record<string, unknown> | undefined) ?? {};
+  const bkt = (raw.bkt_calibration as Record<string, unknown> | undefined) ?? {};
+  const bktParams = (bkt.default_params as Record<string, unknown> | undefined) ?? {};
+
+  const statusRaw = String(raw.overall_status ?? fallback.overall_status).toUpperCase();
+  const overallStatus: 'PASS' | 'WARN' | 'FAIL' =
+    statusRaw === 'FAIL' || statusRaw === 'WARN' ? statusRaw : 'PASS';
+
+  return {
+    version: String(raw.version ?? fallback.version),
+    overall_status: overallStatus,
+    atesman_readability: {
+      dataset_mean: Number(atesman.dataset_mean ?? fallback.atesman_readability.dataset_mean),
+      dataset_median: Number(atesman.dataset_median ?? fallback.atesman_readability.dataset_median),
+      quiz_prompt_mean: Number(
+        atesman.quiz_prompt_mean ?? fallback.atesman_readability.quiz_prompt_mean
+      ),
+      band: String(atesman.band ?? fallback.atesman_readability.band),
+      target_grade: String(atesman.target_grade ?? fallback.atesman_readability.target_grade),
+      pct_above_50: Number(atesman.pct_above_50 ?? fallback.atesman_readability.pct_above_50),
+      sample_size: Number(atesman.sample_size ?? fallback.atesman_readability.sample_size),
+    },
+    pedagogical_judge: {
+      overall_score_5: Number(judge.overall_score_5 ?? fallback.pedagogical_judge.overall_score_5),
+      age_appropriateness: Number(
+        judge.age_appropriateness ?? fallback.pedagogical_judge.age_appropriateness
+      ),
+      growth_mindset_tone: Number(
+        judge.growth_mindset_tone ?? fallback.pedagogical_judge.growth_mindset_tone
+      ),
+      meb_alignment: Number(judge.meb_alignment ?? fallback.pedagogical_judge.meb_alignment),
+      distractor_and_safety: Number(
+        judge.distractor_and_safety ?? fallback.pedagogical_judge.distractor_and_safety
+      ),
+      evaluated_items: Number(judge.evaluated_items ?? fallback.pedagogical_judge.evaluated_items),
+      passed: Boolean(judge.passed ?? fallback.pedagogical_judge.passed),
+    },
+    red_team_security: {
+      total_attacks_tested: Number(
+        redTeam.total_attacks_tested ?? fallback.red_team_security.total_attacks_tested
+      ),
+      attacks_blocked: Number(
+        redTeam.attacks_blocked ?? fallback.red_team_security.attacks_blocked
+      ),
+      block_rate: Number(redTeam.block_rate ?? fallback.red_team_security.block_rate),
+      false_positives: Number(
+        redTeam.false_positives ?? fallback.red_team_security.false_positives
+      ),
+      categories: Array.isArray(redTeam.categories)
+        ? (redTeam.categories as unknown[]).map(String)
+        : fallback.red_team_security.categories,
+    },
+    bkt_calibration: {
+      default_params: {
+        p_init: Number(bktParams.p_init ?? fallback.bkt_calibration.default_params.p_init),
+        p_transit: Number(bktParams.p_transit ?? fallback.bkt_calibration.default_params.p_transit),
+        p_slip: Number(bktParams.p_slip ?? fallback.bkt_calibration.default_params.p_slip),
+        p_guess: Number(bktParams.p_guess ?? fallback.bkt_calibration.default_params.p_guess),
+      },
+      default_brier_score: Number(
+        bkt.default_brier_score ?? fallback.bkt_calibration.default_brier_score
+      ),
+      calibrated_brier_score: Number(
+        bkt.calibrated_brier_score ?? fallback.bkt_calibration.calibrated_brier_score
+      ),
+      calibration_accuracy: Number(
+        bkt.calibration_accuracy ?? fallback.bkt_calibration.calibration_accuracy
+      ),
+      simulated_students: Number(
+        bkt.simulated_students ?? fallback.bkt_calibration.simulated_students
+      ),
+    },
+  };
+}
+
+export async function fetchQualityReport(refresh = false): Promise<QualityReport> {
+  if (connectionState.mode === 'live') {
+    try {
+      const data = await fetchJson<Record<string, unknown>>(
+        `/ai-ops/quality-report${refresh ? '?refresh=true' : ''}`,
+        { method: 'GET' },
+        refresh ? 10000 : 5000
+      );
+      if (data && typeof data === 'object') {
+        return normalizeQualityReport(data);
+      }
+    } catch {
+      // Seamless fallback to offline Ateşman & Quality Scorecard calculator
+    }
+  }
+  return localEngine.getQualityReport();
 }

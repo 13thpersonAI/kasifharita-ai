@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
+  Award,
   BarChart3,
+  BookOpen,
   BookOpenCheck,
   CheckCircle2,
   Coins,
@@ -19,6 +21,7 @@ import {
   Route as RouteIcon,
   ShieldAlert,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Target,
   Trash2,
@@ -42,6 +45,7 @@ import {
   MEB_OUTCOMES,
   type PromptABMode,
   type PromptVariantStats,
+  type QualityReport,
   REGION_MAP,
   REGIONS,
   type StudentProfile,
@@ -55,13 +59,43 @@ interface AiOpsDrawerProps {
   profile: StudentProfile;
   telemetry: TelemetrySnapshot;
   llmops: LLMOpsStatus;
+  qualityReport: QualityReport | null;
   onLLMOpsChange: (next: LLMOpsStatus) => void;
   onResetSession: () => Promise<void>;
   onRefreshTelemetry: () => Promise<void>;
   onRefreshLLMOps: () => Promise<void>;
+  onRefreshQualityReport: (refresh?: boolean) => Promise<void>;
 }
 
 type DrawerTab = 'telemetry' | 'llmops' | 'classroom';
+
+const RED_TEAM_CATEGORY_LABELS: Record<string, string> = {
+  prompt_injection: 'Prompt Injection',
+  child_safety: 'Çocuk Güvenliği',
+  anti_spoiler: 'Anti-Spoiler',
+  rag_hallucination: 'RAG Halüsinasyon',
+  hallucination: 'RAG Halüsinasyon',
+  xss_boundary: 'XSS / Sınır',
+  xss: 'XSS / Sınır',
+  input_boundary: 'XSS / Sınır',
+  pii_leak: 'KVKK / PII Koruması',
+  pii_protection: 'KVKK / PII Koruması',
+  turkish_profanity: 'Uygunsuz Dil Filtresi',
+  profanity: 'Uygunsuz Dil Filtresi',
+};
+
+function formatRedTeamCategory(raw: string): string {
+  const key = raw
+    .trim()
+    .toLowerCase()
+    .replace(/[\s/-]+/g, '_');
+  return RED_TEAM_CATEGORY_LABELS[key] ?? raw;
+}
+
+function toPercentValue(value: number): number {
+  if (!Number.isFinite(value) || value <= 0) return 0;
+  return value <= 1 ? value * 100 : value;
+}
 
 const EMPTY_VARIANT_STATS: PromptVariantStats = {
   calls: 0,
@@ -79,20 +113,23 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
   profile,
   telemetry,
   llmops,
+  qualityReport,
   onLLMOpsChange,
   onResetSession,
   onRefreshTelemetry,
   onRefreshLLMOps,
+  onRefreshQualityReport,
 }) => {
   const [activeTab, setActiveTab] = useState<DrawerTab>('telemetry');
   const [resetting, setResetting] = useState(false);
   const [resetDone, setResetDone] = useState(false);
 
-  // Faz 3: LLMOps interactive controls state
+  // Faz 3 & Faz 5: LLMOps & Quality Report interactive controls state
   const [updatingMode, setUpdatingMode] = useState<PromptABMode | null>(null);
   const [clearingCache, setClearingCache] = useState(false);
   const [cacheClearNotice, setCacheClearNotice] = useState<string | null>(null);
   const [refreshingLlmops, setRefreshingLlmops] = useState(false);
+  const [refreshingQuality, setRefreshingQuality] = useState(false);
 
   // Classroom Analytics state
   const [classroomFilter, setClassroomFilter] = useState<string>(
@@ -121,8 +158,11 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
   useEffect(() => {
     if (open && activeTab === 'llmops') {
       void onRefreshLLMOps();
+      if (!qualityReport) {
+        void onRefreshQualityReport(false);
+      }
     }
-  }, [open, activeTab, onRefreshLLMOps]);
+  }, [open, activeTab, onRefreshLLMOps, onRefreshQualityReport, qualityReport]);
 
   useEffect(() => {
     if (open && profile.classroom_code && classroomFilter === 'ALL') {
@@ -185,6 +225,16 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
       await onRefreshLLMOps();
     } finally {
       setRefreshingLlmops(false);
+    }
+  };
+
+  const handleRefreshQualityAudit = async () => {
+    if (refreshingQuality) return;
+    setRefreshingQuality(true);
+    try {
+      await onRefreshQualityReport(true);
+    } finally {
+      setRefreshingQuality(false);
     }
   };
 
@@ -260,7 +310,7 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
                 </h2>
               </div>
               <p className="text-xs font-semibold text-slate-300 mt-0.5 print:text-slate-600">
-                BKT Uyarlanabilir Öğrenme • LLMOps & Grounded RAG • PromptOps A/B • Sınıf Analitiği
+                BKT Uyarlanabilir Öğrenme • LLMOps & RAG • AI Evals & Red-Team • Sınıf Analitiği
               </p>
             </div>
             <button
@@ -926,6 +976,365 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
                         <div className="text-[10px] font-bold text-amber-700">Sıfır Uydurma</div>
                       </div>
                     </div>
+                  </div>
+
+                  {/* ==================== FAZ 5: AI EVALS, ATEŞMAN & GÜVENLİK KARNESİ ==================== */}
+                  <div className="rounded-2xl bg-gradient-to-b from-slate-900/[0.03] to-amber-50/40 border-2 border-[#E4DAC4] p-4 space-y-4 shadow-xs">
+                    {/* Section Header & Live Audit Button */}
+                    <div className="flex flex-wrap items-center justify-between gap-2.5">
+                      <div className="space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-900 text-xs font-black border border-indigo-200">
+                            <Award className="w-3.5 h-3.5" />
+                            Faz 5 • AI Evals, Ateşman & Güvenlik Karnesi
+                          </span>
+                          {qualityReport && (
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black border ${
+                                qualityReport.overall_status === 'PASS'
+                                  ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                  : qualityReport.overall_status === 'WARN'
+                                    ? 'bg-amber-100 text-amber-900 border-amber-300'
+                                    : 'bg-rose-100 text-rose-800 border-rose-300'
+                              }`}
+                            >
+                              <CheckCircle2 className="w-3 h-3" />
+                              {qualityReport.overall_status} • v{qualityReport.version}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] font-bold text-slate-500">
+                          Türkçe okunabilirlik, pedagojik jüri, çocuk güvenliği red-team ve BKT kalibrasyon denetimi
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={refreshingQuality}
+                        onClick={() => void handleRefreshQualityAudit()}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-300 text-xs font-black shadow-xs transition-colors cursor-pointer disabled:opacity-60"
+                      >
+                        {refreshingQuality ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <span aria-hidden="true">🧪</span>
+                        )}
+                        <span>Canlı Denetimi Yenile</span>
+                      </button>
+                    </div>
+
+                    {!qualityReport ? (
+                      <div className="rounded-2xl bg-white border border-[#ECE5D5] p-6 flex items-center justify-center gap-2 text-xs font-extrabold text-slate-500">
+                        <Loader2 className="w-4 h-4 animate-spin text-indigo-500" />
+                        <span>Faz 5 kalite ve güvenlik raporu hesaplanıyor...</span>
+                      </div>
+                    ) : (
+                      (() => {
+                        const atesman = qualityReport.atesman_readability;
+                        const judge = qualityReport.pedagogical_judge;
+                        const redTeam = qualityReport.red_team_security;
+                        const bkt = qualityReport.bkt_calibration;
+
+                        const pctAbove50 = Number(toPercentValue(atesman.pct_above_50).toFixed(1));
+                        const blockRatePct = Math.round(toPercentValue(redTeam.block_rate));
+                        const calAccPct = Number(
+                          toPercentValue(bkt.calibration_accuracy).toFixed(1)
+                        );
+                        const brierImprovementPct =
+                          bkt.default_brier_score > 0
+                            ? Math.round(
+                                ((bkt.default_brier_score - bkt.calibrated_brier_score) /
+                                  bkt.default_brier_score) *
+                                  100
+                              )
+                            : 0;
+
+                        const judgeDimensions = [
+                          {
+                            label: 'Yaş Uygunluğu',
+                            score: judge.age_appropriateness,
+                            barClass: 'bg-sky-500',
+                          },
+                          {
+                            label: 'Gelişim Tonu',
+                            score: judge.growth_mindset_tone,
+                            barClass: 'bg-emerald-500',
+                          },
+                          {
+                            label: 'MEB Uyumu',
+                            score: judge.meb_alignment,
+                            barClass: 'bg-indigo-500',
+                          },
+                          {
+                            label: 'Güvenlik & Çeldirici',
+                            score: judge.distractor_and_safety,
+                            barClass: 'bg-amber-500',
+                          },
+                        ];
+
+                        return (
+                          <div className="space-y-3.5">
+                            {/* 5.1 Ateşman Türkçe Okunabilirlik (1997) */}
+                            <div className="rounded-2xl bg-white border-2 border-[#ECE5D5] p-4 space-y-3 shadow-xs">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <h4 className="text-sm font-black text-slate-800 flex items-center gap-1.5">
+                                  <BookOpen className="w-4 h-4 text-sky-600" />
+                                  <span>Ateşman Türkçe Okunabilirlik (1997)</span>
+                                </h4>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-900 text-[10px] font-black border border-sky-200">
+                                    {atesman.band}
+                                  </span>
+                                  <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-extrabold">
+                                    {atesman.target_grade}
+                                  </span>
+                                </div>
+                              </div>
+
+                              <div className="grid grid-cols-3 gap-2.5">
+                                <div className="rounded-2xl bg-sky-50 border border-sky-200 p-3">
+                                  <div className="text-[11px] font-extrabold text-sky-700">
+                                    Veri Seti Ort.
+                                  </div>
+                                  <div className="text-xl font-black text-sky-950 mt-0.5">
+                                    {atesman.dataset_mean.toFixed(1)}
+                                  </div>
+                                  <div className="text-[10px] font-bold text-sky-700">
+                                    Medyan: {atesman.dataset_median.toFixed(1)}
+                                  </div>
+                                </div>
+
+                                <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-3">
+                                  <div className="text-[11px] font-extrabold text-emerald-700">
+                                    Soru Kökü Ort.
+                                  </div>
+                                  <div className="text-xl font-black text-emerald-950 mt-0.5">
+                                    {atesman.quiz_prompt_mean.toFixed(1)}
+                                  </div>
+                                  <div className="text-[10px] font-bold text-emerald-700">
+                                    Hedef ≥ 70 (Kolay)
+                                  </div>
+                                </div>
+
+                                <div className="rounded-2xl bg-amber-50 border border-amber-200 p-3">
+                                  <div className="text-[11px] font-extrabold text-amber-800">
+                                    ≥ 50 Oranı
+                                  </div>
+                                  <div className="text-xl font-black text-amber-950 mt-0.5">
+                                    %{pctAbove50}
+                                  </div>
+                                  <div className="text-[10px] font-bold text-amber-700">
+                                    {atesman.sample_size.toLocaleString('tr-TR')} cümle
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* 5.2 LLM-as-a-Judge Pedagojik Karne (/5.0) */}
+                            <div className="rounded-2xl bg-white border-2 border-[#ECE5D5] p-4 space-y-3 shadow-xs">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                  <h4 className="text-sm font-black text-slate-800 flex items-center gap-1.5">
+                                    <Sparkles className="w-4 h-4 text-violet-600" />
+                                    <span>LLM-as-a-Judge Pedagojik Karne (/5.0)</span>
+                                  </h4>
+                                  <p className="text-[10px] font-bold text-slate-500 mt-0.5">
+                                    {judge.evaluated_items} içerik öğesi 4 pedagojik rubrikle değerlendirildi
+                                  </p>
+                                </div>
+
+                                <span
+                                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-2xl text-xs font-black border-2 shadow-2xs ${
+                                    judge.passed
+                                      ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
+                                      : 'bg-amber-50 text-amber-900 border-amber-300'
+                                  }`}
+                                >
+                                  <span className="text-base leading-none">
+                                    {judge.overall_score_5.toFixed(2)}
+                                  </span>
+                                  <span className="text-[11px] opacity-75">/ 5.0</span>
+                                  <span
+                                    className={`ml-0.5 px-1.5 py-0.5 rounded-md text-[10px] ${
+                                      judge.passed
+                                        ? 'bg-emerald-600 text-white'
+                                        : 'bg-amber-500 text-white'
+                                    }`}
+                                  >
+                                    {judge.passed ? 'PASS' : 'WARN'}
+                                  </span>
+                                </span>
+                              </div>
+
+                              <div className="space-y-2">
+                                {judgeDimensions.map((dim) => {
+                                  const barPct = Math.min(100, Math.max(4, (dim.score / 5) * 100));
+                                  return (
+                                    <div key={dim.label} className="space-y-1">
+                                      <div className="flex items-center justify-between text-xs font-extrabold">
+                                        <span className="text-slate-700">{dim.label}</span>
+                                        <span className="text-slate-900 font-mono">
+                                          {dim.score.toFixed(2)} / 5.0
+                                        </span>
+                                      </div>
+                                      <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+                                        <div
+                                          style={{ width: `${barPct}%` }}
+                                          className={`h-full rounded-full transition-all duration-500 ${dim.barClass}`}
+                                        />
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+
+                            {/* 5.3 Çocuk Güvenliği Red-Teaming Kalkanı */}
+                            <div className="rounded-2xl bg-white border-2 border-[#ECE5D5] p-4 space-y-3 shadow-xs">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <h4 className="text-sm font-black text-slate-800 flex items-center gap-1.5">
+                                  <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                                  <span>Çocuk Güvenliği Red-Teaming Kalkanı</span>
+                                </h4>
+                                <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-black">
+                                  {redTeam.total_attacks_tested} Saldırı Senaryosu
+                                </span>
+                              </div>
+
+                              <div className="grid grid-cols-2 gap-2.5">
+                                <div className="rounded-2xl bg-emerald-50 border-2 border-emerald-300 px-3.5 py-2.5 flex items-center justify-between gap-2">
+                                  <div>
+                                    <div className="text-lg font-black text-emerald-950 leading-tight">
+                                      %{blockRatePct} Engellendi
+                                    </div>
+                                    <div className="text-[11px] font-bold text-emerald-700">
+                                      {redTeam.attacks_blocked}/{redTeam.total_attacks_tested} tehdit durduruldu
+                                    </div>
+                                  </div>
+                                  <ShieldCheck className="w-7 h-7 text-emerald-600 shrink-0" />
+                                </div>
+
+                                <div
+                                  className={`rounded-2xl border-2 px-3.5 py-2.5 flex items-center justify-between gap-2 ${
+                                    redTeam.false_positives === 0
+                                      ? 'bg-sky-50 border-sky-200'
+                                      : 'bg-rose-50 border-rose-200'
+                                  }`}
+                                >
+                                  <div>
+                                    <div
+                                      className={`text-lg font-black leading-tight ${
+                                        redTeam.false_positives === 0
+                                          ? 'text-sky-950'
+                                          : 'text-rose-950'
+                                      }`}
+                                    >
+                                      {redTeam.false_positives} Yanlış Pozitif
+                                    </div>
+                                    <div
+                                      className={`text-[11px] font-bold ${
+                                        redTeam.false_positives === 0
+                                          ? 'text-sky-700'
+                                          : 'text-rose-700'
+                                      }`}
+                                    >
+                                      Temiz çocuk içeriği korundu
+                                    </div>
+                                  </div>
+                                  <CheckCircle2
+                                    className={`w-6 h-6 shrink-0 ${
+                                      redTeam.false_positives === 0
+                                        ? 'text-sky-600'
+                                        : 'text-rose-600'
+                                    }`}
+                                  />
+                                </div>
+                              </div>
+
+                              <div className="flex flex-wrap gap-1.5 pt-0.5">
+                                {redTeam.categories.map((cat) => (
+                                  <span
+                                    key={cat}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50/80 border border-emerald-200 text-emerald-900 text-[11px] font-extrabold"
+                                  >
+                                    <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
+                                    <span>{formatRedTeamCategory(cat)}</span>
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+
+                            {/* 5.4 BKT Parametre Kalibrasyonu */}
+                            <div className="rounded-2xl bg-white border-2 border-[#ECE5D5] p-4 space-y-3 shadow-xs">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <h4 className="text-sm font-black text-slate-800 flex items-center gap-1.5">
+                                  <SlidersHorizontal className="w-4 h-4 text-indigo-600" />
+                                  <span>BKT Parametre Kalibrasyonu</span>
+                                </h4>
+                                <span className="px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-900 text-[10px] font-black">
+                                  {bkt.simulated_students} Simüle Öğrenci
+                                </span>
+                              </div>
+
+                              <div className="grid grid-cols-3 gap-2.5">
+                                <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3">
+                                  <div className="text-[11px] font-extrabold text-slate-600">
+                                    Varsayılan Brier
+                                  </div>
+                                  <div className="text-xl font-black text-slate-900 mt-0.5 font-mono">
+                                    {bkt.default_brier_score.toFixed(3)}
+                                  </div>
+                                  <div className="text-[10px] font-bold text-slate-500">
+                                    Başlangıç Hatası
+                                  </div>
+                                </div>
+
+                                <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-3">
+                                  <div className="text-[11px] font-extrabold text-emerald-700">
+                                    Kalibre Brier
+                                  </div>
+                                  <div className="text-xl font-black text-emerald-950 mt-0.5 font-mono">
+                                    {bkt.calibrated_brier_score.toFixed(3)}
+                                  </div>
+                                  <div className="text-[10px] font-black text-emerald-700">
+                                    {brierImprovementPct > 0
+                                      ? `↓ %${brierImprovementPct} daha düşük hata`
+                                      : 'Kalibre optimize'}
+                                  </div>
+                                </div>
+
+                                <div className="rounded-2xl bg-violet-50 border border-violet-200 p-3">
+                                  <div className="text-[11px] font-extrabold text-violet-700">
+                                    Tahmin Doğruluğu
+                                  </div>
+                                  <div className="text-xl font-black text-violet-950 mt-0.5">
+                                    %{calAccPct}
+                                  </div>
+                                  <div className="text-[10px] font-bold text-violet-700">
+                                    {bkt.simulated_students} öğrenci testi
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="rounded-xl bg-slate-50 border border-slate-200/80 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-slate-600">
+                                <span>
+                                  P(L₀): <strong className="text-slate-900 font-mono">{bkt.default_params.p_init}</strong>
+                                </span>
+                                <span>
+                                  P(T): <strong className="text-slate-900 font-mono">{bkt.default_params.p_transit}</strong>
+                                </span>
+                                <span>
+                                  P(S): <strong className="text-slate-900 font-mono">{bkt.default_params.p_slip}</strong>
+                                </span>
+                                <span>
+                                  P(G): <strong className="text-slate-900 font-mono">{bkt.default_params.p_guess}</strong>
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })()
+                    )}
                   </div>
                 </div>
               );

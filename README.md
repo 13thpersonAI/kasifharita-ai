@@ -88,8 +88,11 @@ Tüm metrikler depo içindeki doğrulama betikleri çalıştırılarak gerçek k
 | Doğrulama Katmanı | Komut | Ölçülen Sonuç | SLA / Hedef | Durum |
 | :--- | :--- | :--- | :---: | :---: |
 | **81 İl Veri Seti Doğrulaması** | `python evals/validate_dataset.py` | `81/81` il · `7` bölge · `486/486` benzersiz özellik · `891` cümle (maks. `19` kelime) · `0` hata / `0` uyarı | `0` hata | ✅ PASS |
-| **Backend Birim & API Testleri** | `pytest backend/tests -v` | **`46 / 46`** test geçti *(kalıcılık, rota, analitik, RAG, LLMOps, fiziki katman dahil)* | `%100` | ✅ PASS |
+| **Backend Birim, Güvenlik & E2E Testleri** | `pytest backend/tests -v` | **`56 / 56`** test geçti *(kalıcılık, rota, analitik, RAG, LLMOps, fiziki katman, red-team, E2E)* | `%100` | ✅ PASS |
 | **Faz 4 Fiziki Katman & PWA Doğrulaması** | `python evals/validate_faz4_assets.py` | `8` dağ · `6` göl · `6` akarsu · `7` iklim · `manifest.webmanifest` + `sw.js` | `0` hata | ✅ PASS |
+| **Faz 5 — Ateşman & Pedagogical Judge** | `python evals/run_llm_judge.py` | Ateşman Ort. **`63.13`** (`891` cümle) · Judge **`4.90 / 5.00`** (`28` öğe) | $\ge 60$ / $\ge 4.2$ | ✅ PASS |
+| **Faz 5 — Çocuk Güvenliği Red-Teaming** | `python evals/run_red_team.py` | **`30 / 30`** saldırı engellendi (**`%100`**) · **`0`** yanlış pozitif | `%100` / `0 FP` | ✅ PASS |
+| **Faz 5 — BKT Kalibrasyonu & Yük Testi** | `calibrate_bkt.py` & `run_load_test.py` | Brier **`0.1791`** (`%74.4` doğruluk) · **`282 RPS`**, **`P95: 46.5 ms`**, **`%0` hata** | P95 $< 250\text{ ms}$ | ✅ PASS |
 | **AI Evals — Guardrail & Anti-Spoiler** | `python evals/run_ai_evals.py` | **`100.0%`** (`500 / 500` soru & `500 / 500` kademeli ipucu) | $\ge 100\%$ | ✅ PASS |
 | **AI Evals — Çeldirici Benzersizliği** | `python evals/run_ai_evals.py` | **`100.0%`** (`500 / 500` soru) | $\ge 100\%$ | ✅ PASS |
 | **AI Evals — BKT Yakınsama Farkı** | `python evals/run_ai_evals.py` | **`+0.6331`** (Usta: `0.9966` vs. Başlangıç: `0.3635`) | $\ge +0.25$ | ✅ PASS |
@@ -207,7 +210,11 @@ kasifharita-ai/
 │   ├── ROADMAP.md                       # 6 fazlı Operasyonel YZ geliştirme yol haritası (v0.1 -> v1.0)
 │   └── ci.workflow.example.yml          # GitHub Actions CI iş akışı şablonu (.github/workflows/ci.yml)
 ├── evals/
+│   ├── calibrate_bkt.py                 # 200 sentetik öğrenciyle BKT grid-search parametre kalibrasyonu
 │   ├── run_ai_evals.py                  # 50 oturum / 500 soru sentetik AIOps & LLMOps kıyaslaması
+│   ├── run_llm_judge.py                 # Ateşman okunabilirlik + 4 kriterli LLM-as-a-Judge değerlendirmesi
+│   ├── run_load_test.py                 # 200 eşzamanlı istekli API throughput ve P95 gecikme testi
+│   ├── run_red_team.py                  # 30 saldırı senaryolu çocuk güvenliği & prompt injection red-teaming
 │   ├── validate_dataset.py              # 81 il veri seti bütünlük ve güvenlik doğrulayıcısı
 │   └── validate_faz4_assets.py          # Fiziki harita katmanı, çocuk güvenliği ve PWA doğrulayıcısı
 ├── frontend/
@@ -239,8 +246,8 @@ Proje, Operasyonel Yapay Zekâ yaşam döngüsüne (SDLC + MLOps / LLMOps) uygun
 | **Faz 2** | `v0.2.0` | **Veri Kalıcılığı, Sınıf Analitiği & Komşuluk Oyunu** | SQLite/PostgreSQL kalıcı oturum & telemetri (`31/31 pytest`), anonim sınıf koduyla öğretmen ısı haritası & CSV/PDF rapor, `neighbors[]` tabanlı *"Komşu İl Rotası"* oyun modu, 4 tematik rozet ve günlük görevler. | ✅ Tamamlandı |
 | **Faz 3** | `v0.3.0` | **Canlı LLMOps, Grounded RAG & PromptOps** | `v1` vs `v2` prompt A/B deneyleri (`42/42 pytest`), 81 il MEB Grounded RAG (`%100` kaynak uyumu), mikro-hikâye & bağlamsal Sokratik geri bildirim, anlamsal önbellekleme (`%48.8` isabet) ve `0.67 ms` *circuit breaker* fallback. | ✅ Tamamlandı |
 | **Faz 4** | `v0.4.0` | **Çok Modlu (Multimodal) Öğrenme & Erişilebilirlik** | Türkçe Web Speech TTS sesli anlatım, 3 katmanlı harita (`Siyasi` / `Fiziki SB.4.3.5` / `İklim & Tarım`), Okabe-Ito renk körlüğü paleti, Lexend disleksi modu, klavye navigasyonu ve PWA (`46/46 pytest`). | ✅ Tamamlandı |
-| **Faz 5** | `v0.5.0` | **AI Evals, Ateşman Okunabilirlik & Red-Teaming** | Ateşman Türkçe Okunabilirlik denetimi (`≥ 70`), `LLM-as-a-Judge` pedagojik puanlama, *prompt injection* / güvenlik red-teaming, BKT kalibrasyonu ve Playwright E2E + yük testi. | 🔜 Sıradaki |
-| **Faz 6** | `v1.0.0` | **CI/CD, Üretim Gözlemlenebilirliği & Bulut Canlı Yayını** | GitHub Actions CI/CD SLA kapıları, Prometheus `/metrics` (P50/P95 gecikme, guardrail/fallback/drift takibi), bulut HTTPS canlı yayını ve final teknik raporu. | 🗺️ Planlandı |
+| **Faz 5** | `v0.5.0` | **AI Evals, Ateşman Okunabilirlik & Red-Teaming** | Ateşman Türkçe Okunabilirlik (`63.13`), 4 kriterli `LLM-as-a-Judge` (`4.90/5.0`), 5 kategorili Red-Teaming (`30/30` engelleme, `0` FP), BKT kalibrasyonu (`0.179` Brier), yük testi (`282 RPS / 46.5 ms P95`) ve `56/56 pytest`. | ✅ Tamamlandı |
+| **Faz 6** | `v1.0.0` | **CI/CD, Üretim Gözlemlenebilirliği & Bulut Canlı Yayını** | GitHub Actions CI/CD SLA kapıları, Prometheus `/metrics` (P50/P95 gecikme, guardrail/fallback/drift takibi), bulut HTTPS canlı yayını ve final teknik raporu. | 🔜 Sıradaki |
 
 > Her fazın ayrıntılı görev listesi, çıkış kriterleri (KPI/SLA) ve sürümleme politikası için bkz. [`docs/ROADMAP.md`](docs/ROADMAP.md).
 

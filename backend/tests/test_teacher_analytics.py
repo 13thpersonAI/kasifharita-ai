@@ -56,9 +56,9 @@ def test_teacher_classroom_analytics_and_csv_export(tmp_path: Path) -> None:
     engine: GameEngine = app.state.game_engine
     router: RouteEngine = app.state.route_engine
 
-    # Health check reports v0.4.0 and sqlite dialect
+    # Health check reports v0.5.0 and sqlite dialect
     health = client.get("/api/v1/health").json()
-    assert health["version"] == "0.4.0"
+    assert health["version"] == "0.5.0"
     assert health["database"] == "sqlite"
 
     # Register 2 students in 4A-KESIF and 1 student in 4B-YILDIZ

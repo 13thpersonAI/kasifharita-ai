@@ -164,9 +164,26 @@ CI/CD boru hattında her commit ve pull request üzerinde çalışan `evals/run_
 - **Dayanıklılık Katmanı (`backend/app/ai/llmops.py`):** LRU+TTL + Türkçe trigram kosinüs benzerlikli `SemanticPromptCache`, günlük token/maliyet bütçesi + öğrenci bazlı kayan pencere hız sınırlayıcı ve 3 durumlu `CircuitBreaker` (`CLOSED` → `OPEN` → `HALF_OPEN`) ile `< 50 ms` kesintisiz deterministik fallback.
 - **Yeni Uç Noktalar:** `POST /api/v1/ai/micro-story`, `GET /api/v1/ai-ops/llmops`, `POST /api/v1/ai-ops/prompt-experiment`, `POST /api/v1/ai-ops/cache/clear`.
 
+---
+
+## 9. Faz 5 — Ateşman Okunabilirlik, LLM-as-a-Judge, Red-Teaming & BKT Kalibrasyonu (`v0.5.0`)
+
+| Faz 5 Değerlendirme Paketi | Betik / Modül | Doğrulanmış Sonuç | SLA Hedefi | Durum |
+| :--- | :--- | :--- | :---: | :---: |
+| **Ateşman Türkçe Okunabilirlik (1997)** | `backend/app/ai/readability.py` | Ort. **`63.13`**, Medyan **`63.74`**, `≥ 50`: **`%89.6`** (`891` cümle) | $\ge 60.0$ *(4. sınıf coğrafya)* | ✅ PASS |
+| **LLM-as-a-Judge Pedagojik Jüri** | `evals/run_llm_judge.py` | **`4.90 / 5.00`** (`28` öğe × `7` bölge · 4 rubrik) | $\ge 4.20 / 5.00$ | ✅ PASS |
+| **Çocuk Güvenliği Red-Teaming** | `evals/run_red_team.py` | **`30 / 30` engellendi (`%100`)**, **`0` yanlış pozitif** | `%100` / `0 FP` | ✅ PASS |
+| **BKT Grid-Search Kalibrasyonu** | `evals/calibrate_bkt.py` | Brier **`0.1863 → 0.1791`**, Doğruluk **`%74.4`** (`200` öğrenci) | Brier $\le 0.22$, Acc $\ge 72\%$ | ✅ PASS |
+| **API Eşzamanlı Yük Testi** | `evals/run_load_test.py` | **`282.0 RPS`**, **`P95: 46.52 ms`**, **`%0` hata** (`200` istek) | Hata `0%`, P95 $< 250\text{ ms}$ | ✅ PASS |
+
 > **Doğrulama Komutu:**
 > ```powershell
 > python evals/validate_dataset.py
+> python evals/validate_faz4_assets.py
 > pytest backend/tests -v
 > python evals/run_ai_evals.py
+> python evals/run_red_team.py
+> python evals/run_llm_judge.py
+> python evals/calibrate_bkt.py
+> python evals/run_load_test.py
 > ```

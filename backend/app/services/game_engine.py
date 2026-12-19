@@ -23,7 +23,7 @@ from app.ai.bkt import (
     target_difficulty_tier,
     update_mastery,
 )
-from app.ai.guardrails import turkish_lower
+from app.ai.guardrails import sanitize_user_text, turkish_lower
 from app.ai.llmops import (
     CircuitBreaker,
     LLMOpsManager,
@@ -165,21 +165,22 @@ def normalize_region_id(region_id: Optional[str]) -> Optional[str]:
 
 
 def sanitize_nickname(nickname: Optional[str]) -> str:
-    """Sanitize a Zero-PII explorer nickname (trimmed, max 32 chars)."""
-    if not nickname:
-        return "Minik Kaşif"
-    cleaned = " ".join(nickname.strip().split())
-    if not cleaned:
-        return "Minik Kaşif"
-    return cleaned[:32]
+    """Sanitize a Zero-PII explorer nickname (XSS/SQLi stripped, trimmed, max 32 chars)."""
+    return sanitize_user_text(nickname, max_len=32, default="Minik Kaşif")
 
 
 def normalize_classroom_code(classroom_code: Optional[str]) -> Optional[str]:
-    """Normalize classroom code to stripped uppercase (or None if blank)."""
+    """Sanitize and normalize classroom code to stripped uppercase (or None if blank)."""
     if not classroom_code:
         return None
-    cleaned = classroom_code.strip().upper()[:24]
-    return cleaned or None
+    sanitized = sanitize_user_text(classroom_code, max_len=24, default="")
+    if not sanitized:
+        return None
+    # Restrict classroom codes to safe alphanumeric / hyphen / underscore tokens
+    safe_chars = "".join(
+        ch for ch in sanitized.upper() if ch.isalnum() or ch in ("-", "_")
+    )[:24]
+    return safe_chars or None
 
 
 @dataclass

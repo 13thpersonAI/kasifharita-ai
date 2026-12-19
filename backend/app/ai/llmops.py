@@ -471,7 +471,7 @@ class LLMOpsManager:
         self,
         *,
         active_provider: str = "deterministic",
-        version: str = "0.4.0",
+        version: str = "0.5.0",
     ) -> LLMOpsStatusResponse:
         """Assemble the full LLMOps operational snapshot for GET /api/v1/ai-ops/llmops."""
         ab_raw = self.prompt_router.get_status()
@@ -494,3 +494,10 @@ class LLMOpsManager:
             ),
             rag_grounding=RAGGroundingStatus(**self.rag_retriever.get_metrics()),
         )
+
+
+def build_quality_report(*args: Any, **kwargs: Any):
+    """Build Faz 5 AI quality report (delegates to app.ai.quality.build_quality_report)."""
+    from app.ai.quality import build_quality_report as _build_quality_report
+
+    return _build_quality_report(*args, **kwargs)
