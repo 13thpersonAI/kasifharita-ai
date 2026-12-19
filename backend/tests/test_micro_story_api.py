@@ -168,7 +168,7 @@ def test_llmops_status_prompt_experiment_and_cache_clear_endpoints(
     status_resp = client.get("/api/v1/ai-ops/llmops")
     assert status_resp.status_code == 200
     ops = status_resp.json()
-    assert ops["version"] == "0.5.0"
+    assert ops["version"] == "1.0.0"
     assert ops["active_provider"] == "deterministic"
     assert ops["prompt_ab"]["mode"] == "ab_test"
     assert ops["prompt_ab"]["variants"]["v1"]["calls"] >= 2

@@ -12,7 +12,7 @@ flowchart LR
     F2 --> F3["Faz 3 (v0.3.0)<br/>Canlı LLMOps & RAG<br/>✅ Tamamlandı"]
     F3 --> F4["Faz 4 (v0.4.0)<br/>Çok Modlu & Erişilebilirlik<br/>✅ Tamamlandı"]
     F4 --> F5["Faz 5 (v0.5.0)<br/>AI Evals & Red-Teaming<br/>✅ Tamamlandı"]
-    F5 --> F6["Faz 6 (v1.0.0)<br/>CI/CD, Gözlemlenebilirlik & Canlı Yayın<br/>🔜 Sıradaki"]
+    F5 --> F6["Faz 6 (v1.0.0)<br/>CI/CD, Gözlemlenebilirlik & Canlı Yayın<br/>✅ Tamamlandı"]
 ```
 
 ---
@@ -26,7 +26,7 @@ flowchart LR
 | **Faz 3** | `v0.3.0` | Canlı LLMOps, Grounded RAG & PromptOps | `v1` vs `v2` prompt A/B yönlendirici (`42/42 pytest`), MEB Grounded RAG doğrulama `%100`, anlamsal önbellek isabeti `%48.8`, devre kesici fallback `0.67 ms` (`< 50 ms`). | ✅ Tamamlandı |
 | **Faz 4** | `v0.4.0` | Çok Modlu (Multimodal) Öğrenme & Erişilebilirlik | Türkçe Web Speech TTS, 3 katmanlı harita (`Siyasi` / `Fiziki SB.4.3.5` / `İklim & Tarım`), Okabe-Ito renk körlüğü paleti, Lexend disleksi modu, tam klavye navigasyonu ve PWA (`46/46 pytest`). | ✅ Tamamlandı |
 | **Faz 5** | `v0.5.0` | AI Evals, Ateşman Okunabilirlik & Red-Teaming | Ateşman veri seti ort. `63.13` (`%89.6 ≥ 50`), Pedagogical Judge **`4.90/5.0`**, Red-Teaming **`30/30` (%100 engelleme, `0` FP)**, BKT kalibrasyonu (`0.179` Brier, `%74.4`), yük testi **`282 RPS / 46.5 ms P95`** ve `56/56 pytest`. | ✅ Tamamlandı |
-| **Faz 6** | `v1.0.0` | CI/CD, Üretim Gözlemlenebilirliği & Bulut Canlı Yayını | GitHub Actions yeşil CI kapısı, `/metrics` (P50/P95 gecikme `< 2 sn`, guardrail ihlal `< %1`), HTTPS canlı yayın URL'si ve final teknik raporu. | 🔜 Sıradaki |
+| **Faz 6** | `v1.0.0` | CI/CD, Üretim Gözlemlenebilirliği & Bulut Canlı Yayını | 8 kapılı CI/CD şablonu, Prometheus `/metrics` & 5 SLO alarmı (`64/64 pytest`), HTTPS canlı demo (`13thpersonai.github.io/kasifharita-ai`), `render.yaml`, Docker+Prometheus ve `docs/FINAL_REPORT.md`. | ✅ Tamamlandı |
 
 ---
 
@@ -78,12 +78,12 @@ flowchart LR
 
 ---
 
-### Faz 6 — CI/CD Otomasyonu, Gözlemlenebilirlik & Bulut Canlı Yayını (`v1.0.0`) 🚀
+### Faz 6 — CI/CD Otomasyonu, Gözlemlenebilirlik & Bulut Canlı Yayını (`v1.0.0`) ✅
 
-- [ ] **GitHub Actions CI/CD Aktivasyonu:** `docs/ci.workflow.example.yml` şablonunun `.github/workflows/ci.yml` olarak etkinleştirilmesi; her PR'da veri doğrulama, `pytest`, AI eval SLA kapısı ve frontend derleme kontrolü.
-- [ ] **Üretim Gözlemlenebilirliği (Observability):** Yapılandırılmış JSON loglama, Prometheus uyumlu `/metrics` uç noktası (P50/P95 gecikme, guardrail ihlal oranı, LLM/fallback dağılımı, token kullanımı) ve anomali uyarı eşikleri.
-- [ ] **Bulut Canlı Yayını (Production Deployment):** Docker imajlarının bulut platformunda (Cloud Run / Render / Railway) HTTPS ile canlıya alınması, ortam sağlık kontrolleri ve canlı demo bağlantısı.
-- [ ] **Final Akademik Teslim Paketi:** Final mimari raporu, deneysel AI eval kıyaslama grafikleri ve ders sunumu.
+- [x] **CI/CD SLA Kapısı:** `docs/ci.workflow.example.yml` tüm 8 doğrulama kapısını (veri seti, Faz 4 fiziki/PWA, `64/64 pytest`, `run_ai_evals`, `run_red_team`, `run_llm_judge`, `calibrate_bkt`, `run_load_test`, `frontend build`) çalıştıracak şekilde `v1.0.0` düzeyine yükseltildi.
+- [x] **Üretim Gözlemlenebilirliği (Observability):** Yapılandırılmış JSON erişim loglama (`X-Request-ID`, `X-Process-Time-Ms`), Prometheus `/metrics` (0.0.4), `/api/v1/ready` hazırlık ucu, 5 canlı SLO/drift alarm kuralı (`/api/v1/ai-ops/observability`) ve `monitoring/prometheus.yml` + Docker Prometheus profili (`64/64 pytest PASS`).
+- [x] **Bulut & HTTPS Canlı Yayını (Production Deployment):** GitHub Pages üzerinden canlı HTTPS demo (`https://13thpersonai.github.io/kasifharita-ai/`), tek tıkla Render Blueprint (`render.yaml`), üretim `nginx.conf` + sertleştirilmiş non-root `backend/Dockerfile` ve `docs/DEPLOYMENT.md`.
+- [x] **Final Akademik Teslim Paketi:** Tüm doğrulanmış deney tabloları, mimari diyagramlar ve APA 7 kaynakçasıyla `docs/FINAL_REPORT.md` hazırlandı ve `v1.0.0` GitHub Release yayımlandı.
 
 ---
 

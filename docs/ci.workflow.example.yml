@@ -1,15 +1,25 @@
-name: KaşifHarita AI — CI & Operational AI Evals
+name: KaşifHarita AI (v1.0.0) — CI/CD & Operational AI SLA Gate
 
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-  backend-and-evals:
-    name: Backend Tests, Dataset Validation & AI Evals
+  backend-and-ai-sla-gate:
+    name: Backend Tests, Data Integrity & Operational AI SLA Gate
     runs-on: ubuntu-latest
+
+    env:
+      PYTHONIOENCODING: "utf-8"
+      AI_PROVIDER: "deterministic"
+      PROMPT_VERSION: "v1"
+      PROMPT_AB_MODE: "ab_test"
 
     steps:
       - name: Checkout repository
@@ -27,17 +37,32 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r backend/requirements.txt
 
-      - name: Validate 81-province MEB dataset
+      - name: "[1/8] Validate 81-province MEB dataset"
         run: python evals/validate_dataset.py
 
-      - name: Run FastAPI & Operational AI unit tests
+      - name: "[2/8] Validate Faz 4 physical map layers & PWA assets"
+        run: python evals/validate_faz4_assets.py
+
+      - name: "[3/8] Run pytest suite (unit, persistence, route, RAG, LLMOps, red-team, E2E & observability)"
         run: pytest backend/tests -v
 
-      - name: Run Operational AI evaluation benchmark (50 sessions / 500 questions)
+      - name: "[4/8] Run Operational AI & LLMOps SLA benchmark (9/9 SLA checks)"
         run: python evals/run_ai_evals.py
 
-  frontend-build:
-    name: Frontend Typecheck & Production Build
+      - name: "[5/8] Run Adversarial Red-Teaming & child-safety audit (30/30 attacks, 0 FP)"
+        run: python evals/run_red_team.py
+
+      - name: "[6/8] Run Ateşman (1997) readability & 4-criterion Pedagogical Judge"
+        run: python evals/run_llm_judge.py
+
+      - name: "[7/8] Run 200-student BKT parameter calibration benchmark"
+        run: python evals/calibrate_bkt.py
+
+      - name: "[8/8] Run 200-request concurrent API load & P95 latency SLA benchmark"
+        run: python evals/run_load_test.py
+
+  frontend:
+    name: Frontend Typecheck & Production Vite Build
     runs-on: ubuntu-latest
 
     defaults:
@@ -58,7 +83,7 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
-      - name: Run TypeScript typecheck
+      - name: Run TypeScript strict typecheck
         run: npm run typecheck
 
       - name: Build production Vite bundle

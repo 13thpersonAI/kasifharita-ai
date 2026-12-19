@@ -754,3 +754,48 @@ class QualityReportResponse(BaseModel):
     pedagogical_judge: PedagogicalJudgeReport
     red_team_security: RedTeamSecurityReport
     bkt_calibration: BKTCalibrationReport
+
+
+# --- Faz 6: Production Observability, SLO/Drift Alerts & Readiness Probe Schemas ---
+
+
+class SLOAlertItem(BaseModel):
+    """Single Operational AI SLO or model-drift alert rule evaluation."""
+
+    id: str
+    name: str
+    status: Literal["OK", "WARN", "CRITICAL"]
+    current_value: str
+    threshold: str
+    message: str
+
+
+class HttpMetricsSummary(BaseModel):
+    """HTTP Golden Signals summary (traffic, errors, latency percentiles)."""
+
+    total_requests: int
+    error_count: int
+    error_rate: float
+    avg_latency_ms: float
+    p50_ms: float
+    p95_ms: float
+    p99_ms: float
+
+
+class ObservabilityStatusResponse(BaseModel):
+    """Production SRE & Operational AI observability snapshot for GET /api/v1/ai-ops/observability."""
+
+    version: str
+    slo_status: Literal["HEALTHY", "DEGRADED", "CRITICAL"]
+    uptime_seconds: float
+    prometheus_endpoint: str = "/metrics"
+    http_metrics: HttpMetricsSummary
+    alerts: list[SLOAlertItem]
+
+
+class ReadinessResponse(BaseModel):
+    """Production readiness probe response for GET /api/v1/ready."""
+
+    ready: bool
+    version: str
+    checks: dict[str, bool]
