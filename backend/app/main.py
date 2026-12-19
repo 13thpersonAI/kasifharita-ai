@@ -1,4 +1,4 @@
-"""FastAPI entrypoint for KaşifHarita AI — Operasyonel Yapay Zekâ API (v0.2.0)."""
+"""FastAPI entrypoint for KaşifHarita AI — Operasyonel Yapay Zekâ API (v0.3.0)."""
 
 from __future__ import annotations
 
@@ -6,20 +6,34 @@ from fastapi import FastAPI, HTTPException, Path as FastAPIPath
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 
-from app.ai.prompt_registry import default_prompt_registry
+from app.ai.llmops import (
+    CircuitBreaker,
+    LLMOpsManager,
+    SemanticPromptCache,
+    TokenBudgetAndRateLimiter,
+)
+from app.ai.prompt_registry import PromptABRouter, default_prompt_registry
 from app.ai.providers import build_ai_provider
+from app.ai.rag import GroundedMEBRetriever
 from app.ai.telemetry import TelemetryManager
 from app.config import Settings, get_settings
 from app.db.database import DatabaseManager
 from app.models.schemas import (
     AnswerRequest,
     AnswerResponse,
+    CacheClearResponse,
     ClassroomAnalyticsResponse,
     ExploreResponse,
     HealthResponse,
     HintRequest,
     HintResponse,
+    LLMOpsStatusResponse,
+    MicroStoryRequest,
+    MicroStoryResponse,
     NextQuestionRequest,
+    PromptExperimentRequest,
+    PromptExperimentResponse,
+    PromptVariantStats,
     ProvinceInfo,
     ProvincesResponse,
     QuestionResponse,
@@ -56,13 +70,42 @@ def create_app(
         log_path=cfg.TELEMETRY_LOG_PATH,
         db=db,
     )
-    ai_provider = build_ai_provider(cfg, prompt_registry=default_prompt_registry)
+    available_versions = default_prompt_registry.list_versions() or ["v1", "v2"]
+    llmops = LLMOpsManager(
+        prompt_router=PromptABRouter(
+            mode=cfg.PROMPT_AB_MODE,
+            available_versions=available_versions,
+        ),
+        cache=SemanticPromptCache(
+            max_entries=cfg.CACHE_MAX_ENTRIES,
+            ttl_seconds=cfg.CACHE_TTL_SECONDS,
+        ),
+        circuit_breaker=CircuitBreaker(
+            failure_threshold=cfg.CIRCUIT_FAILURE_THRESHOLD,
+            reset_timeout_seconds=cfg.CIRCUIT_RESET_TIMEOUT_SECONDS,
+        ),
+        budget_limiter=TokenBudgetAndRateLimiter(
+            daily_token_budget=cfg.DAILY_TOKEN_BUDGET,
+            rate_limit_per_min=cfg.RATE_LIMIT_PER_MIN,
+        ),
+        rag_retriever=GroundedMEBRetriever(
+            province_repo=repo,
+            neighbors_path=cfg.resolved_neighbors_path,
+            min_score=cfg.GROUNDING_MIN_SCORE,
+        ),
+    )
+    ai_provider = build_ai_provider(
+        cfg,
+        prompt_registry=default_prompt_registry,
+        llmops=llmops,
+    )
     engine = GameEngine(
         repository=repo,
         ai_provider=ai_provider,
         telemetry=telemetry,
         prompt_version=cfg.PROMPT_VERSION,
         db=db,
+        llmops=llmops,
     )
     route_engine = RouteEngine(
         repository=repo,
@@ -96,6 +139,7 @@ def create_app(
     app.state.db = db
     app.state.repository = repo
     app.state.telemetry = telemetry
+    app.state.llmops = llmops
     app.state.ai_provider = ai_provider
     app.state.game_engine = engine
     app.state.route_engine = route_engine
@@ -286,6 +330,21 @@ def create_app(
             },
         )
 
+    @app.post(
+        "/api/v1/ai/micro-story",
+        response_model=MicroStoryResponse,
+        tags=["AI"],
+    )
+    def generate_micro_story(req: MicroStoryRequest) -> MicroStoryResponse:
+        try:
+            return engine.generate_micro_story(
+                student_id=req.student_id,
+                plate=req.plate,
+                prompt_version=req.prompt_version,
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
     @app.get(
         "/api/v1/ai-ops/telemetry",
         response_model=TelemetryResponse,
@@ -297,6 +356,61 @@ def create_app(
             **snap,
             active_provider=ai_provider.provider_name,
             prompt_version=cfg.PROMPT_VERSION,
+        )
+
+    @app.get(
+        "/api/v1/ai-ops/llmops",
+        response_model=LLMOpsStatusResponse,
+        tags=["AIOps"],
+    )
+    def ai_ops_llmops() -> LLMOpsStatusResponse:
+        return llmops.get_status(
+            active_provider=ai_provider.provider_name,
+            version=cfg.APP_VERSION,
+        )
+
+    @app.post(
+        "/api/v1/ai-ops/prompt-experiment",
+        response_model=PromptExperimentResponse,
+        tags=["AIOps"],
+    )
+    def set_prompt_experiment(
+        req: PromptExperimentRequest,
+    ) -> PromptExperimentResponse:
+        try:
+            llmops.prompt_router.set_mode(req.mode)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raw = llmops.prompt_router.get_status()
+        full_status = llmops.get_status(
+            active_provider=ai_provider.provider_name,
+            version=cfg.APP_VERSION,
+        )
+        return PromptExperimentResponse(
+            mode=raw["mode"],
+            available_versions=raw["available_versions"],
+            variants={
+                ver: PromptVariantStats(**stats)
+                for ver, stats in raw["variants"].items()
+            },
+            llmops=full_status,
+        )
+
+    @app.post(
+        "/api/v1/ai-ops/cache/clear",
+        response_model=CacheClearResponse,
+        tags=["AIOps"],
+    )
+    def clear_semantic_cache() -> CacheClearResponse:
+        cleared = llmops.cache.clear()
+        full_status = llmops.get_status(
+            active_provider=ai_provider.provider_name,
+            version=cfg.APP_VERSION,
+        )
+        return CacheClearResponse(
+            cleared_entries=cleared,
+            status="ok",
+            llmops=full_status,
         )
 
     return app

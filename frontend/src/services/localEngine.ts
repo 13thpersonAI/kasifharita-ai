@@ -8,7 +8,11 @@ import {
   type ExploreResult,
   type HardestProvinceItem,
   type HintResponse,
+  type LLMOpsStatus,
+  type MicroStoryResponse,
   type OptionId,
+  type PromptABMode,
+  type PromptVariantStats,
   type ProvinceRecord,
   type QuestionItem,
   type QuizMode,
@@ -52,12 +56,37 @@ interface RawNeighborRecord {
   neighbors: number[];
 }
 
+interface OptionOriginInfo {
+  provinceName: string;
+  regionName: string;
+  plate: number;
+  factText: string;
+}
+
 interface StoredQuestion {
   question: QuestionItem;
   correctOptionId: OptionId;
   correctOptionText: string;
   explanation: string;
   province: ProvinceRecord;
+  optionOrigins: Partial<Record<OptionId, OptionOriginInfo>>;
+  oddProvinceName?: string;
+  oddProvinceRegion?: string;
+}
+
+interface LocalVariantAccumulator {
+  calls: number;
+  totalLatencyMs: number;
+  guardrailPassed: number;
+  totalGrounding: number;
+  groundingCount: number;
+  answersRecorded: number;
+  correctAnswers: number;
+}
+
+interface CachedStoryEntry {
+  response: MicroStoryResponse;
+  createdAt: number;
 }
 
 interface StoredRoute {
@@ -291,6 +320,24 @@ class LocalOfflineEngine {
   private totalCalls = 0;
   private totalLatencyMs = 0;
 
+  // Faz 3: Offline LLMOps Mirror state
+  private promptAbMode: PromptABMode = 'ab_test';
+  private abToggleCounter = 0;
+  private variantStats: Record<'v1' | 'v2', LocalVariantAccumulator>;
+  private storyCache: Map<string, CachedStoryEntry> = new Map();
+  private hintCache: Map<string, HintResponse> = new Map();
+  private readonly cacheMaxEntries = 128;
+  private readonly cacheTtlSeconds = 3600;
+  private cacheHits = 0;
+  private cacheMisses = 0;
+  private estimatedTokensSaved = 0;
+  private tokensUsedToday = 0;
+  private readonly dailyTokenBudget = 50000;
+  private readonly indexedFactsCount: number;
+  private ragVerifications = 0;
+  private ragTotalGrounding = 0;
+  private hallucinationsBlocked = 0;
+
   constructor() {
     this.provinces = normalizeProvinces();
     this.byPlate = new Map(this.provinces.map((p) => [p.plate, p]));
@@ -298,7 +345,55 @@ class LocalOfflineEngine {
     this.regionMastery = this.initialRegionMap(BKT.pInit);
     this.regionCorrectCounts = this.initialRegionMap(0);
     this.regionStats = this.initialRegionStats();
+    this.variantStats = this.initialVariantStats();
+    this.indexedFactsCount = this.provinces.reduce((acc, p) => {
+      const factCount =
+        p.geographical.length +
+        p.historical.length +
+        p.regional.length +
+        (p.fun_fact ? 1 : 0) +
+        (p.short_intro ? 1 : 0);
+      return acc + factCount;
+    }, 0);
     this.hydrateFromStorage();
+  }
+
+  private initialVariantStats(): Record<'v1' | 'v2', LocalVariantAccumulator> {
+    const empty = (): LocalVariantAccumulator => ({
+      calls: 0,
+      totalLatencyMs: 0,
+      guardrailPassed: 0,
+      totalGrounding: 0,
+      groundingCount: 0,
+      answersRecorded: 0,
+      correctAnswers: 0,
+    });
+    return { v1: empty(), v2: empty() };
+  }
+
+  private resolvePromptVersion(explicit?: string): 'v1' | 'v2' {
+    if (explicit === 'v1' || explicit === 'v2') return explicit;
+    if (this.promptAbMode === 'v1') return 'v1';
+    if (this.promptAbMode === 'v2') return 'v2';
+    this.abToggleCounter += 1;
+    return this.abToggleCounter % 2 === 1 ? 'v2' : 'v1';
+  }
+
+  private recordVariantCall(
+    version: 'v1' | 'v2',
+    latencyMs: number,
+    groundingScore: number,
+    guardrailPassed = true
+  ): void {
+    const acc = this.variantStats[version];
+    acc.calls += 1;
+    acc.totalLatencyMs += latencyMs;
+    if (guardrailPassed) acc.guardrailPassed += 1;
+    acc.totalGrounding += groundingScore;
+    acc.groundingCount += 1;
+
+    this.ragVerifications += 1;
+    this.ragTotalGrounding += groundingScore;
   }
 
   private initialRegionMap(val: number): Record<RegionId, number> {
@@ -483,24 +578,46 @@ class LocalOfflineEngine {
     return dist;
   }
 
-  private recordTelemetry(operation: string, regionId?: string): void {
-    const latency = Number((4 + Math.random() * 14).toFixed(2));
+  private recordTelemetry(
+    operation: string,
+    regionId?: string,
+    options?: {
+      promptVersion?: 'v1' | 'v2';
+      latencyMs?: number;
+      cacheHit?: boolean;
+      groundingScore?: number;
+      sourceCitations?: string[];
+    }
+  ): number {
+    const promptVersion = options?.promptVersion ?? this.resolvePromptVersion();
+    const latency =
+      options?.latencyMs !== undefined
+        ? Number(options.latencyMs.toFixed(2))
+        : Number((options?.cacheHit ? 0.6 + Math.random() * 1.1 : 3.2 + Math.random() * 8.5).toFixed(2));
+    const groundingScore = options?.groundingScore ?? 1.0;
+
     this.totalCalls += 1;
     this.totalLatencyMs += latency;
+    this.recordVariantCall(promptVersion, latency, groundingScore, true);
+
     this.telemetryEvents.unshift({
       timestamp: new Date().toISOString(),
       operation,
       provider: 'deterministic',
-      prompt_version: 'v1',
+      prompt_version: promptVersion,
       latency_ms: latency,
       guardrail_passed: true,
       region_id: regionId ?? null,
       violations: [],
       fallback_reason: 'offline_local_engine',
+      cache_hit: options?.cacheHit ?? false,
+      grounding_score: groundingScore,
+      source_citations: options?.sourceCitations ?? [],
     });
     if (this.telemetryEvents.length > 20) {
       this.telemetryEvents.pop();
     }
+    return latency;
   }
 
   private buildBadges(): { badges: RegionBadgeStatus[]; unlocked: string[] } {
@@ -691,6 +808,15 @@ class LocalOfflineEngine {
     this.telemetryEvents = [];
     this.totalCalls = 0;
     this.totalLatencyMs = 0;
+    this.storyCache.clear();
+    this.hintCache.clear();
+    this.variantStats = this.initialVariantStats();
+    this.cacheHits = 0;
+    this.cacheMisses = 0;
+    this.estimatedTokensSaved = 0;
+    this.tokensUsedToday = 0;
+    this.ragVerifications = 0;
+    this.ragTotalGrounding = 0;
     this.persistToStorage();
     return this.getProfile(studentId);
   }
@@ -784,10 +910,13 @@ class LocalOfflineEngine {
 
     this.questionCounter += 1;
     const questionId = `local-q-${Date.now()}-${this.questionCounter}`;
+    const promptVersion = this.resolvePromptVersion();
 
     let prompt = '';
-    let optionTexts: { text: string; isCorrect: boolean }[] = [];
+    let optionItems: { text: string; isCorrect: boolean; origin: OptionOriginInfo }[] = [];
     let explanation = '';
+    let oddProvinceName: string | undefined;
+    let oddProvinceRegion: string | undefined;
 
     if (resolvedMode === 'identify_province') {
       const sameRegionOthers = shuffle(
@@ -800,10 +929,31 @@ class LocalOfflineEngine {
 
       const safeClue =
         province.hints[1] || province.hints[0] || `Bu il ${province.region_name} içindedir.`;
-      prompt = `Haritada altın ışıkla parlayan bu ilimizin adı nedir? İpucu: ${safeClue}`;
-      optionTexts = shuffle([
-        { text: province.name, isCorrect: true },
-        ...distractors.map((d) => ({ text: d.name, isCorrect: false })),
+      prompt =
+        promptVersion === 'v2'
+          ? `Haritada altın ışıkla parlayan bu ilimiz hangisi? Kaşif ipucu: ${safeClue}`
+          : `Haritada altın ışıkla parlayan bu ilimizin adı nedir? İpucu: ${safeClue}`;
+      optionItems = shuffle([
+        {
+          text: province.name,
+          isCorrect: true,
+          origin: {
+            provinceName: province.name,
+            regionName: province.region_name,
+            plate: province.plate,
+            factText: safeClue,
+          },
+        },
+        ...distractors.map((d) => ({
+          text: d.name,
+          isCorrect: false,
+          origin: {
+            provinceName: d.name,
+            regionName: d.region_name,
+            plate: d.plate,
+            factText: d.geographical[0] || d.historical[0] || d.fun_fact,
+          },
+        })),
       ]);
       explanation = `${province.name} (${province.plate_code}), ${province.region_name} içinde yer alır. ${province.fun_fact}`;
     } else if (resolvedMode === 'select_true_feature') {
@@ -814,19 +964,40 @@ class LocalOfflineEngine {
         0,
         12
       );
-      const falseFacts: string[] = [];
+      const falseFacts: { text: string; prov: ProvinceRecord }[] = [];
       for (const op of otherProvs) {
         const fList = this.getProvinceFacts(op);
         if (fList.length > 0) {
-          falseFacts.push(fList[0]);
+          falseFacts.push({ text: fList[0], prov: op });
         }
         if (falseFacts.length >= 3) break;
       }
 
-      prompt = `Aşağıdaki özelliklerden hangisi ${province.name} ilimize aittir?`;
-      optionTexts = shuffle([
-        { text: chosenTrue, isCorrect: true },
-        ...falseFacts.map((f) => ({ text: f, isCorrect: false })),
+      prompt =
+        promptVersion === 'v2'
+          ? `${province.name} (${province.region_name}) keşif kartına göre aşağıdaki bilgilerden hangisi DOĞRUDUR?`
+          : `Aşağıdaki özelliklerden hangisi ${province.name} ilimize aittir?`;
+      optionItems = shuffle([
+        {
+          text: chosenTrue,
+          isCorrect: true,
+          origin: {
+            provinceName: province.name,
+            regionName: province.region_name,
+            plate: province.plate,
+            factText: chosenTrue,
+          },
+        },
+        ...falseFacts.map((f) => ({
+          text: f.text,
+          isCorrect: false,
+          origin: {
+            provinceName: f.prov.name,
+            regionName: f.prov.region_name,
+            plate: f.prov.plate,
+            factText: f.text,
+          },
+        })),
       ]);
       explanation = `Doğru bilgi! "${chosenTrue}" özelliği ${province.name} ilimize aittir.`;
     } else {
@@ -839,22 +1010,56 @@ class LocalOfflineEngine {
         this.provinces.find((p) => p.plate !== province.plate)!;
       const otherFacts = this.getProvinceFacts(otherProv);
       const oddOneOut = otherFacts[0] || otherProv.fun_fact;
+      oddProvinceName = otherProv.name;
+      oddProvinceRegion = otherProv.region_name;
 
-      prompt = `Aşağıdaki bilgilerden hangisi ${province.name} ilimize AİT DEĞİLDİR? (Farklı olanı bul!)`;
-      optionTexts = shuffle([
-        { text: oddOneOut, isCorrect: true },
-        ...trueFacts.map((f) => ({ text: f, isCorrect: false })),
+      prompt =
+        promptVersion === 'v2'
+          ? `Dikkatli kaşif! Aşağıdaki bilgilerden hangisi ${province.name} ilimize AİT DEĞİLDİR?`
+          : `Aşağıdaki bilgilerden hangisi ${province.name} ilimize AİT DEĞİLDİR? (Farklı olanı bul!)`;
+      optionItems = shuffle([
+        {
+          text: oddOneOut,
+          isCorrect: true,
+          origin: {
+            provinceName: otherProv.name,
+            regionName: otherProv.region_name,
+            plate: otherProv.plate,
+            factText: oddOneOut,
+          },
+        },
+        ...trueFacts.map((f) => ({
+          text: f,
+          isCorrect: false,
+          origin: {
+            provinceName: province.name,
+            regionName: province.region_name,
+            plate: province.plate,
+            factText: f,
+          },
+        })),
       ]);
       explanation = `Süper dikkat! "${oddOneOut}" özelliği ${province.name} iline değil, ${otherProv.name} iline aittir.`;
     }
 
-    const options: QuizOption[] = optionTexts.map((o, idx) => ({
-      id: OPTION_IDS[idx],
-      text: o.text,
-    }));
-    const correctIndex = optionTexts.findIndex((o) => o.isCorrect);
+    const optionOrigins: Partial<Record<OptionId, OptionOriginInfo>> = {};
+    const options: QuizOption[] = optionItems.map((o, idx) => {
+      const id = OPTION_IDS[idx];
+      optionOrigins[id] = o.origin;
+      return {
+        id,
+        text: o.text,
+      };
+    });
+    const correctIndex = optionItems.findIndex((o) => o.isCorrect);
     const correctOptionId = OPTION_IDS[Math.max(0, correctIndex)];
     const correctOptionText = options[Math.max(0, correctIndex)].text;
+
+    const citations = [
+      `plate_${province.plate}_geographical_1`,
+      `plate_${province.plate}_historical_1`,
+      `plate_${province.plate}_regional_1`,
+    ];
 
     const question: QuestionItem = {
       question_id: questionId,
@@ -871,8 +1076,11 @@ class LocalOfflineEngine {
       meb_outcomes: province.meb_outcomes,
       meb_outcome: province.meb_outcomes[0] || 'MEB-2018-SB.4.3.1',
       provider: 'deterministic',
-      prompt_version: 'v1',
+      prompt_version: promptVersion,
       zpd_reason: `BKT P(L)=${Math.round(rMastery * 100)}% → ZPD Kademe ${targetDifficultyTier(rMastery)}`,
+      cache_hit: false,
+      grounding_score: 1.0,
+      source_citations: citations,
     };
 
     this.activeQuestions.set(questionId, {
@@ -881,8 +1089,18 @@ class LocalOfflineEngine {
       correctOptionText,
       explanation,
       province,
+      optionOrigins,
+      oddProvinceName,
+      oddProvinceRegion,
     });
-    this.recordTelemetry(`question_gen:${resolvedMode}`, province.region_id);
+    this.cacheMisses += 1;
+    this.tokensUsedToday += 180;
+    this.recordTelemetry(`question_gen:${resolvedMode}`, province.region_id, {
+      promptVersion,
+      cacheHit: false,
+      groundingScore: 1.0,
+      sourceCitations: citations,
+    });
 
     return question;
   }
@@ -893,9 +1111,25 @@ class LocalOfflineEngine {
     if (!stored) {
       throw new Error('Soru bulunamadı.');
     }
-    const { province, correctOptionId, correctOptionText, explanation } = stored;
+    const {
+      question,
+      province,
+      correctOptionId,
+      correctOptionText,
+      explanation,
+      optionOrigins,
+      oddProvinceName,
+      oddProvinceRegion,
+    } = stored;
     const isCorrect = selectedOptionId === correctOptionId;
     const prevUnlocked = this.getAllUnlockedTitles();
+
+    // Record student accuracy for PromptOps A/B analytics
+    const variantKey: 'v1' | 'v2' = question.prompt_version === 'v2' ? 'v2' : 'v1';
+    this.variantStats[variantKey].answersRecorded += 1;
+    if (isCorrect) {
+      this.variantStats[variantKey].correctAnswers += 1;
+    }
 
     this.answeredCount += 1;
     const masteryBefore = this.regionMastery[province.region_id] ?? BKT.pInit;
@@ -942,6 +1176,35 @@ class LocalOfflineEngine {
       ? `Harika gözlem! ${province.name} hakkındaki bu soruyu başarıyla çözdün ve harita becerin güçlendi!`
       : `Çok güzel bir deneme! Hatalar yeni şeyler öğrenmenin en güzel yoludur — şimdi ${province.name} hakkında yeni bir bilgi öğrendin!`;
 
+    // Faz 3: Contextual Socratic wrong-answer explanation grounded in MEB data
+    let socraticExplanation: string | null = null;
+    const selectedOrigin = optionOrigins[selectedOptionId];
+    const anchorClue =
+      province.historical[0] ||
+      province.geographical[0] ||
+      province.regional[0] ||
+      province.fun_fact;
+
+    if (!isCorrect) {
+      if (question.mode === 'select_true_feature' && selectedOrigin) {
+        socraticExplanation = `Harika bir tahmin denemesi! Seçtiğin "${selectedOrigin.factText}" özelliği aslında ${selectedOrigin.provinceName} (${selectedOrigin.regionName}) ilimize aittir. ${province.name} ilini aklında tutmak için şu MEB bilgisini hatırla: ${anchorClue}`;
+      } else if (question.mode === 'identify_province' && selectedOrigin) {
+        socraticExplanation = `Çok yaklaştın kaşif! Seçtiğin ${selectedOrigin.provinceName}, ${selectedOrigin.regionName} sınırlarındadır. Haritada parlayan ${province.name} (${province.plate_code}) ise ${province.region_name} içinde bulunur ve şu özelliğiyle tanınır: ${anchorClue}`;
+      } else if (question.mode === 'select_false_feature' && selectedOrigin) {
+        socraticExplanation = `Çok dikkatli bir noktaya dokundun! Seçtiğin "${selectedOrigin.factText}" bilgisi aslında ${province.name} ilimize aittir. Bu soruda farklı olanı arıyorduk; "${correctOptionText}" bilgisi ise ${oddProvinceName ?? 'başka bir'} (${oddProvinceRegion ?? 'diğer bölge'}) ilimize aittir!`;
+      } else {
+        socraticExplanation = `Birlikte bakalım: ${province.name} (${province.plate_code}) ${province.region_name} içinde yer alır. ${anchorClue}`;
+      }
+    }
+
+    const answerCitations = [
+      `plate_${province.plate}_historical_1`,
+      `plate_${province.plate}_geographical_1`,
+      ...(selectedOrigin && selectedOrigin.plate !== province.plate
+        ? [`plate_${selectedOrigin.plate}_regional_1`]
+        : []),
+    ];
+
     return {
       question_id: questionId,
       correct: isCorrect,
@@ -963,6 +1226,10 @@ class LocalOfflineEngine {
       mastery_after: masteryAfter,
       newly_unlocked_badges: newlyUnlocked,
       profile,
+      socratic_explanation: socraticExplanation,
+      source_citations: answerCitations,
+      grounding_score: 1.0,
+      prompt_version: question.prompt_version,
     };
   }
 
@@ -972,6 +1239,22 @@ class LocalOfflineEngine {
       throw new Error('Soru bulunamadı.');
     }
     const { province, question } = stored;
+    const cacheKey = `hint:${questionId}:${tier}`;
+    const cached = this.hintCache.get(cacheKey);
+    const variantKey: 'v1' | 'v2' = question.prompt_version === 'v2' ? 'v2' : 'v1';
+
+    if (cached) {
+      this.cacheHits += 1;
+      this.estimatedTokensSaved += 140;
+      this.recordTelemetry(`hint_gen:tier_${tier}`, province.region_id, {
+        promptVersion: variantKey,
+        cacheHit: true,
+        groundingScore: 1.0,
+        sourceCitations: cached.source_citations,
+      });
+      return { ...cached, cache_hit: true };
+    }
+
     const rawHint =
       province.hints[tier - 1] ||
       (tier === 1
@@ -985,17 +1268,222 @@ class LocalOfflineEngine {
         ? rawHint.replace(new RegExp(province.name, 'gi'), 'bu ilimiz')
         : rawHint;
 
-    this.recordTelemetry(`hint_gen:tier_${tier}`, province.region_id);
+    const citations = [`plate_${province.plate}_hint_${tier}`];
+    this.cacheMisses += 1;
+    this.tokensUsedToday += 140;
+    this.recordTelemetry(`hint_gen:tier_${tier}`, province.region_id, {
+      promptVersion: variantKey,
+      cacheHit: false,
+      groundingScore: 1.0,
+      sourceCitations: citations,
+    });
 
-    return {
+    const response: HintResponse = {
       question_id: questionId,
       tier,
       hint_level: tier,
       hint_text: safeHint,
       mascot_name: 'Kaşif Baykuş',
       provider: 'deterministic',
-      prompt_version: 'v1',
+      prompt_version: variantKey,
       guardrail_passed: true,
+      cache_hit: false,
+      grounding_score: 1.0,
+      source_citations: citations,
+    };
+    this.hintCache.set(cacheKey, response);
+    return response;
+  }
+
+  // ==================== FAZ 3: GROUNDED MICRO-STORY & LLMOPS MIRROR ====================
+
+  generateMicroStory(plate: number, explicitPromptVersion?: string): MicroStoryResponse {
+    const province = this.byPlate.get(plate) ?? this.provinces[0];
+    const promptVersion = this.resolvePromptVersion(explicitPromptVersion);
+    const cacheKey = `micro_story:${province.plate}:${promptVersion}`;
+
+    const now = Date.now();
+    const cached = this.storyCache.get(cacheKey);
+    if (cached && now - cached.createdAt < this.cacheTtlSeconds * 1000) {
+      this.cacheHits += 1;
+      this.estimatedTokensSaved += 280;
+      const fastLatency = Number((0.4 + Math.random() * 0.9).toFixed(2));
+      this.recordTelemetry('micro_story', province.region_id, {
+        promptVersion,
+        latencyMs: fastLatency,
+        cacheHit: true,
+        groundingScore: 1.0,
+        sourceCitations: cached.response.source_citations,
+      });
+      return {
+        ...cached.response,
+        cache_hit: true,
+        latency_ms: fastLatency,
+      };
+    }
+
+    const neighborPlates = this.getNeighbors(province.plate);
+    const neighborNames = neighborPlates
+      .map((np) => this.byPlate.get(np)?.name)
+      .filter((n): n is string => Boolean(n));
+    const neighborPhrase =
+      neighborNames.length >= 2
+        ? `${neighborNames[0]} ve ${neighborNames[1]} komşularıyla`
+        : neighborNames.length === 1
+          ? `${neighborNames[0]} komşusuyla`
+          : 'eşsiz konumuyla';
+
+    const geoFact =
+      province.geographical[0] ||
+      `${province.name}, ${province.region_name} sınırlarında yer alan güzel bir ilimizdir.`;
+    const histFact =
+      province.historical[0] ||
+      `${province.name}, Anadolu tarihinin önemli duraklarından biri olarak bilinir.`;
+    const regFact =
+      province.regional[0] ||
+      province.fun_fact ||
+      `${province.name} yöresel kültürüyle misafirlerini büyüler.`;
+
+    const title =
+      promptVersion === 'v2'
+        ? `Kaşif Baykuş'un ${province.name} Günlüğü`
+        : `${province.name} Keşif Hikâyesi (${province.plate_code})`;
+
+    const storyText =
+      promptVersion === 'v2'
+        ? `Kaşif Baykuş bugün ${neighborPhrase} çevrili ${province.region_name} incisi ${province.name} (${province.plate_code}) üzerine süzüldü: ${geoFact} Kanatlarını çırpıp tarihî duraklara uğradığında defterine şunu not etti: ${histFact} Keşif turunun sonunda yerel kültüre hayran kaldı: ${regFact}`
+        : `${province.name} (${province.plate_code}), ${province.region_name} içinde ${neighborPhrase} öne çıkan bir ilimizdir: ${geoFact} Tarihî mirasıyla dikkat çeken bu şehirde şu özellik bilinir: ${histFact} Yöresel kültürü de çok zengindir: ${regFact}`;
+
+    const sourceCitations = [
+      `plate_${province.plate}_historical_1`,
+      `plate_${province.plate}_geographical_1`,
+      `plate_${province.plate}_regional_1`,
+    ];
+    const sourceLabels = ['Tarihî Miras #1', 'Coğrafi Özellik #1', 'Yöresel Kültür #1'];
+
+    this.cacheMisses += 1;
+    this.tokensUsedToday += 280;
+    const latencyMs = this.recordTelemetry('micro_story', province.region_id, {
+      promptVersion,
+      cacheHit: false,
+      groundingScore: 1.0,
+      sourceCitations,
+    });
+
+    const response: MicroStoryResponse = {
+      plate: province.plate,
+      province_name: province.name,
+      region_name: province.region_name,
+      title,
+      story_text: storyText,
+      meb_outcome: province.meb_outcomes[0] || 'MEB-2018-SB.4.3.1',
+      source_citations: sourceCitations,
+      source_labels: sourceLabels,
+      grounding_score: 1.0,
+      prompt_version: promptVersion,
+      provider: 'deterministic',
+      cache_hit: false,
+      guardrail_passed: true,
+      latency_ms: latencyMs,
+    };
+
+    if (this.storyCache.size >= this.cacheMaxEntries) {
+      const oldestKey = this.storyCache.keys().next().value;
+      if (oldestKey) this.storyCache.delete(oldestKey);
+    }
+    this.storyCache.set(cacheKey, { response, createdAt: now });
+
+    return response;
+  }
+
+  setPromptExperimentMode(mode: PromptABMode): LLMOpsStatus {
+    this.promptAbMode = mode;
+    return this.getLLMOpsStatus();
+  }
+
+  clearSemanticCache(): { cleared_entries: number; llmops: LLMOpsStatus } {
+    const cleared = this.storyCache.size + this.hintCache.size;
+    this.storyCache.clear();
+    this.hintCache.clear();
+    return {
+      cleared_entries: cleared,
+      llmops: this.getLLMOpsStatus(),
+    };
+  }
+
+  private serializeVariantStats(acc: LocalVariantAccumulator): PromptVariantStats {
+    return {
+      calls: acc.calls,
+      avg_latency_ms:
+        acc.calls > 0 ? Number((acc.totalLatencyMs / acc.calls).toFixed(2)) : 0,
+      guardrail_pass_rate:
+        acc.calls > 0 ? Number((acc.guardrailPassed / acc.calls).toFixed(4)) : 1.0,
+      avg_grounding_score:
+        acc.groundingCount > 0
+          ? Number((acc.totalGrounding / acc.groundingCount).toFixed(4))
+          : 1.0,
+      answers_recorded: acc.answersRecorded,
+      student_accuracy:
+        acc.answersRecorded > 0
+          ? Number((acc.correctAnswers / acc.answersRecorded).toFixed(4))
+          : 0,
+    };
+  }
+
+  getLLMOpsStatus(): LLMOpsStatus {
+    const totalCacheLookups = this.cacheHits + this.cacheMisses;
+    const hitRate =
+      totalCacheLookups > 0 ? Number((this.cacheHits / totalCacheLookups).toFixed(4)) : 0;
+    const avgLatency =
+      this.totalCalls > 0 ? Number((this.totalLatencyMs / this.totalCalls).toFixed(2)) : 4.2;
+    const avgGrounding =
+      this.ragVerifications > 0
+        ? Number((this.ragTotalGrounding / this.ragVerifications).toFixed(4))
+        : 1.0;
+
+    return {
+      prompt_ab: {
+        mode: this.promptAbMode,
+        available_versions: ['v1', 'v2'],
+        variants: {
+          v1: this.serializeVariantStats(this.variantStats.v1),
+          v2: this.serializeVariantStats(this.variantStats.v2),
+        },
+      },
+      semantic_cache: {
+        hits: this.cacheHits,
+        misses: this.cacheMisses,
+        hit_rate: hitRate,
+        entries: this.storyCache.size + this.hintCache.size,
+        max_entries: this.cacheMaxEntries,
+        ttl_seconds: this.cacheTtlSeconds,
+        estimated_tokens_saved: this.estimatedTokensSaved,
+      },
+      circuit_breaker: {
+        state: 'CLOSED',
+        failure_count: 0,
+        failure_threshold: 3,
+        reset_timeout_seconds: 60,
+        fallback_switches: this.totalCalls,
+        avg_fallback_latency_ms: avgLatency,
+      },
+      budget_and_rate_limit: {
+        daily_token_budget: this.dailyTokenBudget,
+        tokens_used_today: this.tokensUsedToday,
+        budget_utilization: Number(
+          Math.min(1, this.tokensUsedToday / this.dailyTokenBudget).toFixed(4)
+        ),
+        estimated_cost_usd: Number(((this.tokensUsedToday / 1_000_000) * 0.15).toFixed(5)),
+        rate_limit_per_min: 30,
+        rate_limited_fallbacks: 0,
+      },
+      rag_grounding: {
+        indexed_provinces: this.provinces.length,
+        indexed_facts: this.indexedFactsCount,
+        total_verifications: this.ragVerifications,
+        avg_grounding_score: avgGrounding,
+        hallucinations_blocked: this.hallucinationsBlocked,
+      },
     };
   }
 
@@ -1334,7 +1822,7 @@ class LocalOfflineEngine {
       guardrail_violations: 0,
       avg_latency_ms: avgLatency,
       active_provider: 'deterministic',
-      prompt_version: 'v1',
+      prompt_version: this.promptAbMode === 'ab_test' ? 'v1/v2 (A/B)' : this.promptAbMode,
       recent_events: [...this.telemetryEvents],
     };
   }

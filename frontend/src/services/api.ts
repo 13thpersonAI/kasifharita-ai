@@ -7,7 +7,11 @@ import {
   type ExploreResult,
   type HardestProvinceItem,
   type HintResponse,
+  type LLMOpsStatus,
+  type MicroStoryResponse,
   type OptionId,
+  type PromptABMode,
+  type PromptVariantStats,
   type ProvinceRecord,
   type QuestionItem,
   type QuizMode,
@@ -624,6 +628,8 @@ export async function requestNextQuestion(params: {
       });
 
       const rid = normalizeRegionId(String(data.region_id ?? 'ic-anadolu'));
+      const aiMeta = (data.ai_metadata as Record<string, unknown> | undefined) ?? {};
+      const rawCitations = data.source_citations ?? aiMeta.source_citations;
       return {
         question_id: String(data.question_id),
         mode: data.mode as QuestionItem['mode'],
@@ -638,9 +644,24 @@ export async function requestNextQuestion(params: {
         target_mastery: data.target_mastery !== undefined ? Number(data.target_mastery) : undefined,
         meb_outcomes: (data.meb_outcomes as string[]) ?? [],
         meb_outcome: String(data.meb_outcome ?? 'MEB-2018-SB.4.3.1'),
-        provider: String(data.provider ?? 'deterministic'),
-        prompt_version: String(data.prompt_version ?? 'v1'),
+        provider: String(data.provider ?? aiMeta.provider ?? 'deterministic'),
+        prompt_version: String(data.prompt_version ?? aiMeta.prompt_version ?? 'v1'),
         zpd_reason: data.zpd_reason ? String(data.zpd_reason) : null,
+        cache_hit:
+          data.cache_hit !== undefined
+            ? Boolean(data.cache_hit)
+            : aiMeta.cache_hit !== undefined
+              ? Boolean(aiMeta.cache_hit)
+              : undefined,
+        grounding_score:
+          data.grounding_score !== undefined
+            ? Number(data.grounding_score)
+            : aiMeta.grounding_score !== undefined
+              ? Number(aiMeta.grounding_score)
+              : undefined,
+        source_citations: Array.isArray(rawCitations)
+          ? (rawCitations as unknown[]).map(String)
+          : undefined,
       };
     } catch {
       connectionState = { ...connectionState, mode: 'offline' };
@@ -665,6 +686,7 @@ export async function submitQuizAnswer(
       });
       const profile = normalizeProfile(data.profile as Record<string, unknown>);
       const rid = normalizeRegionId(String(data.region_id ?? 'ic-anadolu'));
+      const rawCitations = data.source_citations;
       return {
         question_id: String(data.question_id),
         correct: Boolean(data.correct ?? data.is_correct),
@@ -686,6 +708,18 @@ export async function submitQuizAnswer(
         mastery_after: data.mastery_after !== undefined ? Number(data.mastery_after) : undefined,
         newly_unlocked_badges: (data.newly_unlocked_badges as string[]) ?? [],
         profile,
+        socratic_explanation:
+          typeof data.socratic_explanation === 'string' && data.socratic_explanation.trim()
+            ? data.socratic_explanation.trim()
+            : null,
+        source_citations: Array.isArray(rawCitations)
+          ? (rawCitations as unknown[]).map(String)
+          : undefined,
+        grounding_score:
+          data.grounding_score !== undefined && data.grounding_score !== null
+            ? Number(data.grounding_score)
+            : undefined,
+        prompt_version: data.prompt_version ? String(data.prompt_version) : undefined,
       };
     } catch {
       connectionState = { ...connectionState, mode: 'offline' };
@@ -717,6 +751,12 @@ export async function requestSocraticHint(
         provider: String(data.provider ?? 'deterministic'),
         prompt_version: String(data.prompt_version ?? 'v1'),
         guardrail_passed: Boolean(data.guardrail_passed ?? true),
+        cache_hit: data.cache_hit !== undefined ? Boolean(data.cache_hit) : undefined,
+        grounding_score:
+          data.grounding_score !== undefined ? Number(data.grounding_score) : undefined,
+        source_citations: Array.isArray(data.source_citations)
+          ? (data.source_citations as unknown[]).map(String)
+          : undefined,
       };
     } catch {
       connectionState = { ...connectionState, mode: 'offline' };
@@ -982,4 +1022,195 @@ export async function fetchAiOpsTelemetry(): Promise<TelemetrySnapshot> {
     }
   }
   return localEngine.getTelemetry();
+}
+
+// ==================== FAZ 3: GROUNDED RAG MICRO-STORIES & LLMOPS ====================
+
+function normalizePromptVariantStats(raw?: Record<string, unknown>): PromptVariantStats {
+  return {
+    calls: Number(raw?.calls ?? 0),
+    avg_latency_ms: Number(raw?.avg_latency_ms ?? 0),
+    guardrail_pass_rate: Number(raw?.guardrail_pass_rate ?? 1),
+    avg_grounding_score: Number(raw?.avg_grounding_score ?? 1),
+    answers_recorded: Number(raw?.answers_recorded ?? 0),
+    student_accuracy: Number(raw?.student_accuracy ?? 0),
+  };
+}
+
+function normalizeLLMOpsStatus(raw: Record<string, unknown>): LLMOpsStatus {
+  const fallback = localEngine.getLLMOpsStatus();
+  const promptAb = (raw.prompt_ab as Record<string, unknown> | undefined) ?? {};
+  const rawVariants = (promptAb.variants as Record<string, Record<string, unknown>> | undefined) ?? {};
+  const modeRaw = String(promptAb.mode ?? fallback.prompt_ab.mode);
+  const mode: PromptABMode =
+    modeRaw === 'v1' || modeRaw === 'v2' || modeRaw === 'ab_test' ? modeRaw : 'ab_test';
+
+  const variants: Record<string, PromptVariantStats> = {};
+  const versionKeys = new Set(['v1', 'v2', ...Object.keys(rawVariants)]);
+  for (const key of versionKeys) {
+    variants[key] = normalizePromptVariantStats(rawVariants[key]);
+  }
+
+  const cache = (raw.semantic_cache as Record<string, unknown> | undefined) ?? {};
+  const cb = (raw.circuit_breaker as Record<string, unknown> | undefined) ?? {};
+  const budget = (raw.budget_and_rate_limit as Record<string, unknown> | undefined) ?? {};
+  const rag = (raw.rag_grounding as Record<string, unknown> | undefined) ?? {};
+
+  const cbStateRaw = String(cb.state ?? 'CLOSED').toUpperCase();
+  const cbState: 'CLOSED' | 'OPEN' | 'HALF_OPEN' =
+    cbStateRaw === 'OPEN' || cbStateRaw === 'HALF_OPEN' ? cbStateRaw : 'CLOSED';
+
+  return {
+    prompt_ab: {
+      mode,
+      available_versions: Array.isArray(promptAb.available_versions)
+        ? (promptAb.available_versions as unknown[]).map(String)
+        : ['v1', 'v2'],
+      variants,
+    },
+    semantic_cache: {
+      hits: Number(cache.hits ?? 0),
+      misses: Number(cache.misses ?? 0),
+      hit_rate: Number(cache.hit_rate ?? 0),
+      entries: Number(cache.entries ?? 0),
+      max_entries: Number(cache.max_entries ?? 128),
+      ttl_seconds: Number(cache.ttl_seconds ?? 3600),
+      estimated_tokens_saved: Number(cache.estimated_tokens_saved ?? 0),
+    },
+    circuit_breaker: {
+      state: cbState,
+      failure_count: Number(cb.failure_count ?? 0),
+      failure_threshold: Number(cb.failure_threshold ?? 3),
+      reset_timeout_seconds: Number(cb.reset_timeout_seconds ?? 60),
+      fallback_switches: Number(cb.fallback_switches ?? 0),
+      avg_fallback_latency_ms: Number(cb.avg_fallback_latency_ms ?? 0),
+    },
+    budget_and_rate_limit: {
+      daily_token_budget: Number(budget.daily_token_budget ?? 50000),
+      tokens_used_today: Number(budget.tokens_used_today ?? 0),
+      budget_utilization: Number(budget.budget_utilization ?? 0),
+      estimated_cost_usd: Number(budget.estimated_cost_usd ?? 0),
+      rate_limit_per_min: Number(budget.rate_limit_per_min ?? 30),
+      rate_limited_fallbacks: Number(budget.rate_limited_fallbacks ?? 0),
+    },
+    rag_grounding: {
+      indexed_provinces: Number(rag.indexed_provinces ?? fallback.rag_grounding.indexed_provinces),
+      indexed_facts: Number(rag.indexed_facts ?? fallback.rag_grounding.indexed_facts),
+      total_verifications: Number(rag.total_verifications ?? 0),
+      avg_grounding_score: Number(rag.avg_grounding_score ?? 1),
+      hallucinations_blocked: Number(rag.hallucinations_blocked ?? 0),
+    },
+  };
+}
+
+function normalizeMicroStory(raw: Record<string, unknown>, fallbackPlate: number): MicroStoryResponse {
+  const plate = Number(raw.plate ?? fallbackPlate);
+  const prov = localEngine.getProvince(plate);
+  const citations = Array.isArray(raw.source_citations)
+    ? (raw.source_citations as unknown[]).map(String)
+    : [];
+  const labels = Array.isArray(raw.source_labels)
+    ? (raw.source_labels as unknown[]).map(String)
+    : citations.length > 0
+      ? citations.map((c, idx) => {
+          if (c.includes('historical')) return `Tarihî Miras #${idx + 1}`;
+          if (c.includes('geographical')) return `Coğrafi Özellik #${idx + 1}`;
+          if (c.includes('regional')) return `Yöresel Kültür #${idx + 1}`;
+          return `MEB Kaynak #${idx + 1}`;
+        })
+      : ['Tarihî Miras #1', 'Coğrafi Özellik #1', 'Yöresel Kültür #1'];
+
+  return {
+    plate,
+    province_name: String(raw.province_name ?? prov?.name ?? ''),
+    region_name: String(raw.region_name ?? prov?.region_name ?? ''),
+    title: String(raw.title ?? `${prov?.name ?? 'Türkiye'} Keşif Hikâyesi`),
+    story_text: String(raw.story_text ?? ''),
+    meb_outcome: String(raw.meb_outcome ?? prov?.meb_outcomes[0] ?? 'MEB-2018-SB.4.3.1'),
+    source_citations: citations,
+    source_labels: labels,
+    grounding_score: Number(raw.grounding_score ?? 1),
+    prompt_version: String(raw.prompt_version ?? 'v2'),
+    provider: String(raw.provider ?? 'deterministic'),
+    cache_hit: Boolean(raw.cache_hit ?? false),
+    guardrail_passed: Boolean(raw.guardrail_passed ?? true),
+    latency_ms: Number(raw.latency_ms ?? 1.5),
+  };
+}
+
+export async function fetchMicroStory(
+  plate: number,
+  promptVersion?: string
+): Promise<MicroStoryResponse> {
+  if (connectionState.mode === 'live') {
+    try {
+      const payload: Record<string, unknown> = {
+        student_id: currentIdentity.student_id,
+        plate,
+      };
+      if (promptVersion) {
+        payload.prompt_version = promptVersion;
+      }
+      const data = await fetchJson<Record<string, unknown>>('/ai/micro-story', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      return normalizeMicroStory(data, plate);
+    } catch {
+      // Seamless fallback to offline grounded micro-story engine
+    }
+  }
+  return localEngine.generateMicroStory(plate, promptVersion);
+}
+
+export async function fetchLLMOpsStatus(): Promise<LLMOpsStatus> {
+  if (connectionState.mode === 'live') {
+    try {
+      const data = await fetchJson<Record<string, unknown>>('/ai-ops/llmops');
+      return normalizeLLMOpsStatus(data);
+    } catch {
+      // Seamless fallback to offline LLMOps mirror
+    }
+  }
+  return localEngine.getLLMOpsStatus();
+}
+
+export async function setPromptExperimentMode(mode: PromptABMode): Promise<LLMOpsStatus> {
+  // Always keep offline engine synced too
+  localEngine.setPromptExperimentMode(mode);
+  if (connectionState.mode === 'live') {
+    try {
+      const data = await fetchJson<Record<string, unknown>>('/ai-ops/prompt-experiment', {
+        method: 'POST',
+        body: JSON.stringify({ mode }),
+      });
+      const target = (data.llmops as Record<string, unknown> | undefined) ?? data;
+      return normalizeLLMOpsStatus(target);
+    } catch {
+      // Seamless fallback to offline LLMOps mirror
+    }
+  }
+  return localEngine.getLLMOpsStatus();
+}
+
+export async function clearSemanticCache(): Promise<{
+  cleared_entries: number;
+  llmops: LLMOpsStatus;
+}> {
+  if (connectionState.mode === 'live') {
+    try {
+      const data = await fetchJson<Record<string, unknown>>('/ai-ops/cache/clear', {
+        method: 'POST',
+      });
+      const cleared = Number(data.cleared_entries ?? data.cleared ?? 0);
+      const llmopsRaw = (data.llmops as Record<string, unknown> | undefined) ?? data;
+      return {
+        cleared_entries: cleared,
+        llmops: normalizeLLMOpsStatus(llmopsRaw),
+      };
+    } catch {
+      // Seamless fallback to offline semantic cache clear
+    }
+  }
+  return localEngine.clearSemanticCache();
 }

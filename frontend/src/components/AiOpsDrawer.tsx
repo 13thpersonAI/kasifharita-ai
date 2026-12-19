@@ -5,28 +5,43 @@ import {
   BarChart3,
   BookOpenCheck,
   CheckCircle2,
+  Coins,
   Cpu,
+  Database,
   Download,
+  FlaskConical,
   Gauge,
+  Layers,
   Loader2,
   Medal,
   Printer,
   RefreshCw,
   Route as RouteIcon,
+  ShieldAlert,
   ShieldCheck,
   Sparkles,
   Target,
+  Trash2,
   Trophy,
   Users,
   Wifi,
   WifiOff,
   X,
+  Zap,
 } from 'lucide-react';
-import { downloadClassroomCsv, getClassroomAnalytics } from '../services/api';
+import {
+  clearSemanticCache,
+  downloadClassroomCsv,
+  getClassroomAnalytics,
+  setPromptExperimentMode,
+} from '../services/api';
 import {
   type ClassroomAnalytics,
   type ConnectionStatus,
+  type LLMOpsStatus,
   MEB_OUTCOMES,
+  type PromptABMode,
+  type PromptVariantStats,
   REGION_MAP,
   REGIONS,
   type StudentProfile,
@@ -39,11 +54,23 @@ interface AiOpsDrawerProps {
   connectionStatus: ConnectionStatus;
   profile: StudentProfile;
   telemetry: TelemetrySnapshot;
+  llmops: LLMOpsStatus;
+  onLLMOpsChange: (next: LLMOpsStatus) => void;
   onResetSession: () => Promise<void>;
   onRefreshTelemetry: () => Promise<void>;
+  onRefreshLLMOps: () => Promise<void>;
 }
 
-type DrawerTab = 'telemetry' | 'classroom';
+type DrawerTab = 'telemetry' | 'llmops' | 'classroom';
+
+const EMPTY_VARIANT_STATS: PromptVariantStats = {
+  calls: 0,
+  avg_latency_ms: 0,
+  guardrail_pass_rate: 1,
+  avg_grounding_score: 1,
+  answers_recorded: 0,
+  student_accuracy: 0,
+};
 
 export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
   open,
@@ -51,12 +78,21 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
   connectionStatus,
   profile,
   telemetry,
+  llmops,
+  onLLMOpsChange,
   onResetSession,
   onRefreshTelemetry,
+  onRefreshLLMOps,
 }) => {
   const [activeTab, setActiveTab] = useState<DrawerTab>('telemetry');
   const [resetting, setResetting] = useState(false);
   const [resetDone, setResetDone] = useState(false);
+
+  // Faz 3: LLMOps interactive controls state
+  const [updatingMode, setUpdatingMode] = useState<PromptABMode | null>(null);
+  const [clearingCache, setClearingCache] = useState(false);
+  const [cacheClearNotice, setCacheClearNotice] = useState<string | null>(null);
+  const [refreshingLlmops, setRefreshingLlmops] = useState(false);
 
   // Classroom Analytics state
   const [classroomFilter, setClassroomFilter] = useState<string>(
@@ -81,6 +117,12 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
       void loadAnalytics(classroomFilter);
     }
   }, [open, activeTab, classroomFilter, loadAnalytics]);
+
+  useEffect(() => {
+    if (open && activeTab === 'llmops') {
+      void onRefreshLLMOps();
+    }
+  }, [open, activeTab, onRefreshLLMOps]);
 
   useEffect(() => {
     if (open && profile.classroom_code && classroomFilter === 'ALL') {
@@ -108,6 +150,41 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
       }
     } finally {
       setResetting(false);
+    }
+  };
+
+  const handleChangeExperimentMode = async (mode: PromptABMode) => {
+    if (updatingMode) return;
+    setUpdatingMode(mode);
+    try {
+      const updated = await setPromptExperimentMode(mode);
+      onLLMOpsChange(updated);
+      void onRefreshTelemetry();
+    } finally {
+      setUpdatingMode(null);
+    }
+  };
+
+  const handleClearCache = async () => {
+    if (clearingCache) return;
+    setClearingCache(true);
+    try {
+      const res = await clearSemanticCache();
+      onLLMOpsChange(res.llmops);
+      setCacheClearNotice(`${res.cleared_entries} önbellek kaydı temizlendi!`);
+      window.setTimeout(() => setCacheClearNotice(null), 2800);
+    } finally {
+      setClearingCache(false);
+    }
+  };
+
+  const handleManualRefreshLlmops = async () => {
+    if (refreshingLlmops) return;
+    setRefreshingLlmops(true);
+    try {
+      await onRefreshLLMOps();
+    } finally {
+      setRefreshingLlmops(false);
     }
   };
 
@@ -183,7 +260,7 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
                 </h2>
               </div>
               <p className="text-xs font-semibold text-slate-300 mt-0.5 print:text-slate-600">
-                BKT Uyarlanabilir Öğrenme • Sınıf Analitiği • MEB Müfredat • AIOps Telemetri
+                BKT Uyarlanabilir Öğrenme • LLMOps & Grounded RAG • PromptOps A/B • Sınıf Analitiği
               </p>
             </div>
             <button
@@ -196,38 +273,52 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
             </button>
           </div>
 
-          {/* 2-Tab Switcher */}
+          {/* 3-Tab Switcher (Faz 3) */}
           <div
             role="tablist"
-            className="grid grid-cols-2 gap-1.5 bg-slate-800/90 p-1 rounded-2xl print:hidden"
+            className="grid grid-cols-3 gap-1.5 bg-slate-800/90 p-1 rounded-2xl print:hidden"
           >
             <button
               type="button"
               role="tab"
               aria-selected={activeTab === 'telemetry'}
               onClick={() => setActiveTab('telemetry')}
-              className={`py-2 px-3 rounded-xl text-xs sm:text-sm font-black transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+              className={`py-2 px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                 activeTab === 'telemetry'
                   ? 'bg-amber-400 text-slate-950 shadow-xs'
                   : 'text-slate-300 hover:text-white hover:bg-white/10'
               }`}
             >
-              <Activity className="w-4 h-4" />
-              <span>Operasyonel YZ & Telemetri</span>
+              <Activity className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+              <span className="truncate">Operasyonel YZ</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'llmops'}
+              onClick={() => setActiveTab('llmops')}
+              className={`py-2 px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                activeTab === 'llmops'
+                  ? 'bg-sky-400 text-slate-950 shadow-xs'
+                  : 'text-slate-300 hover:text-white hover:bg-white/10'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+              <span className="truncate">LLMOps & RAG</span>
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={activeTab === 'classroom'}
               onClick={() => setActiveTab('classroom')}
-              className={`py-2 px-3 rounded-xl text-xs sm:text-sm font-black transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+              className={`py-2 px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                 activeTab === 'classroom'
                   ? 'bg-emerald-400 text-slate-950 shadow-xs'
                   : 'text-slate-300 hover:text-white hover:bg-white/10'
               }`}
             >
-              <BarChart3 className="w-4 h-4" />
-              <span>Sınıf Raporu & Analitik</span>
+              <BarChart3 className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+              <span className="truncate">Sınıf Analitiği</span>
             </button>
           </div>
         </div>
@@ -404,7 +495,7 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
                         key={`${ev.timestamp}-${idx}`}
                         className="rounded-xl bg-slate-50 border border-slate-200/80 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
                       >
-                        <div className="flex items-center gap-2 min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                           <span className="font-mono text-[10px] text-slate-400">
                             {formatTime(ev.timestamp)}
                           </span>
@@ -412,6 +503,16 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
                           <span className="px-1.5 py-0.5 rounded bg-slate-200/80 text-slate-700 text-[10px] font-extrabold">
                             {ev.provider}
                           </span>
+                          {ev.prompt_version && (
+                            <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-black">
+                              {ev.prompt_version}
+                            </span>
+                          )}
+                          {ev.cache_hit && (
+                            <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-black">
+                              ⚡ Cache
+                            </span>
+                          )}
                         </div>
                         <div className="flex items-center gap-2">
                           <span className="font-mono text-[11px] font-bold text-slate-600">
@@ -434,8 +535,403 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
                 )}
               </div>
             </>
+          ) : activeTab === 'llmops' ? (
+            /* ==================== TAB 2: LLMOPS & GROUNDED RAG (FAZ 3) ==================== */
+            (() => {
+              const v1Stats = llmops.prompt_ab.variants.v1 ?? EMPTY_VARIANT_STATS;
+              const v2Stats = llmops.prompt_ab.variants.v2 ?? EMPTY_VARIANT_STATS;
+              const cacheHitPct = Math.round((llmops.semantic_cache.hit_rate ?? 0) * 100);
+              const budgetPct = Math.min(
+                100,
+                Math.round((llmops.budget_and_rate_limit.budget_utilization ?? 0) * 100)
+              );
+              const cbState = llmops.circuit_breaker.state;
+              const cbBadgeClass =
+                cbState === 'CLOSED'
+                  ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                  : cbState === 'HALF_OPEN'
+                    ? 'bg-amber-100 text-amber-900 border-amber-300'
+                    : 'bg-rose-100 text-rose-800 border-rose-300';
+              const cbLabel =
+                cbState === 'CLOSED'
+                  ? 'CLOSED (Sağlıklı)'
+                  : cbState === 'HALF_OPEN'
+                    ? 'HALF_OPEN (Test Ediliyor)'
+                    : 'OPEN (Yedek Aktif)';
+              const ragAvgPct = Math.round((llmops.rag_grounding.avg_grounding_score ?? 1) * 100);
+
+              const abOptions: { mode: PromptABMode; label: string }[] = [
+                { mode: 'ab_test', label: 'A/B Test (%50/%50)' },
+                { mode: 'v1', label: 'Sadece v1' },
+                { mode: 'v2', label: 'Sadece v2' },
+              ];
+
+              const variantCards: {
+                key: string;
+                title: string;
+                subtitle: string;
+                accent: string;
+                badgeBg: string;
+                stats: PromptVariantStats;
+              }[] = [
+                {
+                  key: 'v1',
+                  title: 'Prompt v1 (Klasik)',
+                  subtitle: 'Temel yapılandırılmış üretim',
+                  accent: 'border-slate-200 bg-slate-50/70',
+                  badgeBg: 'bg-slate-200 text-slate-800',
+                  stats: v1Stats,
+                },
+                {
+                  key: 'v2',
+                  title: 'Prompt v2 (Grounded RAG + Sokratik)',
+                  subtitle: 'MEB kaynaklı + bağlamsal rehberlik',
+                  accent: 'border-sky-200 bg-sky-50/60',
+                  badgeBg: 'bg-sky-200 text-sky-900',
+                  stats: v2Stats,
+                },
+              ];
+
+              return (
+                <div className="space-y-5 animate-pop-in">
+                  {/* Top Header Strip */}
+                  <div className="rounded-2xl bg-white border-2 border-[#ECE5D5] px-4 py-3 flex flex-wrap items-center justify-between gap-2 shadow-xs">
+                    <div className="flex items-center gap-2">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-100 text-sky-900 text-xs font-black border border-sky-200">
+                        <FlaskConical className="w-3.5 h-3.5" />
+                        Faz 3 • Canlı LLMOps & RAG
+                      </span>
+                      <span className="text-xs font-bold text-slate-500">
+                        {isLive ? 'FastAPI Canlı Veri' : 'Yerel LLMOps Aynası'}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={refreshingLlmops}
+                      onClick={() => void handleManualRefreshLlmops()}
+                      className="inline-flex items-center gap-1 text-sky-600 hover:text-sky-800 text-xs font-extrabold cursor-pointer disabled:opacity-60"
+                    >
+                      <RefreshCw
+                        className={`w-3.5 h-3.5 ${refreshingLlmops ? 'animate-spin' : ''}`}
+                      />
+                      <span>Yenile</span>
+                    </button>
+                  </div>
+
+                  {/* 1. PromptOps A/B Experiment Panel */}
+                  <div className="rounded-2xl bg-white border-2 border-[#ECE5D5] p-4 space-y-3.5 shadow-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-sm font-black text-slate-800 flex items-center gap-1.5">
+                          <FlaskConical className="w-4 h-4 text-sky-600" />
+                          <span>PromptOps A/B Deneyi (v1 vs v2)</span>
+                        </h3>
+                        <p className="text-[11px] font-bold text-slate-500 mt-0.5">
+                          Canlı trafik yönlendirmesi — yeni sorular ve mini hikâyeler anında seçili
+                          stratejiyi kullanır.
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Interactive 3-Button Toggle */}
+                    <div className="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
+                      {abOptions.map((opt) => {
+                        const isSelected = llmops.prompt_ab.mode === opt.mode;
+                        const isBusy = updatingMode === opt.mode;
+                        return (
+                          <button
+                            key={opt.mode}
+                            type="button"
+                            disabled={updatingMode !== null}
+                            onClick={() => void handleChangeExperimentMode(opt.mode)}
+                            className={`py-2 px-2 rounded-lg text-[11px] sm:text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-1 disabled:opacity-60 ${
+                              isSelected
+                                ? 'bg-slate-900 text-amber-300 shadow-xs'
+                                : 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
+                            }`}
+                          >
+                            {isBusy && <Loader2 className="w-3 h-3 animate-spin" />}
+                            <span>{opt.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Side-by-Side v1 vs v2 Comparison Cards */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {variantCards.map((card) => (
+                        <div
+                          key={card.key}
+                          className={`rounded-2xl border-2 p-3.5 space-y-2.5 ${card.accent}`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <div className="text-xs font-black text-slate-800">{card.title}</div>
+                              <div className="text-[10px] font-bold text-slate-500">
+                                {card.subtitle}
+                              </div>
+                            </div>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${card.badgeBg}`}
+                            >
+                              {card.key}
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2 text-xs">
+                            <div className="rounded-xl bg-white/90 border border-slate-200/80 px-2.5 py-1.5">
+                              <div className="text-[10px] font-bold text-slate-500">Çağrı Sayısı</div>
+                              <div className="text-sm font-black text-slate-900">
+                                {card.stats.calls}
+                              </div>
+                            </div>
+                            <div className="rounded-xl bg-white/90 border border-slate-200/80 px-2.5 py-1.5">
+                              <div className="text-[10px] font-bold text-slate-500">Ort. Gecikme</div>
+                              <div className="text-sm font-black text-slate-900">
+                                {card.stats.avg_latency_ms < 10
+                                  ? card.stats.avg_latency_ms.toFixed(1)
+                                  : Math.round(card.stats.avg_latency_ms)}{' '}
+                                ms
+                              </div>
+                            </div>
+                            <div className="rounded-xl bg-white/90 border border-slate-200/80 px-2.5 py-1.5">
+                              <div className="text-[10px] font-bold text-slate-500">
+                                Guardrail Geçişi
+                              </div>
+                              <div className="text-sm font-black text-emerald-700">
+                                %{Math.round((card.stats.guardrail_pass_rate ?? 1) * 100)}
+                              </div>
+                            </div>
+                            <div className="rounded-xl bg-white/90 border border-slate-200/80 px-2.5 py-1.5">
+                              <div className="text-[10px] font-bold text-slate-500">
+                                Grounding Skoru
+                              </div>
+                              <div className="text-sm font-black text-sky-700">
+                                %{Math.round((card.stats.avg_grounding_score ?? 1) * 100)}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="rounded-xl bg-white/90 border border-slate-200/80 px-2.5 py-2 flex items-center justify-between">
+                            <span className="text-[11px] font-extrabold text-slate-600">
+                              Öğrenci Doğruluğu ({card.stats.answers_recorded} yanıt)
+                            </span>
+                            <span className="text-sm font-black text-amber-700">
+                              {card.stats.answers_recorded > 0
+                                ? `%${Math.round(card.stats.student_accuracy * 100)}`
+                                : '—'}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* 2. Semantic Cache (Anlamsal Önbellek) */}
+                  <div className="rounded-2xl bg-white border-2 border-[#ECE5D5] p-4 space-y-3 shadow-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-sm font-black text-slate-800 flex items-center gap-1.5">
+                        <Zap className="w-4 h-4 text-amber-500 fill-amber-400" />
+                        <span>Anlamsal Önbellek (Semantic Cache)</span>
+                      </h3>
+                      <button
+                        type="button"
+                        disabled={clearingCache}
+                        onClick={() => void handleClearCache()}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-black transition-colors cursor-pointer disabled:opacity-60"
+                      >
+                        {clearingCache ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Trash2 className="w-3.5 h-3.5" />
+                        )}
+                        <span>Önbelleği Temizle</span>
+                      </button>
+                    </div>
+
+                    {cacheClearNotice && (
+                      <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-1.5 text-xs font-black text-emerald-800 animate-pop-in">
+                        {cacheClearNotice}
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                      <div className="rounded-2xl bg-amber-50 border-2 border-amber-300 p-3">
+                        <div className="text-[11px] font-extrabold text-amber-800">Hit Rate</div>
+                        <div className="text-2xl font-black text-amber-950 mt-0.5">
+                          %{cacheHitPct}
+                        </div>
+                        <div className="text-[10px] font-bold text-amber-700">İsabet Oranı</div>
+                      </div>
+
+                      <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-3">
+                        <div className="text-[11px] font-extrabold text-emerald-700">
+                          Hits / Misses
+                        </div>
+                        <div className="text-xl font-black text-emerald-950 mt-1">
+                          {llmops.semantic_cache.hits} / {llmops.semantic_cache.misses}
+                        </div>
+                        <div className="text-[10px] font-bold text-emerald-700">
+                          TTL: {Math.round(llmops.semantic_cache.ttl_seconds / 60)} dk
+                        </div>
+                      </div>
+
+                      <div className="rounded-2xl bg-sky-50 border border-sky-200 p-3">
+                        <div className="text-[11px] font-extrabold text-sky-700">Kayıt Sayısı</div>
+                        <div className="text-xl font-black text-sky-950 mt-1">
+                          {llmops.semantic_cache.entries} / {llmops.semantic_cache.max_entries}
+                        </div>
+                        <div className="text-[10px] font-bold text-sky-700">Aktif Önbellek</div>
+                      </div>
+
+                      <div className="rounded-2xl bg-violet-50 border border-violet-200 p-3">
+                        <div className="text-[11px] font-extrabold text-violet-700">
+                          Tasarruf Token
+                        </div>
+                        <div className="text-xl font-black text-violet-950 mt-1">
+                          {llmops.semantic_cache.estimated_tokens_saved.toLocaleString('tr-TR')}
+                        </div>
+                        <div className="text-[10px] font-bold text-violet-700">Tahmini Kazanç</div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 3. Circuit Breaker & Cost Budget */}
+                  <div className="rounded-2xl bg-white border-2 border-[#ECE5D5] p-4 space-y-3.5 shadow-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-sm font-black text-slate-800 flex items-center gap-1.5">
+                        <ShieldAlert className="w-4 h-4 text-emerald-600" />
+                        <span>Devre Kesici (Circuit Breaker) & Maliyet Bütçesi</span>
+                      </h3>
+                      <span
+                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-black border ${cbBadgeClass}`}
+                      >
+                        <CheckCircle2 className="w-3 h-3" />
+                        {cbLabel}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2.5">
+                      <div className="rounded-xl bg-slate-50 border border-slate-200 p-2.5">
+                        <div className="text-[10px] font-extrabold text-slate-500">
+                          Fallback Geçişi
+                        </div>
+                        <div className="text-lg font-black text-slate-900 mt-0.5">
+                          {llmops.circuit_breaker.fallback_switches}
+                        </div>
+                        <div className="text-[10px] font-bold text-slate-500">
+                          Hata: {llmops.circuit_breaker.failure_count}/
+                          {llmops.circuit_breaker.failure_threshold}
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl bg-emerald-50/70 border border-emerald-200 p-2.5">
+                        <div className="text-[10px] font-extrabold text-emerald-700">
+                          Ort. Fallback Gecikmesi
+                        </div>
+                        <div className="text-lg font-black text-emerald-950 mt-0.5">
+                          {llmops.circuit_breaker.avg_fallback_latency_ms < 10
+                            ? llmops.circuit_breaker.avg_fallback_latency_ms.toFixed(1)
+                            : Math.round(llmops.circuit_breaker.avg_fallback_latency_ms)}{' '}
+                          ms
+                        </div>
+                        <div className="text-[10px] font-black text-emerald-700">
+                          SLA Hedefi &lt; 50 ms
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl bg-amber-50/70 border border-amber-200 p-2.5">
+                        <div className="text-[10px] font-extrabold text-amber-800 flex items-center gap-1">
+                          <Coins className="w-3 h-3" />
+                          Tahmini Maliyet
+                        </div>
+                        <div className="text-lg font-black text-amber-950 mt-0.5">
+                          ${llmops.budget_and_rate_limit.estimated_cost_usd.toFixed(4)}
+                        </div>
+                        <div className="text-[10px] font-bold text-amber-700">
+                          Limit: {llmops.budget_and_rate_limit.rate_limit_per_min}/dk
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Daily Token Budget Bar */}
+                    <div className="space-y-1.5 pt-0.5">
+                      <div className="flex items-center justify-between text-xs font-extrabold">
+                        <span className="text-slate-700">Günlük Token Bütçesi</span>
+                        <span className="text-slate-800">
+                          {llmops.budget_and_rate_limit.tokens_used_today.toLocaleString('tr-TR')} /{' '}
+                          {llmops.budget_and_rate_limit.daily_token_budget.toLocaleString('tr-TR')}{' '}
+                          <span className="text-sky-700">(%{budgetPct})</span>
+                        </span>
+                      </div>
+                      <div className="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
+                        <div
+                          style={{ width: `${Math.min(100, Math.max(3, budgetPct))}%` }}
+                          className={`h-full rounded-full transition-all duration-500 ${
+                            budgetPct >= 80
+                              ? 'bg-rose-500'
+                              : budgetPct >= 50
+                                ? 'bg-amber-400'
+                                : 'bg-gradient-to-r from-sky-400 to-emerald-500'
+                          }`}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 4. Grounded RAG Verification */}
+                  <div className="rounded-2xl bg-white border-2 border-[#ECE5D5] p-4 space-y-3 shadow-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-sm font-black text-slate-800 flex items-center gap-1.5">
+                        <Database className="w-4 h-4 text-emerald-600" />
+                        <span>Grounded RAG Doğrulama (MEB Bilgi Tabanı)</span>
+                      </h3>
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black">
+                        {llmops.rag_grounding.total_verifications} doğrulama
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                      <div className="rounded-2xl bg-sky-50 border border-sky-200 p-3">
+                        <div className="text-[11px] font-extrabold text-sky-700">İndekslenen İl</div>
+                        <div className="text-xl font-black text-sky-950 mt-1">
+                          {llmops.rag_grounding.indexed_provinces}
+                        </div>
+                        <div className="text-[10px] font-bold text-sky-700">Türkiye 81 İl</div>
+                      </div>
+
+                      <div className="rounded-2xl bg-indigo-50 border border-indigo-200 p-3">
+                        <div className="text-[11px] font-extrabold text-indigo-700">MEB Gerçeği</div>
+                        <div className="text-xl font-black text-indigo-950 mt-1">
+                          {llmops.rag_grounding.indexed_facts}+
+                        </div>
+                        <div className="text-[10px] font-bold text-indigo-700">Kaynaklı Bilgi</div>
+                      </div>
+
+                      <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-3">
+                        <div className="text-[11px] font-extrabold text-emerald-700">
+                          Ort. Grounding
+                        </div>
+                        <div className="text-xl font-black text-emerald-950 mt-1">%{ragAvgPct}</div>
+                        <div className="text-[10px] font-bold text-emerald-700">Kaynak Uyumu</div>
+                      </div>
+
+                      <div className="rounded-2xl bg-amber-50 border border-amber-200 p-3">
+                        <div className="text-[11px] font-extrabold text-amber-800">
+                          Engellenen Halüsinasyon
+                        </div>
+                        <div className="text-xl font-black text-amber-950 mt-1">
+                          {llmops.rag_grounding.hallucinations_blocked}
+                        </div>
+                        <div className="text-[10px] font-bold text-amber-700">Sıfır Uydurma</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()
           ) : (
-            /* ==================== TAB 2: SINIF RAPORU & ANALİTİK ==================== */
+            /* ==================== TAB 3: SINIF RAPORU & ANALİTİK ==================== */
             <div className="space-y-5 animate-pop-in">
               {/* Classroom Filter Bar & Export Actions */}
               <div className="rounded-2xl bg-white border-2 border-[#ECE5D5] p-4 space-y-3 shadow-xs">

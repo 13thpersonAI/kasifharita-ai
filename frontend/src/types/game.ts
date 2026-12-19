@@ -16,6 +16,15 @@ export type QuizMode =
 export type GameMode = 'explore' | QuizMode | 'neighbor_route';
 export type OptionId = 'A' | 'B' | 'C' | 'D';
 export type RouteDifficulty = 'easy' | 'medium' | 'hard';
+export type PromptABMode = 'ab_test' | 'v1' | 'v2';
+
+export interface AIMetadata {
+  provider?: string;
+  prompt_version?: string;
+  cache_hit?: boolean;
+  grounding_score?: number;
+  source_citations?: string[];
+}
 
 export interface RegionMeta {
   id: RegionId;
@@ -212,6 +221,9 @@ export interface QuestionItem {
   provider: string;
   prompt_version: string;
   zpd_reason?: string | null;
+  cache_hit?: boolean;
+  grounding_score?: number;
+  source_citations?: string[];
 }
 
 export interface RegionBadgeStatus {
@@ -379,7 +391,14 @@ export interface AnswerResult {
   mastery_after?: number;
   newly_unlocked_badges: string[];
   profile: StudentProfile;
+  socratic_explanation?: string | null;
+  source_citations?: string[];
+  grounding_score?: number;
+  prompt_version?: string;
 }
+
+export type AnswerFeedback = AnswerResult;
+export type AnswerResponse = AnswerResult;
 
 export interface HintResponse {
   question_id: string;
@@ -390,6 +409,77 @@ export interface HintResponse {
   provider: string;
   prompt_version: string;
   guardrail_passed: boolean;
+  cache_hit?: boolean;
+  grounding_score?: number;
+  source_citations?: string[];
+}
+
+// ==================== FAZ 3: GROUNDED RAG & LLMOPS TYPES ====================
+
+export interface MicroStoryResponse {
+  plate: number;
+  province_name: string;
+  region_name: string;
+  title: string;
+  story_text: string;
+  meb_outcome: string;
+  source_citations: string[];
+  source_labels: string[];
+  grounding_score: number;
+  prompt_version: string;
+  provider: string;
+  cache_hit: boolean;
+  guardrail_passed: boolean;
+  latency_ms: number;
+}
+
+export interface PromptVariantStats {
+  calls: number;
+  avg_latency_ms: number;
+  guardrail_pass_rate: number;
+  avg_grounding_score: number;
+  answers_recorded: number;
+  student_accuracy: number;
+}
+
+export interface LLMOpsStatus {
+  prompt_ab: {
+    mode: PromptABMode;
+    available_versions: string[];
+    variants: Record<string, PromptVariantStats>;
+  };
+  semantic_cache: {
+    hits: number;
+    misses: number;
+    hit_rate: number;
+    entries: number;
+    max_entries: number;
+    ttl_seconds: number;
+    estimated_tokens_saved: number;
+  };
+  circuit_breaker: {
+    state: 'CLOSED' | 'OPEN' | 'HALF_OPEN';
+    failure_count: number;
+    failure_threshold: number;
+    reset_timeout_seconds: number;
+    fallback_switches: number;
+    avg_fallback_latency_ms: number;
+  };
+  budget_and_rate_limit: {
+    daily_token_budget: number;
+    tokens_used_today: number;
+    budget_utilization: number;
+    estimated_cost_usd: number;
+    rate_limit_per_min: number;
+    rate_limited_fallbacks: number;
+  };
+  rag_grounding: {
+    indexed_provinces: number;
+    indexed_facts: number;
+    total_verifications: number;
+    avg_grounding_score: number;
+    hallucinations_blocked: number;
+  };
 }
 
 export interface ExploreResult {
@@ -415,6 +505,9 @@ export interface TelemetryEvent {
   region_id?: string | null;
   violations?: string[];
   fallback_reason?: string | null;
+  cache_hit?: boolean;
+  grounding_score?: number;
+  source_citations?: string[];
 }
 
 export interface TelemetrySnapshot {

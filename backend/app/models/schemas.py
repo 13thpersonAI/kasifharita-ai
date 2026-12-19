@@ -121,6 +121,9 @@ class QuestionResponse(BaseModel):
     meb_outcomes: list[str] = Field(default_factory=list)
     meb_outcome: str = "MEB-2018-SB.4.3.1"
     zpd_reason: Optional[str] = None
+    cache_hit: bool = False
+    grounding_score: float = 1.0
+    source_citations: list[str] = Field(default_factory=list)
 
 
 class AnswerRequest(BaseModel):
@@ -150,6 +153,9 @@ class HintResponse(BaseModel):
     provider: str
     prompt_version: str
     guardrail_passed: bool = True
+    cache_hit: bool = False
+    grounding_score: float = 1.0
+    source_citations: list[str] = Field(default_factory=list)
 
 
 class RegionBadgeStatus(BaseModel):
@@ -254,6 +260,10 @@ class AnswerResponse(BaseModel):
     mastery_before: float
     mastery_after: float
     newly_unlocked_badges: list[str] = Field(default_factory=list)
+    socratic_explanation: Optional[str] = None
+    source_citations: list[str] = Field(default_factory=list)
+    grounding_score: float = 1.0
+    prompt_version: str = "v1"
     profile: StudentProfileResponse
 
 
@@ -439,3 +449,163 @@ class TelemetryResponse(BaseModel):
     active_provider: str
     prompt_version: str
     recent_events: list[TelemetryEventResponse]
+
+
+# --- Faz 3: Grounded Micro-Story, PromptOps & LLMOps Schemas ---
+
+
+class AIMetadata(BaseModel):
+    """Structured AI operational metadata attached to Faz 3 responses."""
+
+    provider: str = "deterministic"
+    prompt_version: str = "v1"
+    latency_ms: float = 0.0
+    guardrail_passed: bool = True
+    cache_hit: bool = False
+    grounding_score: float = 1.0
+    source_citations: list[str] = Field(default_factory=list)
+
+
+class MicroStoryRequest(BaseModel):
+    """Request payload for POST /api/v1/ai/micro-story."""
+
+    student_id: str = Field(default="default", min_length=1, max_length=128)
+    plate: int = Field(..., ge=1, le=81)
+    prompt_version: Optional[str] = Field(default=None, max_length=16)
+
+
+class MicroStoryResponse(BaseModel):
+    """Response payload for POST /api/v1/ai/micro-story (MEB-grounded 3-sentence story)."""
+
+    plate: int = Field(..., ge=1, le=81)
+    province_name: str
+    region_id: str
+    region_name: str
+    title: str
+    story_text: str
+    mascot_name: str = "Kaşif Baykuş"
+    meb_outcomes: list[str] = Field(default_factory=list)
+    meb_outcome: str = "MEB-2018-SB.4.3.1"
+    source_citations: list[str] = Field(default_factory=list)
+    source_labels: list[str] = Field(default_factory=list)
+    cited_facts: list[str] = Field(default_factory=list)
+    grounding_score: float = 1.0
+    grounding_passed: bool = True
+    guardrail_passed: bool = True
+    cache_hit: bool = False
+    provider: str = "deterministic"
+    prompt_version: str = "v1"
+    latency_ms: float = 0.0
+    ai_metadata: AIMetadata
+
+
+class PromptExperimentRequest(BaseModel):
+    """Request payload for POST /api/v1/ai-ops/prompt-experiment."""
+
+    mode: Literal["ab_test", "v1", "v2"]
+
+
+class PromptVariantStats(BaseModel):
+    """Live per-variant metrics for PromptOps v1 vs v2 A/B experiments."""
+
+    version: str
+    calls: int = 0
+    avg_latency_ms: float = 0.0
+    guardrail_pass_rate: float = 1.0
+    avg_grounding_score: float = 1.0
+    answers_recorded: int = 0
+    correct_answers: int = 0
+    student_accuracy: float = 0.0
+
+
+class PromptABStatus(BaseModel):
+    """PromptOps A/B experiment configuration & live variant breakdown."""
+
+    mode: str
+    available_versions: list[str]
+    variants: dict[str, PromptVariantStats]
+
+
+class SemanticCacheStatus(BaseModel):
+    """Semantic prompt cache utilization & token savings metrics."""
+
+    hits: int
+    misses: int
+    hit_rate: float
+    entries: int
+    max_entries: int
+    ttl_seconds: int
+    estimated_tokens_saved: int
+
+
+class CircuitBreakerStatus(BaseModel):
+    """3-state circuit breaker resilience metrics & instant fallback latency."""
+
+    state: Literal["CLOSED", "OPEN", "HALF_OPEN"]
+    failure_threshold: int
+    reset_timeout_seconds: float
+    consecutive_failures: int
+    failure_count: int = 0
+    total_failures: int
+    total_trips: int
+    fallback_switches: int
+    avg_fallback_ms: float
+    avg_fallback_latency_ms: float = 0.0
+    last_fallback_ms: float
+
+
+class BudgetAndRateLimitStatus(BaseModel):
+    """Daily token budget, Gemini 2.5 Flash cost estimation & per-student rate limiting."""
+
+    daily_token_budget: int
+    daily_tokens_used: int
+    tokens_used_today: int = 0
+    remaining_tokens: int
+    budget_utilization: float
+    prompt_tokens_total: int
+    completion_tokens_total: int
+    estimated_cost_usd: float
+    rate_limit_per_min: int
+    rate_limited_count: int
+    rate_limited_fallbacks: int = 0
+    budget_fallback_count: int
+    budget_date: str
+
+
+class RAGGroundingStatus(BaseModel):
+    """MEB Grounded RAG index coverage & anti-hallucination verification metrics."""
+
+    indexed_provinces: int
+    indexed_facts: int
+    min_grounding_score: float
+    total_verifications: int
+    passed_verifications: int
+    grounding_pass_rate: float
+    avg_grounding_score: float
+    hallucinations_blocked: int
+
+
+class LLMOpsStatusResponse(BaseModel):
+    """Comprehensive Faz 3 LLMOps dashboard snapshot for GET /api/v1/ai-ops/llmops."""
+
+    version: str
+    active_provider: str
+    prompt_ab: PromptABStatus
+    semantic_cache: SemanticCacheStatus
+    circuit_breaker: CircuitBreakerStatus
+    budget_and_rate_limit: BudgetAndRateLimitStatus
+    rag_grounding: RAGGroundingStatus
+
+
+class PromptExperimentResponse(PromptABStatus):
+    """Response payload for POST /api/v1/ai-ops/prompt-experiment (includes full llmops snapshot)."""
+
+    llmops: Optional[LLMOpsStatusResponse] = None
+
+
+class CacheClearResponse(BaseModel):
+    """Response payload for POST /api/v1/ai-ops/cache/clear."""
+
+    cleared_entries: int
+    status: str = "ok"
+    llmops: Optional[LLMOpsStatusResponse] = None
