@@ -149,7 +149,20 @@ CI/CD boru hattında her commit ve pull request üzerinde çalışan `evals/run_
 | İpucu Anti-Spoiler Başarı Oranı (`hint_antispoiler_pass_rate`) | $\ge 100\%$ (`1.00`) | **`100.0%`** (`1.0`) | ✅ PASS |
 | Çeldirici Benzersizlik Oranı (`distractor_uniqueness_rate`) | $\ge 100\%$ (`1.00`) | **`100.0%`** (`1.0`) | ✅ PASS |
 | BKT Yakınsama Farkı (`bkt_convergence_delta`) | $\ge +0.25$ | **`+0.6331`** (Usta: `0.9966` vs. Başlangıç: `0.3635`) | ✅ PASS |
-| Ortalama Soru Üretim Gecikmesi (`avg_generation_latency_ms`) | $\le 25.0\text{ ms}$ | **`1.38 – 2.24 ms`** *(donanıma göre; < 25 ms SLA)* | ✅ PASS |
+| Ortalama Soru Üretim Gecikmesi (`avg_generation_latency_ms`) | $\le 25.0\text{ ms}$ | **`1.06 – 2.24 ms`** *(donanıma göre; < 25 ms SLA)* | ✅ PASS |
+| **Faz 3 — MEB Grounded RAG Olgusal Doğrulama** (`rag_factual_grounding_rate`) | $\ge 98\%$ | **`100.0%`** (`662` hikâye & Sokratik açıklama) | ✅ PASS |
+| **Faz 3 — Anlamsal Önbellek İsabet Oranı** (`semantic_cache_hit_rate`) | $\ge 40\%$ | **`48.82%`** (`80.838` token tasarrufu) | ✅ PASS |
+| **Faz 3 — Devre Kesici Fallback Gecikmesi** (`circuit_breaker_fallback_ms`) | $< 50.0\text{ ms}$ | **`0.67 ms` ort. / `0.90 ms` maks.** | ✅ PASS |
+| **Faz 3 — PromptOps `v1` vs `v2` A/B Aktifliği** (`prompt_ab_both_versions_active`) | `true` (`%100` guardrail) | **`v1`: `579`, `v2`: `603` çağrı (`%100` guardrail)** | ✅ PASS |
+
+---
+
+## 8. Faz 3 LLMOps, Grounded RAG ve PromptOps Katmanı (`v0.3.0`)
+
+- **Grounded MEB RAG (`backend/app/ai/rag.py`):** 81 il ve `648+` MEB gerçeğini deterministik kaynak kimlikleriyle (`prov:XX:geo/hist/reg/fact:N`) indeksler; çeldiricilerin gerçek sahibi olan ili $O(1)$ sürede bulur (`find_fact_owner`) ve `verify_grounding()` ile yabancı il halüsinasyonlarını engeller.
+- **PromptOps `v1` vs `v2` A/B Deneyi (`backend/app/ai/prompt_registry.py`):** SHA-256 deterministik trafik bölme (`ab_test` | `v1` | `v2`), her varyant için canlı çağrı/gecikme/guardrail/grounding/öğrenci doğruluğu takibi ve `POST /api/v1/ai-ops/prompt-experiment` üzerinden canlı mod geçişi.
+- **Dayanıklılık Katmanı (`backend/app/ai/llmops.py`):** LRU+TTL + Türkçe trigram kosinüs benzerlikli `SemanticPromptCache`, günlük token/maliyet bütçesi + öğrenci bazlı kayan pencere hız sınırlayıcı ve 3 durumlu `CircuitBreaker` (`CLOSED` → `OPEN` → `HALF_OPEN`) ile `< 50 ms` kesintisiz deterministik fallback.
+- **Yeni Uç Noktalar:** `POST /api/v1/ai/micro-story`, `GET /api/v1/ai-ops/llmops`, `POST /api/v1/ai-ops/prompt-experiment`, `POST /api/v1/ai-ops/cache/clear`.
 
 > **Doğrulama Komutu:**
 > ```powershell

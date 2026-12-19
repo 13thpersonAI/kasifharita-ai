@@ -1,16 +1,22 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   BookOpen,
+  BookOpenText,
+  Clock,
   Compass,
   Landmark,
   Lightbulb,
   Mountain,
+  RefreshCw,
+  ShieldCheck,
   Shuffle,
   Sparkles,
   Star,
   Utensils,
+  Zap,
 } from 'lucide-react';
-import { type ProvinceRecord, REGION_MAP } from '../types/game';
+import { fetchMicroStory } from '../services/api';
+import { type MicroStoryResponse, type ProvinceRecord, REGION_MAP } from '../types/game';
 import { MascotOwl } from './MascotOwl';
 
 interface ExploreCardProps {
@@ -19,6 +25,7 @@ interface ExploreCardProps {
   exploredCount: number;
   onStartQuizForProvince: (plate: number) => void;
   onRandomExplore: () => void;
+  onStoryGenerated?: () => void;
 }
 
 export const ExploreCard: React.FC<ExploreCardProps> = ({
@@ -27,7 +34,28 @@ export const ExploreCard: React.FC<ExploreCardProps> = ({
   exploredCount,
   onStartQuizForProvince,
   onRandomExplore,
+  onStoryGenerated,
 }) => {
+  const [story, setStory] = useState<MicroStoryResponse | null>(null);
+  const [loadingStory, setLoadingStory] = useState(false);
+
+  // Cleanly reset micro-story whenever the selected province changes
+  useEffect(() => {
+    setStory(null);
+    setLoadingStory(false);
+  }, [province?.plate]);
+
+  const handleReadMicroStory = async (promptVersionOverride?: string) => {
+    if (!province || loadingStory) return;
+    setLoadingStory(true);
+    try {
+      const result = await fetchMicroStory(province.plate, promptVersionOverride);
+      setStory(result);
+      onStoryGenerated?.();
+    } finally {
+      setLoadingStory(false);
+    }
+  };
   if (!province) {
     return (
       <aside className="atlas-card rounded-3xl p-6 flex flex-col justify-between gap-5 h-full animate-pop-in">
@@ -177,6 +205,110 @@ export const ExploreCard: React.FC<ExploreCardProps> = ({
             </ul>
           </div>
         )}
+
+        {/* Kaşif Baykuş Grounded Micro-Story (Faz 3 RAG Storybook Card) */}
+        <div className="space-y-2">
+          {!story && !loadingStory && (
+            <button
+              type="button"
+              onClick={() => void handleReadMicroStory()}
+              className="w-full py-2.5 px-3.5 rounded-2xl bg-gradient-to-r from-amber-100 via-orange-50 to-amber-100 hover:from-amber-200 hover:via-orange-100 hover:to-amber-200 border-2 border-amber-300 text-amber-950 font-black text-xs sm:text-sm shadow-xs transition-all cursor-pointer flex items-center justify-center gap-2 active:scale-[0.99]"
+            >
+              <BookOpenText className="w-4 h-4 text-amber-700 shrink-0" />
+              <span>🦉 Kaşif Baykuş'tan Mini Hikâye Oku</span>
+            </button>
+          )}
+
+          {loadingStory && (
+            <div className="rounded-2xl bg-[#FFFBEB] border-2 border-amber-200 p-3.5 space-y-2.5 animate-pulse">
+              <div className="flex items-center gap-2.5">
+                <MascotOwl mood="thinking" size={38} />
+                <div className="flex-1 space-y-1.5">
+                  <div className="h-3.5 w-44 rounded-full bg-amber-200/90" />
+                  <div className="h-2.5 w-32 rounded-full bg-amber-100" />
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <div className="h-3 w-full rounded-full bg-amber-100/90" />
+                <div className="h-3 w-11/12 rounded-full bg-amber-100/80" />
+                <div className="h-3 w-4/5 rounded-full bg-amber-100/70" />
+              </div>
+            </div>
+          )}
+
+          {story && !loadingStory && (
+            <div className="rounded-2xl bg-gradient-to-br from-[#FFFDF2] via-[#FEF9E7] to-[#FFF7ED] border-2 border-amber-300/90 p-3.5 shadow-sm space-y-2.5 animate-pop-in">
+              {/* Storybook Header */}
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="shrink-0 rounded-2xl bg-amber-100/90 p-1 border border-amber-200">
+                    <MascotOwl mood="happy" size={38} />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[10px] font-black uppercase tracking-wider text-amber-700">
+                      Kaşif Baykuş Hikâye Defteri
+                    </div>
+                    <h3 className="text-sm font-black text-slate-800 leading-tight truncate">
+                      {story.title}
+                    </h3>
+                  </div>
+                </div>
+
+                {story.cache_hit && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black shadow-xs shrink-0">
+                    <Zap className="w-3 h-3 fill-slate-950" />
+                    ⚡ Önbellekten
+                  </span>
+                )}
+              </div>
+
+              {/* 3-Sentence Grounded Storybook Body */}
+              <p className="text-xs sm:text-sm font-bold text-slate-700 leading-relaxed bg-white/80 rounded-xl p-2.5 border border-amber-200/70">
+                {story.story_text}
+              </p>
+
+              {/* Grounded RAG Trust Strip */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-800 text-[10px] font-black">
+                  <ShieldCheck className="w-3 h-3 text-emerald-600" />
+                  %{Math.round((story.grounding_score ?? 1) * 100)} MEB Kaynaklı
+                </span>
+
+                {story.source_labels.map((label) => (
+                  <span
+                    key={label}
+                    className="px-2 py-0.5 rounded-full bg-white border border-amber-200 text-amber-900 text-[10px] font-extrabold"
+                  >
+                    {label}
+                  </span>
+                ))}
+
+                <span className="px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-800 text-[10px] font-black">
+                  Prompt {story.prompt_version}
+                </span>
+
+                <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-600 text-[10px] font-extrabold">
+                  <Clock className="w-2.5 h-2.5" />
+                  {story.latency_ms < 10
+                    ? `${story.latency_ms.toFixed(1)} ms`
+                    : `${Math.round(story.latency_ms)} ms`}
+                </span>
+              </div>
+
+              {/* Cache Test / Re-Read Button */}
+              <div className="flex items-center justify-end pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => void handleReadMicroStory(story.prompt_version)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-100/90 hover:bg-amber-200 border border-amber-300 text-amber-950 text-[11px] font-black transition-colors cursor-pointer"
+                >
+                  <RefreshCw className="w-3 h-3" />
+                  <span>Tekrar Oku (Önbellek Testi)</span>
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
 
         {/* Kaşif Baykuş Fun Fact */}
         {province.fun_fact && (

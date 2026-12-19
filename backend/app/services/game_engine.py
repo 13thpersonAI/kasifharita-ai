@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import csv
+import dataclasses
 import io
 import json
 import random
 import threading
+import time
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -21,12 +23,22 @@ from app.ai.bkt import (
     target_difficulty_tier,
     update_mastery,
 )
+from app.ai.guardrails import turkish_lower
+from app.ai.llmops import (
+    CircuitBreaker,
+    LLMOpsManager,
+    SemanticPromptCache,
+    TokenBudgetAndRateLimiter,
+)
+from app.ai.prompt_registry import PromptABRouter
 from app.ai.providers import (
     BaseAIProvider,
     GeneratedQuestionPayload,
     record_hint_telemetry,
+    record_micro_story_telemetry,
     record_question_telemetry,
 )
+from app.ai.rag import GroundedFact, GroundedMEBRetriever
 from app.ai.telemetry import TelemetryManager
 from app.db.database import DatabaseManager
 from app.db.models import (
@@ -38,6 +50,7 @@ from app.db.models import (
     utc_now_iso,
 )
 from app.models.schemas import (
+    AIMetadata,
     AnswerResponse,
     ClassroomAnalyticsResponse,
     ClassroomRegionHeatmapItem,
@@ -46,7 +59,9 @@ from app.models.schemas import (
     GameMode,
     HardestProvinceItem,
     HintResponse,
+    MicroStoryResponse,
     OptionId,
+    ProvinceInfo,
     QuestionResponse,
     RegionBadgeStatus,
     ResolvedGameMode,
@@ -231,6 +246,7 @@ class GameEngine:
         prompt_version: str = "v1",
         seed: Optional[int] = None,
         db: Optional[DatabaseManager] = None,
+        llmops: Optional[LLMOpsManager] = None,
     ) -> None:
         self._repo = repository
         self._ai = ai_provider
@@ -241,6 +257,33 @@ class GameEngine:
         self._lock = threading.Lock()
         self._students: dict[str, StudentState] = {}
         self._active_questions: dict[str, ActiveQuestionRecord] = {}
+        if llmops is not None:
+            self._llmops = llmops
+        else:
+            default_ab_mode = (
+                prompt_version if prompt_version in ("v1", "v2") else "ab_test"
+            )
+            self._llmops = LLMOpsManager(
+                prompt_router=PromptABRouter(mode=default_ab_mode),
+                cache=SemanticPromptCache(),
+                circuit_breaker=CircuitBreaker(),
+                budget_limiter=TokenBudgetAndRateLimiter(),
+                rag_retriever=GroundedMEBRetriever(repository),
+            )
+
+    @property
+    def llmops(self) -> LLMOpsManager:
+        """Expose the wired Faz 3 LLMOpsManager facade."""
+        return self._llmops
+
+    def _find_province_by_name(self, name: str) -> Optional[ProvinceInfo]:
+        norm = turkish_lower((name or "").strip())
+        if not norm:
+            return None
+        for prov in self._repo.provinces:
+            if turkish_lower(prov.name) == norm:
+                return prov
+        return None
 
     def _new_empty_state(self, student_id: str) -> StudentState:
         initial_mastery = {r.id: DEFAULT_BKT_PARAMS.p_init for r in self._repo.regions}
@@ -821,12 +864,58 @@ class GameEngine:
             if len(state.recent_plates) > 25:
                 state.recent_plates = state.recent_plates[-25:]
 
-            payload = self._ai.generate_question(
-                province=province,
+            active_prompt_version = self._llmops.prompt_router.select_version(
+                student_id, counter=state.question_counter
+            )
+            t0 = time.perf_counter()
+            sem_query = f"{province.name} {province.region_name} {resolved_mode}"
+            cached_payload, cache_hit, _ = self._llmops.cache.get(
+                operation="question_gen",
+                plate=province.plate,
                 mode=resolved_mode,
-                all_provinces=self._repo.provinces,
-                prompt_version=self._prompt_version,
-                rng=self._rng,
+                prompt_version=active_prompt_version,
+                semantic_query=sem_query,
+            )
+
+            if cache_hit and cached_payload is not None:
+                payload = dataclasses.replace(
+                    cached_payload,
+                    cache_hit=True,
+                    latency_ms=round((time.perf_counter() - t0) * 1000.0, 3),
+                )
+            else:
+                context = self._llmops.rag_retriever.retrieve_province_context(
+                    province.plate, top_k=4
+                )
+                payload = self._ai.generate_question(
+                    province=province,
+                    mode=resolved_mode,
+                    all_provinces=self._repo.provinces,
+                    prompt_version=active_prompt_version,
+                    rng=self._rng,
+                    context=context,
+                    student_id=student_id,
+                )
+                est_tokens = self._llmops.budget_limiter.estimate_tokens(
+                    payload.prompt
+                    + " ".join(o.text for o in payload.options)
+                    + payload.explanation
+                )
+                self._llmops.cache.put(
+                    operation="question_gen",
+                    plate=province.plate,
+                    mode=resolved_mode,
+                    prompt_version=active_prompt_version,
+                    value=payload,
+                    semantic_query=sem_query,
+                    estimated_tokens=max(120, est_tokens * 2),
+                )
+
+            self._llmops.prompt_router.record_call(
+                payload.prompt_version,
+                latency_ms=payload.latency_ms,
+                guardrail_passed=payload.guardrail_result.passed,
+                grounding_score=payload.grounding_score,
             )
             record_question_telemetry(self._telemetry, payload)
 
@@ -862,6 +951,9 @@ class GameEngine:
                 meb_outcomes=meb_list,
                 meb_outcome=primary_meb,
                 zpd_reason=zpd_reason,
+                cache_hit=payload.cache_hit,
+                grounding_score=payload.grounding_score,
+                source_citations=list(payload.source_citations),
             )
 
     def submit_answer(
@@ -892,13 +984,21 @@ class GameEngine:
                 (o for o in payload.options if o.id == payload.correct_option_id),
                 None,
             )
+            selected_opt = next(
+                (o for o in payload.options if o.id == selected_option_id),
+                None,
+            )
             correct_opt_text = correct_opt.text if correct_opt else ""
+            selected_opt_text = selected_opt.text if selected_opt else ""
             category = correct_opt.category if correct_opt else None
 
             # Prevent double-scoring if submitted twice; update state only on first submission
             stars_earned = 0
             if not record.answered:
                 record.answered = True
+                self._llmops.prompt_router.record_answer(
+                    payload.prompt_version, is_correct=is_correct
+                )
                 posterior_region = update_mastery(prior_region, is_correct)
                 posterior_province = update_mastery(prior_province, is_correct)
 
@@ -973,6 +1073,64 @@ class GameEngine:
                 if is_correct
                 else payload.encouragement_wrong
             )
+
+            # Faz 3: MEB-grounded contextual Socratic feedback
+            socratic_explanation: Optional[str] = None
+            source_citations: list[str] = list(payload.source_citations)
+            grounding_score: float = payload.grounding_score
+            target_prov = self._repo.get_province(payload.plate)
+            if target_prov is not None:
+                context = self._llmops.rag_retriever.retrieve_province_context(
+                    payload.plate, query=correct_opt_text, top_k=4
+                )
+                selected_owner_fact: Optional[GroundedFact] = None
+                selected_province: Optional[ProvinceInfo] = None
+                if not is_correct:
+                    if payload.mode in ("select_true_feature", "select_false_feature"):
+                        selected_owner_fact = self._llmops.rag_retriever.find_fact_owner(
+                            selected_opt_text
+                        )
+                    elif payload.mode == "identify_province":
+                        selected_province = self._find_province_by_name(selected_opt_text)
+
+                socratic_res = self._ai.generate_socratic_feedback(
+                    target_province=target_prov,
+                    mode=payload.mode,
+                    is_correct=is_correct,
+                    selected_text=selected_opt_text,
+                    correct_text=correct_opt_text,
+                    selected_owner_fact=selected_owner_fact,
+                    context=context,
+                    prompt_version=payload.prompt_version,
+                    selected_province=selected_province,
+                    student_id=student_id,
+                )
+                allowed_extras: list[str] = []
+                extra_facts: list[GroundedFact] = []
+                if (
+                    selected_owner_fact is not None
+                    and selected_owner_fact.plate != target_prov.plate
+                ):
+                    allowed_extras.append(selected_owner_fact.province_name)
+                    extra_facts.append(selected_owner_fact)
+                if (
+                    selected_province is not None
+                    and selected_province.plate != target_prov.plate
+                ):
+                    allowed_extras.append(selected_province.name)
+
+                verify_res = self._llmops.rag_retriever.verify(
+                    socratic_res.socratic_explanation,
+                    context,
+                    allowed_extra_provinces=allowed_extras,
+                    extra_facts=extra_facts,
+                )
+                socratic_explanation = socratic_res.socratic_explanation
+                source_citations = (
+                    verify_res.matched_citations or socratic_res.source_citations
+                )
+                grounding_score = verify_res.grounding_score
+
             profile, newly_unlocked = self._build_profile(state)
 
             return AnswerResponse(
@@ -997,6 +1155,10 @@ class GameEngine:
                 mastery_before=round(prior_region, 4),
                 mastery_after=round(posterior_region, 4),
                 newly_unlocked_badges=newly_unlocked,
+                socratic_explanation=socratic_explanation,
+                source_citations=source_citations,
+                grounding_score=grounding_score,
+                prompt_version=payload.prompt_version,
                 profile=profile,
             )
 
@@ -1019,11 +1181,55 @@ class GameEngine:
             if province is None:
                 raise KeyError(f"Province {record.payload.plate} not found.")
 
-            hint_payload = self._ai.generate_hint(
-                province=province,
-                tier=tier,
-                mode=record.payload.mode,
-                prompt_version=self._prompt_version,
+            active_prompt_version = record.payload.prompt_version
+            t0 = time.perf_counter()
+            sem_query = f"{province.name} {province.region_name} ipucu kademe {tier}"
+            cached_hint, cache_hit, _ = self._llmops.cache.get(
+                operation="hint_gen",
+                plate=province.plate,
+                mode=f"tier_{tier}",
+                prompt_version=active_prompt_version,
+                semantic_query=sem_query,
+            )
+            if cache_hit and cached_hint is not None:
+                hint_payload = dataclasses.replace(
+                    cached_hint,
+                    cache_hit=True,
+                    latency_ms=round((time.perf_counter() - t0) * 1000.0, 3),
+                )
+            else:
+                context = self._llmops.rag_retriever.retrieve_province_context(
+                    province.plate, top_k=4
+                )
+                hint_payload = self._ai.generate_hint(
+                    province=province,
+                    tier=tier,
+                    mode=record.payload.mode,
+                    prompt_version=active_prompt_version,
+                    context=context,
+                    student_id=student_id,
+                )
+                self._llmops.cache.put(
+                    operation="hint_gen",
+                    plate=province.plate,
+                    mode=f"tier_{tier}",
+                    prompt_version=active_prompt_version,
+                    value=hint_payload,
+                    semantic_query=sem_query,
+                    estimated_tokens=max(
+                        90,
+                        self._llmops.budget_limiter.estimate_tokens(
+                            hint_payload.hint_text
+                        )
+                        * 3,
+                    ),
+                )
+
+            self._llmops.prompt_router.record_call(
+                hint_payload.prompt_version,
+                latency_ms=hint_payload.latency_ms,
+                guardrail_passed=hint_payload.guardrail_result.passed,
+                grounding_score=hint_payload.grounding_score,
             )
             record_hint_telemetry(
                 self._telemetry,
@@ -1040,7 +1246,125 @@ class GameEngine:
                 provider=hint_payload.provider,
                 prompt_version=hint_payload.prompt_version,
                 guardrail_passed=hint_payload.guardrail_result.passed,
+                cache_hit=hint_payload.cache_hit,
+                grounding_score=hint_payload.grounding_score,
+                source_citations=list(hint_payload.source_citations),
             )
+
+    def generate_micro_story(
+        self,
+        *,
+        student_id: str,
+        plate: int,
+        prompt_version: Optional[str] = None,
+    ) -> MicroStoryResponse:
+        """Generate or serve cached MEB-grounded 3-sentence explorer micro-story for a province."""
+        province = self._repo.get_province(plate)
+        if province is None:
+            raise KeyError(f"Province with plate {plate} not found.")
+
+        active_version = self._llmops.prompt_router.select_version(
+            student_id,
+            counter=plate,
+            requested_version=prompt_version,
+        )
+        t0 = time.perf_counter()
+        sem_query = f"{province.name} {province.region_name} kesif hikayesi"
+        cached_story, cache_hit, _ = self._llmops.cache.get(
+            operation="micro_story",
+            plate=province.plate,
+            mode="story",
+            prompt_version=active_version,
+            semantic_query=sem_query,
+        )
+
+        if cache_hit and cached_story is not None:
+            story_payload = dataclasses.replace(
+                cached_story,
+                cache_hit=True,
+                latency_ms=round((time.perf_counter() - t0) * 1000.0, 3),
+            )
+        else:
+            context = self._llmops.rag_retriever.retrieve_province_context(
+                province.plate, top_k=4
+            )
+            story_payload = self._ai.generate_micro_story(
+                province=province,
+                context=context,
+                prompt_version=active_version,
+                student_id=student_id,
+            )
+            verify_res = self._llmops.rag_retriever.verify(
+                story_payload.story_text, context
+            )
+            story_payload.grounding_score = verify_res.grounding_score
+            story_payload.grounding_passed = verify_res.passed
+            if verify_res.matched_citations:
+                story_payload.source_citations = verify_res.matched_citations
+            self._llmops.cache.put(
+                operation="micro_story",
+                plate=province.plate,
+                mode="story",
+                prompt_version=active_version,
+                value=story_payload,
+                semantic_query=sem_query,
+                estimated_tokens=max(
+                    160,
+                    self._llmops.budget_limiter.estimate_tokens(
+                        story_payload.title + " " + story_payload.story_text
+                    )
+                    * 3,
+                ),
+            )
+
+        self._llmops.prompt_router.record_call(
+            story_payload.prompt_version,
+            latency_ms=story_payload.latency_ms,
+            guardrail_passed=story_payload.guardrail_result.passed,
+            grounding_score=story_payload.grounding_score,
+        )
+        record_micro_story_telemetry(self._telemetry, story_payload)
+
+        all_prov_facts = {
+            f.source_id: f.label
+            for f in self._llmops.rag_retriever.get_all_facts(province.plate)
+        }
+        source_labels = [
+            all_prov_facts.get(cid, cid) for cid in story_payload.source_citations
+        ]
+        meb_list = list(story_payload.meb_outcomes or province.meb_outcomes)
+        primary_meb = meb_list[0] if meb_list else "MEB-2018-SB.4.3.1"
+
+        return MicroStoryResponse(
+            plate=story_payload.plate,
+            province_name=story_payload.province_name,
+            region_id=story_payload.region_id,
+            region_name=story_payload.region_name,
+            title=story_payload.title,
+            story_text=story_payload.story_text,
+            mascot_name="Kaşif Baykuş",
+            meb_outcomes=meb_list,
+            meb_outcome=primary_meb,
+            source_citations=list(story_payload.source_citations),
+            source_labels=source_labels,
+            cited_facts=list(story_payload.cited_facts),
+            grounding_score=story_payload.grounding_score,
+            grounding_passed=story_payload.grounding_passed,
+            guardrail_passed=story_payload.guardrail_result.passed,
+            cache_hit=story_payload.cache_hit,
+            provider=story_payload.provider,
+            prompt_version=story_payload.prompt_version,
+            latency_ms=round(story_payload.latency_ms, 3),
+            ai_metadata=AIMetadata(
+                provider=story_payload.provider,
+                prompt_version=story_payload.prompt_version,
+                latency_ms=round(story_payload.latency_ms, 3),
+                guardrail_passed=story_payload.guardrail_result.passed,
+                cache_hit=story_payload.cache_hit,
+                grounding_score=story_payload.grounding_score,
+                source_citations=list(story_payload.source_citations),
+            ),
+        )
 
     # --- Faz 2: Teacher Classroom Analytics & CSV Export ---
 

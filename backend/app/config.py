@@ -26,7 +26,7 @@ class Settings(BaseSettings):
     )
 
     APP_NAME: str = "KaşifHarita AI — Operasyonel Yapay Zekâ API"
-    APP_VERSION: str = "0.2.0"
+    APP_VERSION: str = "0.3.0"
 
     # AI Provider settings
     GEMINI_API_KEY: str = ""
@@ -34,6 +34,16 @@ class Settings(BaseSettings):
     AI_PROVIDER: Literal["auto", "gemini", "deterministic", "mock"] = "auto"
     PROMPT_VERSION: str = "v1"
     GEMINI_TIMEOUT_SECONDS: float = 8.0
+
+    # Faz 3: LLMOps, PromptOps, Semantic Cache, Circuit Breaker & Grounded RAG
+    PROMPT_AB_MODE: str = "ab_test"
+    CACHE_MAX_ENTRIES: int = 256
+    CACHE_TTL_SECONDS: int = 900
+    DAILY_TOKEN_BUDGET: int = 100000
+    RATE_LIMIT_PER_MIN: int = 60
+    CIRCUIT_FAILURE_THRESHOLD: int = 3
+    CIRCUIT_RESET_TIMEOUT_SECONDS: int = 60
+    GROUNDING_MIN_SCORE: float = 0.65
 
     # Data, persistence & observability
     DATA_PATH: str = str(DEFAULT_DATA_PATH)

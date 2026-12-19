@@ -9,8 +9,8 @@ Bu belge, **Operasyonel Yapay Zekâ Dersi** kapsamında geliştirilen **KaşifHa
 ```mermaid
 flowchart LR
     F1["Faz 1 (v0.1.0)<br/>Temel Mimari & 81 İl MVP<br/>✅ Tamamlandı"] --> F2["Faz 2 (v0.2.0)<br/>Veri Kalıcılığı & Analitik<br/>✅ Tamamlandı"]
-    F2 --> F3["Faz 3 (v0.3.0)<br/>Canlı LLMOps & RAG<br/>🔜 Sıradaki"]
-    F3 --> F4["Faz 4 (v0.4.0)<br/>Çok Modlu & Erişilebilirlik<br/>🗺️ Planlandı"]
+    F2 --> F3["Faz 3 (v0.3.0)<br/>Canlı LLMOps & RAG<br/>✅ Tamamlandı"]
+    F3 --> F4["Faz 4 (v0.4.0)<br/>Çok Modlu & Erişilebilirlik<br/>🔜 Sıradaki"]
     F4 --> F5["Faz 5 (v0.5.0)<br/>AI Evals & Red-Teaming<br/>🗺️ Planlandı"]
     F5 --> F6["Faz 6 (v1.0.0)<br/>CI/CD, Gözlemlenebilirlik & Canlı Yayın<br/>🚀 Final"]
 ```
@@ -23,8 +23,8 @@ flowchart LR
 | :--- | :--- | :--- | :--- | :--- |
 | **Faz 1** | `v0.1.0` | Temel Mimari, 81 İl Veri Seti & Deterministik MVP | 81/81 il veri doğrulama `%100`, `pytest` `23/23 PASS`, AI eval guardrail & anti-spoiler `%100`, çalışan FastAPI + React SVG harita. | ✅ Tamamlandı |
 | **Faz 2** | `v0.2.0` | Veri Kalıcılığı, Sınıf Analitiği & Komşuluk Oyunu | SQLite/PostgreSQL ORM kalıcılığı (`31/31 pytest`), yeniden başlatmada oturum kaybı `%0`, 81 illi BFS Komşu İl Rotası modu ve UTF-8-BOM CSV/PDF öğretmen raporu. | ✅ Tamamlandı |
-| **Faz 3** | `v0.3.0` | Canlı LLMOps, Grounded RAG & PromptOps | `v1` vs `v2` prompt A/B kaydı, MEB veri setine dayalı olgusal doğruluk `≥ %98`, önbellek isabet oranı `≥ %40`, hata/timeout anında `< 50 ms` fallback geçişi. | 🔜 Sıradaki |
-| **Faz 4** | `v0.4.0` | Çok Modlu (Multimodal) Öğrenme & Erişilebilirlik | Türkçe sesli anlatım (TTS), fiziki harita katmanı (`SB.4.3.5`), WCAG 2.1 AA kontrast & klavye erişimi, renk körlüğü paleti ve PWA skoru `≥ 90`. | 🗺️ Planlandı |
+| **Faz 3** | `v0.3.0` | Canlı LLMOps, Grounded RAG & PromptOps | `v1` vs `v2` prompt A/B yönlendirici (`42/42 pytest`), MEB Grounded RAG doğrulama `%100`, anlamsal önbellek isabeti `%48.8`, devre kesici fallback `0.67 ms` (`< 50 ms`). | ✅ Tamamlandı |
+| **Faz 4** | `v0.4.0` | Çok Modlu (Multimodal) Öğrenme & Erişilebilirlik | Türkçe sesli anlatım (TTS), fiziki harita katmanı (`SB.4.3.5`), WCAG 2.1 AA kontrast & klavye erişimi, renk körlüğü paleti ve PWA skoru `≥ 90`. | 🔜 Sıradaki |
 | **Faz 5** | `v0.5.0` | AI Evals, Ateşman Okunabilirlik & Red-Teaming | Ateşman Türkçe Okunabilirlik skoru `≥ 70` (ilkokul 3.-4. sınıf düzeyi), red-team güvenlik testleri `%100 PASS`, BKT parametre kalibrasyonu ve Playwright E2E `%100`. | 🗺️ Planlandı |
 | **Faz 6** | `v1.0.0` | CI/CD, Üretim Gözlemlenebilirliği & Bulut Canlı Yayını | GitHub Actions yeşil CI kapısı, `/metrics` (P50/P95 gecikme `< 2 sn`, guardrail ihlal `< %1`), HTTPS canlı yayın URL'si ve final teknik raporu. | 🗺️ Planlandı |
 
@@ -53,11 +53,11 @@ flowchart LR
 
 ---
 
-### Faz 3 — Canlı LLMOps, Grounded RAG & PromptOps (`v0.3.0`) 🧠
+### Faz 3 — Canlı LLMOps, Grounded RAG & PromptOps (`v0.3.0`) ✅
 
-- [ ] **PromptOps (`v1` vs `v2` A/B Deneyleri):** Sürümlü prompt kayıt defterine `v2` şablonlarının eklenmesi; öğrencinin yaptığı spesifik hataya göre kişiselleştirilmiş Sokratik açıklama ve kısa il hikâyesi üretimi.
-- [ ] **Grounded RAG (Halüsinasyon Önleme):** LLM çağrılarına yalnızca doğrulanmış `data/provinces_tr.json` gerçeklerinin yapılandırılmış bağlam olarak enjekte edilmesi ve çıktı-kaynak tutarlılık denetimi.
-- [ ] **Anlamsal Önbellekleme & Maliyet Kontrolü:** Sık sorulan il/mod kombinasyonları için önbellekleme, istek başına token/maliyet telemetrisi, hız sınırlama (*rate limiting*) ve *circuit breaker* ile kesintisiz deterministik fallback.
+- [x] **PromptOps (`v1` vs `v2` A/B Deneyleri):** `backend/app/ai/prompts/v2/` şablonları (`question_gen`, `hint_gen`, `story_gen`, `socratic_feedback`), SHA-256 deterministik `PromptABRouter`, canlı A/B mod değiştirme (`POST /api/v1/ai-ops/prompt-experiment`), MEB kaynaklı mikro-hikâye (`POST /api/v1/ai/micro-story`) ve çeldirici-ilişkili bağlamsal Sokratik geri bildirim.
+- [x] **Grounded RAG (Halüsinasyon Önleme):** 81 il ve 648+ MEB gerçeğini indeksleyen `GroundedMEBRetriever` (`backend/app/ai/rag.py`), O(1) çeldirici kaynak eşleştirme (`find_fact_owner`) ve yabancı il halüsinasyonlarını engelleyen üretim sonrası doğrulayıcı (`verify_grounding` — `%100` MEB kaynak uyumu).
+- [x] **Anlamsal Önbellekleme, Maliyet Kontrolü & Devre Kesici:** LRU+TTL ve Türkçe trigram kosinüs benzerlikli `SemanticPromptCache` (`%48.8` isabet), günlük token/maliyet bütçesi + öğrenci bazlı kayan pencere hız sınırlayıcı ve 3 durumlu `CircuitBreaker` (`CLOSED`/`OPEN`/`HALF_OPEN`, `0.67 ms` fallback geçişi) + canlı **`LLMOps & RAG`** kontrol sekmesi.
 
 ---
 

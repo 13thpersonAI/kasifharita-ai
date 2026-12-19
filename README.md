@@ -88,12 +88,13 @@ Tüm metrikler depo içindeki doğrulama betikleri çalıştırılarak gerçek k
 | Doğrulama Katmanı | Komut | Ölçülen Sonuç | SLA / Hedef | Durum |
 | :--- | :--- | :--- | :---: | :---: |
 | **81 İl Veri Seti Doğrulaması** | `python evals/validate_dataset.py` | `81/81` il · `7` bölge · `486/486` benzersiz özellik · `891` cümle (maks. `19` kelime) · `0` hata / `0` uyarı | `0` hata | ✅ PASS |
-| **Backend Birim & API Testleri** | `pytest backend/tests -v` | **`31 / 31`** test geçti *(kalıcılık, rota, analitik dahil)* | `%100` | ✅ PASS |
-| **AI Evals — Guardrail Geçişi** | `python evals/run_ai_evals.py` | **`100.0%`** (`500 / 500` soru) | $\ge 100\%$ | ✅ PASS |
-| **AI Evals — İpucu Anti-Spoiler** | `python evals/run_ai_evals.py` | **`100.0%`** (`500 / 500` kademeli ipucu) | $\ge 100\%$ | ✅ PASS |
+| **Backend Birim & API Testleri** | `pytest backend/tests -v` | **`42 / 42`** test geçti *(kalıcılık, rota, analitik, RAG, LLMOps dahil)* | `%100` | ✅ PASS |
+| **AI Evals — Guardrail & Anti-Spoiler** | `python evals/run_ai_evals.py` | **`100.0%`** (`500 / 500` soru & `500 / 500` kademeli ipucu) | $\ge 100\%$ | ✅ PASS |
 | **AI Evals — Çeldirici Benzersizliği** | `python evals/run_ai_evals.py` | **`100.0%`** (`500 / 500` soru) | $\ge 100\%$ | ✅ PASS |
 | **AI Evals — BKT Yakınsama Farkı** | `python evals/run_ai_evals.py` | **`+0.6331`** (Usta: `0.9966` vs. Başlangıç: `0.3635`) | $\ge +0.25$ | ✅ PASS |
-| **AI Evals — Ortalama Üretim Gecikmesi** | `python evals/run_ai_evals.py` | **`1.38 – 2.24 ms`** *(50 oturum ortalaması)* | $\le 25.0\text{ ms}$ | ✅ PASS |
+| **AI Evals — Grounded RAG Doğrulama** | `python evals/run_ai_evals.py` | **`100.0%`** (`662` MEB kaynaklı hikâye & Sokratik açıklama) | $\ge 98\%$ | ✅ PASS |
+| **AI Evals — Anlamsal Önbellek İsabeti** | `python evals/run_ai_evals.py` | **`48.82%`** (`80.838` token tasarrufu) | $\ge 40\%$ | ✅ PASS |
+| **AI Evals — Circuit Breaker Fallback** | `python evals/run_ai_evals.py` | **`0.67 ms` ort.** *(maks. `0.90 ms`, `v1`/`v2` A/B `%100` guardrail)* | $< 50.0\text{ ms}$ | ✅ PASS |
 
 ---
 
@@ -175,14 +176,14 @@ kasifharita-ai/
 ├── backend/
 │   ├── app/
 │   │   ├── ai/
-│   │   │   ├── prompts/v1/
-│   │   │   │   ├── hint_gen.json        # v1 Sokratik ipucu istem şablonu
-│   │   │   │   └── question_gen.json    # v1 soru üretim istem şablonu
+│   │   │   ├── prompts/v1/ & v2/        # v1 & v2 A/B soru, ipucu, mikro-hikâye ve Sokratik şablonları
 │   │   │   ├── bkt.py                   # Bayesian Knowledge Tracing + Vygotsky ZPD seçici
 │   │   │   ├── guardrails.py            # Çocuk güvenliği, okunabilirlik, anti-spoiler denetimi
-│   │   │   ├── prompt_registry.py       # Sürüm kontrollü istem kayıt defteri
+│   │   │   ├── llmops.py                # Anlamsal önbellek, token bütçesi, hız limiti & circuit breaker
+│   │   │   ├── prompt_registry.py       # Sürüm kontrollü istem kayıt defteri ve A/B yönlendirici
 │   │   │   ├── providers.py             # GeminiProvider + DeterministicPedagogicalProvider
-│   │   │   └── telemetry.py             # AIOps metrik toplayıcı ve JSONL kaydedici
+│   │   │   ├── rag.py                   # 81 il MEB Grounded RAG retriever & halüsinasyon doğrulayıcı
+│   │   │   └── telemetry.py             # AIOps metrik toplayıcı ve SQLite/JSONL kaydedici
 │   │   ├── models/
 │   │   │   └── schemas.py               # Pydantic v2 istek/yanıt şemaları
 │   │   ├── services/
@@ -233,8 +234,8 @@ Proje, Operasyonel Yapay Zekâ yaşam döngüsüne (SDLC + MLOps / LLMOps) uygun
 | :--- | :--- | :--- | :--- | :--- |
 | **Faz 1** | `v0.1.0` | **Temel Mimari, 81 İl Veri Seti & Deterministik MVP** | MEB 2018 & TYMM 2024+ uyumu, 81 il/486 özellik (`validate_dataset.py` `%100`), FastAPI + React 19 SVG harita, BKT + ZPD, `v1` prompt, guardrails ve `23/23 pytest`. | ✅ Tamamlandı |
 | **Faz 2** | `v0.2.0` | **Veri Kalıcılığı, Sınıf Analitiği & Komşuluk Oyunu** | SQLite/PostgreSQL kalıcı oturum & telemetri (`31/31 pytest`), anonim sınıf koduyla öğretmen ısı haritası & CSV/PDF rapor, `neighbors[]` tabanlı *"Komşu İl Rotası"* oyun modu, 4 tematik rozet ve günlük görevler. | ✅ Tamamlandı |
-| **Faz 3** | `v0.3.0` | **Canlı LLMOps, Grounded RAG & PromptOps** | `v1` vs `v2` prompt A/B deneyleri, doğrulanmış MEB verisiyle halüsinasyon önleyici RAG bağlamı, anlamsal önbellekleme, maliyet bütçesi ve *circuit breaker* fallback. | 🔜 Sıradaki |
-| **Faz 4** | `v0.4.0` | **Çok Modlu (Multimodal) Öğrenme & Erişilebilirlik** | İlkokul düzeyi Türkçe sesli anlatım (TTS), fiziki harita katmanı (dağlar/göller/akarsular — `SB.4.3.5`), renk körlüğü & disleksi dostu mod, tablet uyumlu PWA. | 🗺️ Planlandı |
+| **Faz 3** | `v0.3.0` | **Canlı LLMOps, Grounded RAG & PromptOps** | `v1` vs `v2` prompt A/B deneyleri (`42/42 pytest`), 81 il MEB Grounded RAG (`%100` kaynak uyumu), mikro-hikâye & bağlamsal Sokratik geri bildirim, anlamsal önbellekleme (`%48.8` isabet) ve `0.67 ms` *circuit breaker* fallback. | ✅ Tamamlandı |
+| **Faz 4** | `v0.4.0` | **Çok Modlu (Multimodal) Öğrenme & Erişilebilirlik** | İlkokul düzeyi Türkçe sesli anlatım (TTS), fiziki harita katmanı (dağlar/göller/akarsular — `SB.4.3.5`), renk körlüğü & disleksi dostu mod, tablet uyumlu PWA. | 🔜 Sıradaki |
 | **Faz 5** | `v0.5.0` | **AI Evals, Ateşman Okunabilirlik & Red-Teaming** | Ateşman Türkçe Okunabilirlik denetimi (`≥ 70`), `LLM-as-a-Judge` pedagojik puanlama, *prompt injection* / güvenlik red-teaming, BKT kalibrasyonu ve Playwright E2E + yük testi. | 🗺️ Planlandı |
 | **Faz 6** | `v1.0.0` | **CI/CD, Üretim Gözlemlenebilirliği & Bulut Canlı Yayını** | GitHub Actions CI/CD SLA kapıları, Prometheus `/metrics` (P50/P95 gecikme, guardrail/fallback/drift takibi), bulut HTTPS canlı yayını ve final teknik raporu. | 🗺️ Planlandı |
 

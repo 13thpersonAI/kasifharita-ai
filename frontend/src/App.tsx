@@ -12,6 +12,7 @@ import { TurkeyMap } from './components/TurkeyMap';
 import {
   exploreProvince,
   fetchAiOpsTelemetry,
+  fetchLLMOpsStatus,
   fetchProvinces,
   fetchStudentProfile,
   getConnectionStatus,
@@ -33,6 +34,7 @@ import {
   type ConnectionStatus,
   type GameMode,
   type HintResponse,
+  type LLMOpsStatus,
   type OptionId,
   type ProvinceRecord,
   type QuestionItem,
@@ -64,6 +66,7 @@ export const App: React.FC = () => {
     localEngine.getProfile(getStoredIdentity().student_id)
   );
   const [telemetry, setTelemetry] = useState<TelemetrySnapshot>(INITIAL_TELEMETRY);
+  const [llmops, setLlmops] = useState<LLMOpsStatus>(() => localEngine.getLLMOpsStatus());
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>(() =>
     getConnectionStatus()
   );
@@ -131,6 +134,16 @@ export const App: React.FC = () => {
     setConnectionStatus(getConnectionStatus());
   }, []);
 
+  const refreshLLMOps = useCallback(async () => {
+    const status = await fetchLLMOpsStatus();
+    setLlmops(status);
+  }, []);
+
+  const refreshAiOpsAll = useCallback(() => {
+    void refreshTelemetry();
+    void refreshLLMOps();
+  }, [refreshTelemetry, refreshLLMOps]);
+
   // Boot & probe FastAPI backend
   useEffect(() => {
     let active = true;
@@ -138,15 +151,17 @@ export const App: React.FC = () => {
       const status = await initializeBackend();
       if (!active) return;
       setConnectionStatus(status);
-      const [provList, prof, tele] = await Promise.all([
+      const [provList, prof, tele, llm] = await Promise.all([
         fetchProvinces(),
         fetchStudentProfile(),
         fetchAiOpsTelemetry(),
+        fetchLLMOpsStatus(),
       ]);
       if (!active) return;
       setProvinces(provList);
       setProfile(prof);
       setTelemetry(tele);
+      setLlmops(llm);
       setConnectionStatus(getConnectionStatus());
     })();
     return () => {
@@ -169,12 +184,12 @@ export const App: React.FC = () => {
         setActiveQuestion(q);
         setSelectedPlate(q.plate);
         setConnectionStatus(getConnectionStatus());
-        void refreshTelemetry();
+        refreshAiOpsAll();
       } finally {
         setLoadingQuestion(false);
       }
     },
-    [selectedRegion, refreshTelemetry]
+    [selectedRegion, refreshAiOpsAll]
   );
 
   const handleStartNewRoute = useCallback(
@@ -187,12 +202,12 @@ export const App: React.FC = () => {
         setRouteState(nextRoute);
         setSelectedPlate(nextRoute.start_plate);
         setConnectionStatus(getConnectionStatus());
-        void refreshTelemetry();
+        refreshAiOpsAll();
       } finally {
         setLoadingRoute(false);
       }
     },
-    [routeDifficulty, refreshTelemetry]
+    [routeDifficulty, refreshAiOpsAll]
   );
 
   const handleChangeRouteDifficulty = (nextDiff: RouteDifficulty) => {
@@ -243,7 +258,7 @@ export const App: React.FC = () => {
         setAnswerResult(res);
         setProfile(res.profile);
         setConnectionStatus(getConnectionStatus());
-        void refreshTelemetry();
+        refreshAiOpsAll();
 
         if (res.correct) {
           sound.playCorrect();
@@ -270,7 +285,7 @@ export const App: React.FC = () => {
         setLoadingAnswer(false);
       }
     },
-    [activeQuestion, answerResult, loadingAnswer, refreshTelemetry, showToast]
+    [activeQuestion, answerResult, loadingAnswer, refreshAiOpsAll, showToast]
   );
 
   const handleRouteProvinceClick = async (plate: number) => {
@@ -299,7 +314,7 @@ export const App: React.FC = () => {
             const refreshed = await fetchStudentProfile();
             setProfile(refreshed);
           }
-          void refreshTelemetry();
+          refreshAiOpsAll();
           if (updated.newly_unlocked_badges && updated.newly_unlocked_badges.length > 0) {
             sound.playBadge();
             showToast(`Yeni Rozet Açıldı: ${updated.newly_unlocked_badges.join(', ')}!`);
@@ -320,7 +335,7 @@ export const App: React.FC = () => {
       const hint = await getRouteHint(routeState.route_id);
       sound.playHint();
       setRouteHint(hint);
-      void refreshTelemetry();
+      refreshAiOpsAll();
     } finally {
       setLoadingRouteHint(false);
     }
@@ -377,7 +392,7 @@ export const App: React.FC = () => {
       const hint = await requestSocraticHint(activeQuestion.question_id, nextTier);
       sound.playHint();
       setHints((prev) => [...prev, hint]);
-      void refreshTelemetry();
+      refreshAiOpsAll();
     } finally {
       setLoadingHint(false);
     }
@@ -429,7 +444,7 @@ export const App: React.FC = () => {
     setLastExploreBonus(0);
     setSelectedRegion('all');
     setMode('explore');
-    await refreshTelemetry();
+    await Promise.all([refreshTelemetry(), refreshLLMOps()]);
   };
 
   const selectedProvince = selectedPlate ? (provinceByPlate.get(selectedPlate) ?? null) : null;
@@ -446,7 +461,7 @@ export const App: React.FC = () => {
         soundEnabled={soundEnabled}
         onToggleSound={handleToggleSound}
         onOpenAiOps={() => {
-          void refreshTelemetry();
+          refreshAiOpsAll();
           setAiOpsOpen(true);
         }}
         onOpenBadgeModal={() => {
@@ -495,6 +510,7 @@ export const App: React.FC = () => {
                 exploredCount={profile.explored_plates.length}
                 onStartQuizForProvince={handleStartQuizForProvince}
                 onRandomExplore={handleRandomExplore}
+                onStoryGenerated={refreshAiOpsAll}
               />
             ) : mode === 'neighbor_route' ? (
               <RoutePanel
@@ -550,8 +566,11 @@ export const App: React.FC = () => {
         connectionStatus={connectionStatus}
         profile={profile}
         telemetry={telemetry}
+        llmops={llmops}
+        onLLMOpsChange={setLlmops}
         onResetSession={handleResetSession}
         onRefreshTelemetry={refreshTelemetry}
+        onRefreshLLMOps={refreshLLMOps}
       />
     </div>
   );

@@ -7,9 +7,11 @@ import {
   HelpCircle,
   Lightbulb,
   Loader2,
+  ShieldCheck,
   Sparkles,
   Star,
   Trophy,
+  Zap,
 } from 'lucide-react';
 import {
   type AnswerResult,
@@ -318,6 +320,32 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
             {answerResult.explanation}
           </p>
 
+          {/* Faz 3: Contextual Socratic Feedback Callout (especially helpful on wrong answers) */}
+          {answerResult.socratic_explanation && (
+            <div className="rounded-2xl bg-gradient-to-br from-[#FFFDF2] to-[#FEF3C7]/70 border-2 border-amber-300/90 p-3 flex items-start gap-2.5 animate-pop-in">
+              <div className="shrink-0 rounded-xl bg-white/90 p-0.5 border border-amber-200">
+                <MascotOwl
+                  mood={answerResult.correct ? 'celebrating' : 'encouraging'}
+                  size={36}
+                />
+              </div>
+              <div className="flex-1 min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <span className="text-[11px] font-black text-amber-900">
+                    🦉 Kaşif Baykuş'un Sokratik Açıklaması
+                  </span>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-800 text-[10px] font-black">
+                    <ShieldCheck className="w-3 h-3 text-emerald-600" />
+                    %{Math.round((answerResult.grounding_score ?? 1) * 100)} MEB Kaynaklı
+                  </span>
+                </div>
+                <p className="text-xs sm:text-sm font-bold text-slate-700 leading-snug">
+                  {answerResult.socratic_explanation}
+                </p>
+              </div>
+            </div>
+          )}
+
           {answerResult.newly_unlocked_badges.length > 0 && (
             <div className="rounded-xl bg-white/90 border border-amber-300 px-3 py-2 flex items-center gap-2 text-xs font-black text-amber-800">
               <Trophy className="w-4 h-4 text-amber-500 shrink-0" />
@@ -371,6 +399,32 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
             </>
           )}
         </button>
+      </div>
+
+      {/* Subtle PromptOps / Cache Meta Strip for Teachers & Evaluators */}
+      <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-[#F1ECE1] text-[10px] font-bold text-slate-400">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {question.prompt_version && (
+            <span className="px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-600 font-extrabold">
+              Prompt {question.prompt_version}
+            </span>
+          )}
+          {question.cache_hit && (
+            <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-amber-100 border border-amber-200 text-amber-800 font-black">
+              <Zap className="w-2.5 h-2.5 fill-amber-500 text-amber-600" />
+              Cache
+            </span>
+          )}
+          {question.grounding_score !== undefined && (
+            <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 font-extrabold">
+              <ShieldCheck className="w-2.5 h-2.5" />
+              %{Math.round(question.grounding_score * 100)} MEB
+            </span>
+          )}
+        </div>
+        <span className="text-[10px] font-bold text-slate-400 truncate">
+          {question.provider === 'gemini' ? 'Gemini Live' : 'Pedagojik Motor'}
+        </span>
       </div>
     </aside>
   );
