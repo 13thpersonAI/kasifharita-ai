@@ -1,0 +1,27 @@
+# ==============================================================================
+# KaşifHarita AI (v1.0.0) — Prometheus Production Scrape Configuration
+# Usage: docker compose --profile monitoring up --build
+# Dashboard: http://localhost:9090
+# ==============================================================================
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  scrape_timeout: 10s
+  external_labels:
+    project: "kasifharita-ai"
+    env: "production"
+
+scrape_configs:
+  - job_name: "kasifharita-ai-backend"
+    metrics_path: "/metrics"
+    scrape_interval: 15s
+    scrape_timeout: 10s
+    scheme: "http"
+    static_configs:
+      - targets:
+          - "backend:8000"
+        labels:
+          service: "backend"
+          app: "kasifharita-ai"
+          env: "production"

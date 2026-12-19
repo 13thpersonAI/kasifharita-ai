@@ -1,12 +1,15 @@
-"""FastAPI entrypoint for KaşifHarita AI — Operasyonel Yapay Zekâ API (v0.5.0)."""
+"""FastAPI entrypoint for KaşifHarita AI — Operasyonel Yapay Zekâ API (v1.0.0)."""
 
 from __future__ import annotations
 
 import threading
+import time
+import uuid
 
-from fastapi import FastAPI, HTTPException, Path as FastAPIPath, Query
+from fastapi import FastAPI, HTTPException, Path as FastAPIPath, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, PlainTextResponse, Response
+from sqlalchemy import text
 
 from app.ai.llmops import (
     CircuitBreaker,
@@ -34,6 +37,7 @@ from app.models.schemas import (
     MicroStoryRequest,
     MicroStoryResponse,
     NextQuestionRequest,
+    ObservabilityStatusResponse,
     PhysicalLayersResponse,
     PromptExperimentRequest,
     PromptExperimentResponse,
@@ -42,6 +46,7 @@ from app.models.schemas import (
     ProvincesResponse,
     QualityReportResponse,
     QuestionResponse,
+    ReadinessResponse,
     RouteHintRequest,
     RouteHintResponse,
     RouteStartRequest,
@@ -51,6 +56,7 @@ from app.models.schemas import (
     StudentSessionRequest,
     TelemetryResponse,
 )
+from app.observability import ObservabilityRegistry, configure_logging
 from app.services.data_loader import ProvinceRepository, load_physical_layers
 from app.services.game_engine import GameEngine
 from app.services.route_engine import RouteEngine
@@ -62,6 +68,8 @@ def create_app(
 ) -> FastAPI:
     """Create and wire a configured FastAPI application instance."""
     cfg = settings or get_settings()
+    logger = configure_logging(level=cfg.LOG_LEVEL, json_logs=cfg.JSON_LOGS)
+    observability = ObservabilityRegistry(app_version=cfg.APP_VERSION)
 
     repo = ProvinceRepository(data_path=cfg.resolved_data_path)
     repo.load()
@@ -134,14 +142,68 @@ def create_app(
 
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
+        allow_origins=cfg.cors_origins,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
     )
 
+    @app.middleware("http")
+    async def observability_request_middleware(request: Request, call_next):
+        request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex[:16]
+        start = time.perf_counter()
+        status_code = 500
+        try:
+            response = await call_next(request)
+            status_code = response.status_code
+        except Exception:
+            latency_ms = round((time.perf_counter() - start) * 1000.0, 3)
+            route = request.scope.get("route")
+            route_path = getattr(route, "path", request.url.path)
+            observability.record_request(
+                method=request.method,
+                path=route_path,
+                status_code=500,
+                latency_ms=latency_ms,
+            )
+            logger.exception(
+                "http_request_error",
+                extra={
+                    "request_id": request_id,
+                    "method": request.method,
+                    "path": route_path,
+                    "status_code": 500,
+                    "latency_ms": latency_ms,
+                },
+            )
+            raise
+
+        latency_ms = round((time.perf_counter() - start) * 1000.0, 3)
+        route = request.scope.get("route")
+        route_path = getattr(route, "path", request.url.path)
+        observability.record_request(
+            method=request.method,
+            path=route_path,
+            status_code=status_code,
+            latency_ms=latency_ms,
+        )
+        response.headers["X-Request-ID"] = request_id
+        response.headers["X-Process-Time-Ms"] = f"{latency_ms:.3f}"
+        logger.info(
+            "http_request",
+            extra={
+                "request_id": request_id,
+                "method": request.method,
+                "path": route_path,
+                "status_code": status_code,
+                "latency_ms": latency_ms,
+            },
+        )
+        return response
+
     # Expose components on app.state for testing and operational inspection
     app.state.settings = cfg
+    app.state.observability = observability
     app.state.db = db
     app.state.repository = repo
     app.state.physical_layers = physical_layers
@@ -164,6 +226,44 @@ def create_app(
             prompt_version=cfg.PROMPT_VERSION,
             provinces_loaded=len(repo.provinces),
             regions_loaded=len(repo.regions),
+        )
+
+    @app.get("/api/v1/ready", response_model=ReadinessResponse, tags=["System"])
+    def readiness_probe() -> ReadinessResponse | JSONResponse:
+        db_ok = False
+        try:
+            with db.session() as session:
+                session.execute(text("SELECT 1"))
+            db_ok = True
+        except Exception:
+            db_ok = False
+
+        checks = {
+            "database": db_ok,
+            "provinces_loaded": len(repo.provinces) == 81,
+            "neighbors_loaded": len(getattr(route_engine, "_adjacency", {})) == 81,
+            "physical_layers_loaded": bool(
+                physical_layers is not None
+                and len(physical_layers.mountains) > 0
+                and len(physical_layers.lakes) > 0
+                and len(physical_layers.rivers) > 0
+                and len(physical_layers.climate_zones) == 7
+            ),
+        }
+        payload = ReadinessResponse(
+            ready=all(checks.values()),
+            version=cfg.APP_VERSION,
+            checks=checks,
+        )
+        if not payload.ready:
+            return JSONResponse(status_code=503, content=payload.model_dump())
+        return payload
+
+    @app.get("/metrics", tags=["Observability"])
+    def prometheus_metrics() -> PlainTextResponse:
+        return PlainTextResponse(
+            content=observability.render_prometheus_metrics(telemetry, llmops),
+            media_type="text/plain; version=0.0.4; charset=utf-8",
         )
 
     @app.get("/api/v1/provinces", response_model=ProvincesResponse, tags=["Geography"])
@@ -449,6 +549,17 @@ def create_app(
                     version=cfg.APP_VERSION,
                 )
             return app.state.quality_report_cache
+
+    @app.get(
+        "/api/v1/ai-ops/observability",
+        response_model=ObservabilityStatusResponse,
+        tags=["AIOps"],
+    )
+    def ai_ops_observability() -> ObservabilityStatusResponse:
+        return observability.get_observability_status(
+            telemetry=telemetry,
+            llmops=llmops,
+        )
 
     return app
 

@@ -14,6 +14,7 @@ import {
   type LLMOpsStatus,
   type MicroStoryResponse,
   type MountainFeature,
+  type ObservabilityStatus,
   type OptionId,
   type PhysicalLayersData,
   type PromptABMode,
@@ -30,6 +31,7 @@ import {
   type RouteDifficulty,
   type RouteHint,
   type RouteState,
+  type SLOAlertItem,
   type StudentProfile,
   type TelemetrySnapshot,
   type ThematicBadgeProgress,
@@ -1437,4 +1439,65 @@ export async function fetchQualityReport(refresh = false): Promise<QualityReport
     }
   }
   return localEngine.getQualityReport();
+}
+
+// ==================== FAZ 6: PRODUCTION OBSERVABILITY & SLO ====================
+
+function normalizeObservabilityStatus(raw: Record<string, unknown>): ObservabilityStatus {
+  const fallback = localEngine.getObservabilityStatus();
+  const http = (raw.http_metrics as Record<string, unknown> | undefined) ?? {};
+  const sloRaw = String(raw.slo_status ?? fallback.slo_status).toUpperCase();
+  const sloStatus: ObservabilityStatus['slo_status'] =
+    sloRaw === 'CRITICAL' || sloRaw === 'DEGRADED' ? sloRaw : 'HEALTHY';
+
+  const rawAlerts = Array.isArray(raw.alerts)
+    ? (raw.alerts as Record<string, unknown>[])
+    : null;
+  const alerts: SLOAlertItem[] =
+    rawAlerts && rawAlerts.length > 0
+      ? rawAlerts.map((item, idx) => {
+          const stRaw = String(item.status ?? 'OK').toUpperCase();
+          const status: SLOAlertItem['status'] =
+            stRaw === 'CRITICAL' || stRaw === 'WARN' ? stRaw : 'OK';
+          return {
+            id: String(item.id ?? `slo_alert_${idx + 1}`),
+            name: String(item.name ?? 'SLO Kuralı'),
+            status,
+            current_value: String(item.current_value ?? '—'),
+            threshold: String(item.threshold ?? '—'),
+            message: String(item.message ?? ''),
+          };
+        })
+      : fallback.alerts;
+
+  return {
+    version: String(raw.version ?? fallback.version),
+    slo_status: sloStatus,
+    uptime_seconds: Number(raw.uptime_seconds ?? fallback.uptime_seconds),
+    prometheus_endpoint: String(raw.prometheus_endpoint ?? fallback.prometheus_endpoint),
+    http_metrics: {
+      total_requests: Number(http.total_requests ?? fallback.http_metrics.total_requests),
+      error_count: Number(http.error_count ?? fallback.http_metrics.error_count),
+      error_rate: Number(http.error_rate ?? fallback.http_metrics.error_rate),
+      avg_latency_ms: Number(http.avg_latency_ms ?? fallback.http_metrics.avg_latency_ms),
+      p50_ms: Number(http.p50_ms ?? fallback.http_metrics.p50_ms),
+      p95_ms: Number(http.p95_ms ?? fallback.http_metrics.p95_ms),
+      p99_ms: Number(http.p99_ms ?? fallback.http_metrics.p99_ms),
+    },
+    alerts,
+  };
+}
+
+export async function fetchObservabilityStatus(): Promise<ObservabilityStatus> {
+  if (connectionState.mode === 'live') {
+    try {
+      const data = await fetchJson<Record<string, unknown>>('/ai-ops/observability');
+      if (data && typeof data === 'object') {
+        return normalizeObservabilityStatus(data);
+      }
+    } catch {
+      // Seamless fallback to offline client observability & SLO mirror
+    }
+  }
+  return localEngine.getObservabilityStatus();
 }

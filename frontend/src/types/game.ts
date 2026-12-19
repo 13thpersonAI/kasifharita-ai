@@ -597,6 +597,36 @@ export interface QualityReport {
   };
 }
 
+// ==================== FAZ 6: PRODUCTION OBSERVABILITY & SLO TYPES ====================
+
+export interface SLOAlertItem {
+  id: string;
+  name: string;
+  status: 'OK' | 'WARN' | 'CRITICAL';
+  current_value: string;
+  threshold: string;
+  message: string;
+}
+
+export interface HttpMetricsSummary {
+  total_requests: number;
+  error_count: number;
+  error_rate: number;
+  avg_latency_ms: number;
+  p50_ms: number;
+  p95_ms: number;
+  p99_ms: number;
+}
+
+export interface ObservabilityStatus {
+  version: string;
+  slo_status: 'HEALTHY' | 'DEGRADED' | 'CRITICAL';
+  uptime_seconds: number;
+  prometheus_endpoint: string;
+  http_metrics: HttpMetricsSummary;
+  alerts: SLOAlertItem[];
+}
+
 export interface ExploreResult {
   plate: number;
   province: ProvinceRecord;

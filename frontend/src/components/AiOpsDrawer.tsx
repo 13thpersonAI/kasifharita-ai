@@ -7,6 +7,7 @@ import {
   BookOpen,
   BookOpenCheck,
   CheckCircle2,
+  Clock,
   Coins,
   Cpu,
   Database,
@@ -17,6 +18,7 @@ import {
   Loader2,
   Medal,
   Printer,
+  Radio,
   RefreshCw,
   Route as RouteIcon,
   ShieldAlert,
@@ -43,6 +45,7 @@ import {
   type ConnectionStatus,
   type LLMOpsStatus,
   MEB_OUTCOMES,
+  type ObservabilityStatus,
   type PromptABMode,
   type PromptVariantStats,
   type QualityReport,
@@ -59,11 +62,13 @@ interface AiOpsDrawerProps {
   profile: StudentProfile;
   telemetry: TelemetrySnapshot;
   llmops: LLMOpsStatus;
+  observability: ObservabilityStatus;
   qualityReport: QualityReport | null;
   onLLMOpsChange: (next: LLMOpsStatus) => void;
   onResetSession: () => Promise<void>;
   onRefreshTelemetry: () => Promise<void>;
   onRefreshLLMOps: () => Promise<void>;
+  onRefreshObservability: () => Promise<void>;
   onRefreshQualityReport: (refresh?: boolean) => Promise<void>;
 }
 
@@ -97,6 +102,23 @@ function toPercentValue(value: number): number {
   return value <= 1 ? value * 100 : value;
 }
 
+function formatUptime(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(Number.isFinite(totalSeconds) ? totalSeconds : 0));
+  const days = Math.floor(safe / 86400);
+  const hours = Math.floor((safe % 86400) / 3600);
+  const minutes = Math.floor((safe % 3600) / 60);
+  const seconds = safe % 60;
+  if (days > 0) return `${days} gün ${hours} sa`;
+  if (hours > 0) return `${hours} sa ${minutes} dk`;
+  if (minutes > 0) return `${minutes} dk ${seconds} sn`;
+  return `${seconds} sn`;
+}
+
+function formatLatencyMs(value: number): string {
+  if (!Number.isFinite(value) || value <= 0) return '0';
+  return value < 10 ? value.toFixed(1) : String(Math.round(value));
+}
+
 const EMPTY_VARIANT_STATS: PromptVariantStats = {
   calls: 0,
   avg_latency_ms: 0,
@@ -113,11 +135,13 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
   profile,
   telemetry,
   llmops,
+  observability,
   qualityReport,
   onLLMOpsChange,
   onResetSession,
   onRefreshTelemetry,
   onRefreshLLMOps,
+  onRefreshObservability,
   onRefreshQualityReport,
 }) => {
   const [activeTab, setActiveTab] = useState<DrawerTab>('telemetry');
@@ -154,6 +178,13 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
       void loadAnalytics(classroomFilter);
     }
   }, [open, activeTab, classroomFilter, loadAnalytics]);
+
+  useEffect(() => {
+    if (open && activeTab === 'telemetry') {
+      void onRefreshTelemetry();
+      void onRefreshObservability();
+    }
+  }, [open, activeTab, onRefreshTelemetry, onRefreshObservability]);
 
   useEffect(() => {
     if (open && activeTab === 'llmops') {
@@ -310,7 +341,7 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
                 </h2>
               </div>
               <p className="text-xs font-semibold text-slate-300 mt-0.5 print:text-slate-600">
-                BKT Uyarlanabilir Öğrenme • LLMOps & RAG • AI Evals & Red-Team • Sınıf Analitiği
+                BKT Uyarlanabilir Öğrenme • LLMOps & RAG • AI Evals & SLO • Sınıf Analitiği
               </p>
             </div>
             <button
@@ -406,7 +437,10 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
                   </span>
                   <button
                     type="button"
-                    onClick={() => void onRefreshTelemetry()}
+                    onClick={() => {
+                      void onRefreshTelemetry();
+                      void onRefreshObservability();
+                    }}
                     className="inline-flex items-center gap-1 text-sky-600 hover:text-sky-800 font-extrabold cursor-pointer print:hidden"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
@@ -527,6 +561,221 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
                   ))}
                 </div>
               </div>
+
+              {/* Faz 6: Production Observability & SLO Alarms Card */}
+              {(() => {
+                const http = observability.http_metrics;
+                const versionBadge = observability.version.startsWith('v')
+                  ? observability.version
+                  : `v${observability.version}`;
+                const sloPillClass =
+                  observability.slo_status === 'HEALTHY'
+                    ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                    : observability.slo_status === 'DEGRADED'
+                      ? 'bg-amber-100 text-amber-900 border-amber-300'
+                      : 'bg-rose-100 text-rose-800 border-rose-300';
+                const sloDotClass =
+                  observability.slo_status === 'HEALTHY'
+                    ? 'bg-emerald-500'
+                    : observability.slo_status === 'DEGRADED'
+                      ? 'bg-amber-500'
+                      : 'bg-rose-500';
+                const errorRatePct = Number(toPercentValue(http.error_rate).toFixed(1));
+                const p95Healthy = http.p95_ms < 2000;
+
+                return (
+                  <div className="rounded-2xl bg-gradient-to-b from-slate-900/[0.03] to-emerald-50/35 border-2 border-[#E4DAC4] p-4 space-y-3.5 shadow-xs">
+                    {/* Header with SLO Pill, Version, Uptime & Prometheus Badge */}
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900 text-amber-300 text-[11px] font-black">
+                            <Radio className="w-3.5 h-3.5 text-emerald-400" />
+                            <span>
+                              Faz 6 • Üretim Gözlemlenebilirliği & SLO ({versionBadge})
+                            </span>
+                          </span>
+                          <span
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-black border ${sloPillClass}`}
+                          >
+                            <span className={`w-2 h-2 rounded-full ${sloDotClass}`} />
+                            <span>SLO: {observability.slo_status}</span>
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold text-slate-500">
+                          <span className="inline-flex items-center gap-1">
+                            <Clock className="w-3 h-3 text-slate-400" />
+                            <span>Çalışma Süresi: {formatUptime(observability.uptime_seconds)}</span>
+                          </span>
+                          <span className="text-slate-300">•</span>
+                          <span>
+                            {http.total_requests.toLocaleString('tr-TR')} izlenen istek
+                          </span>
+                        </div>
+                      </div>
+
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-slate-200 text-slate-700 font-mono text-[11px] font-black shadow-2xs">
+                        <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />
+                        <span>Prometheus {observability.prometheus_endpoint || '/metrics'}</span>
+                      </span>
+                    </div>
+
+                    {/* 4 Compact HTTP/SLO KPI Tiles */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      <div className="rounded-xl bg-white border border-slate-200/90 p-2.5">
+                        <div className="text-[10px] font-extrabold text-slate-500">
+                          P50 Gecikme
+                        </div>
+                        <div className="text-base font-black text-slate-900 mt-0.5 font-mono">
+                          {formatLatencyMs(http.p50_ms)} ms
+                        </div>
+                        <div className="text-[10px] font-bold text-slate-500">Medyan Yanıt</div>
+                      </div>
+
+                      <div
+                        className={`rounded-xl border p-2.5 ${
+                          p95Healthy
+                            ? 'bg-emerald-50/80 border-emerald-200'
+                            : 'bg-rose-50/80 border-rose-200'
+                        }`}
+                      >
+                        <div
+                          className={`text-[10px] font-extrabold ${
+                            p95Healthy ? 'text-emerald-700' : 'text-rose-700'
+                          }`}
+                        >
+                          P95 Gecikme (SLA &lt; 2s)
+                        </div>
+                        <div
+                          className={`text-base font-black mt-0.5 font-mono ${
+                            p95Healthy ? 'text-emerald-950' : 'text-rose-950'
+                          }`}
+                        >
+                          {formatLatencyMs(http.p95_ms)} ms
+                        </div>
+                        <div
+                          className={`text-[10px] font-bold ${
+                            p95Healthy ? 'text-emerald-700' : 'text-rose-700'
+                          }`}
+                        >
+                          {p95Healthy ? 'SLA Hedefi OK' : 'SLA Aşımı'}
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl bg-sky-50/80 border border-sky-200 p-2.5">
+                        <div className="text-[10px] font-extrabold text-sky-700">
+                          P99 Gecikme
+                        </div>
+                        <div className="text-base font-black text-sky-950 mt-0.5 font-mono">
+                          {formatLatencyMs(http.p99_ms)} ms
+                        </div>
+                        <div className="text-[10px] font-bold text-sky-700">
+                          Ort: {formatLatencyMs(http.avg_latency_ms)} ms
+                        </div>
+                      </div>
+
+                      <div
+                        className={`rounded-xl border p-2.5 ${
+                          errorRatePct === 0
+                            ? 'bg-indigo-50/70 border-indigo-200'
+                            : 'bg-amber-50/80 border-amber-200'
+                        }`}
+                      >
+                        <div
+                          className={`text-[10px] font-extrabold ${
+                            errorRatePct === 0 ? 'text-indigo-700' : 'text-amber-800'
+                          }`}
+                        >
+                          Hata Oranı
+                        </div>
+                        <div
+                          className={`text-base font-black mt-0.5 font-mono ${
+                            errorRatePct === 0 ? 'text-indigo-950' : 'text-amber-950'
+                          }`}
+                        >
+                          %{errorRatePct}
+                        </div>
+                        <div
+                          className={`text-[10px] font-bold ${
+                            errorRatePct === 0 ? 'text-indigo-700' : 'text-amber-700'
+                          }`}
+                        >
+                          {http.error_count} hata / {http.total_requests} istek
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* 5 Live SLO Alerts List */}
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px] font-black text-slate-600">
+                        <span>Canlı SLO Alarmları ({observability.alerts.length} Kural)</span>
+                        <span className="text-[10px] font-bold text-slate-400">
+                          Mevcut Değer / Eşik
+                        </span>
+                      </div>
+                      <div className="space-y-1.5">
+                        {observability.alerts.map((alert) => {
+                          const dotColor =
+                            alert.status === 'OK'
+                              ? 'bg-emerald-500'
+                              : alert.status === 'WARN'
+                                ? 'bg-amber-500'
+                                : 'bg-rose-500';
+                          const rowBorder =
+                            alert.status === 'OK'
+                              ? 'bg-white border-slate-200/90'
+                              : alert.status === 'WARN'
+                                ? 'bg-amber-50/80 border-amber-200'
+                                : 'bg-rose-50/80 border-rose-200';
+                          const statusBadge =
+                            alert.status === 'OK'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : alert.status === 'WARN'
+                                ? 'bg-amber-100 text-amber-900'
+                                : 'bg-rose-100 text-rose-800';
+
+                          return (
+                            <div
+                              key={alert.id}
+                              className={`rounded-xl border px-3 py-2 flex flex-wrap items-center justify-between gap-2 ${rowBorder}`}
+                            >
+                              <div className="flex items-start gap-2 min-w-0 flex-1">
+                                <span
+                                  className={`w-2.5 h-2.5 rounded-full mt-1 shrink-0 ${dotColor}`}
+                                  aria-hidden="true"
+                                />
+                                <div className="min-w-0">
+                                  <div className="text-xs font-black text-slate-800 leading-tight">
+                                    {alert.name}
+                                  </div>
+                                  {alert.message && (
+                                    <div className="text-[10px] font-bold text-slate-500 leading-snug mt-0.5">
+                                      {alert.message}
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-800 font-mono text-[11px] font-black">
+                                  {alert.current_value}
+                                </span>
+                                <span className="text-[10px] font-bold text-slate-400 font-mono">
+                                  ({alert.threshold})
+                                </span>
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-black ${statusBadge}`}
+                                >
+                                  {alert.status}
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Recent AI Operations Telemetry Log */}
               <div className="rounded-2xl bg-white border-2 border-[#ECE5D5] p-4 space-y-2.5">

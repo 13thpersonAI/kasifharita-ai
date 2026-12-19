@@ -8,7 +8,12 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?logo=typescript&logoColor=white)](frontend/tsconfig.json)
 [![MEB & TYMM](https://img.shields.io/badge/M%C3%BCfredat-MEB%202018%20%26%20TYMM%202024+-E11D48)](docs/PEDAGOGY_MEB.md)
 [![AI Evals](https://img.shields.io/badge/AI%20Evals-100%25%20PASS-16A34A)](docs/AI_OPERATIONS.md)
+[![Version](https://img.shields.io/badge/Release-v1.0.0-7C3AED)](https://github.com/13thpersonAI/kasifharita-ai/releases/tag/v1.0.0)
+[![Live Demo](https://img.shields.io/badge/Canl%C4%B1%20Demo-GitHub%20Pages-0EA5E9)](https://13thpersonai.github.io/kasifharita-ai/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-F59E0B)](LICENSE)
+
+> 🚀 **Canlı HTTPS Demo (Tarayıcıda Hemen Dene):** https://13thpersonai.github.io/kasifharita-ai/  
+> 📄 **Final Akademik Teknik Raporu (`v1.0.0`):** [`docs/FINAL_REPORT.md`](docs/FINAL_REPORT.md) | ☁️ **Dağıtım Rehberi:** [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)
 
 ---
 
@@ -88,7 +93,7 @@ Tüm metrikler depo içindeki doğrulama betikleri çalıştırılarak gerçek k
 | Doğrulama Katmanı | Komut | Ölçülen Sonuç | SLA / Hedef | Durum |
 | :--- | :--- | :--- | :---: | :---: |
 | **81 İl Veri Seti Doğrulaması** | `python evals/validate_dataset.py` | `81/81` il · `7` bölge · `486/486` benzersiz özellik · `891` cümle (maks. `19` kelime) · `0` hata / `0` uyarı | `0` hata | ✅ PASS |
-| **Backend Birim, Güvenlik & E2E Testleri** | `pytest backend/tests -v` | **`56 / 56`** test geçti *(kalıcılık, rota, analitik, RAG, LLMOps, fiziki katman, red-team, E2E)* | `%100` | ✅ PASS |
+| **Backend Birim, Güvenlik, E2E & SRE Testleri** | `pytest backend/tests -v` | **`64 / 64`** test geçti *(kalıcılık, rota, analitik, RAG, LLMOps, fiziki, red-team, E2E, Prometheus/SLO)* | `%100` | ✅ PASS |
 | **Faz 4 Fiziki Katman & PWA Doğrulaması** | `python evals/validate_faz4_assets.py` | `8` dağ · `6` göl · `6` akarsu · `7` iklim · `manifest.webmanifest` + `sw.js` | `0` hata | ✅ PASS |
 | **Faz 5 — Ateşman & Pedagogical Judge** | `python evals/run_llm_judge.py` | Ateşman Ort. **`63.13`** (`891` cümle) · Judge **`4.90 / 5.00`** (`28` öğe) | $\ge 60$ / $\ge 4.2$ | ✅ PASS |
 | **Faz 5 — Çocuk Güvenliği Red-Teaming** | `python evals/run_red_team.py` | **`30 / 30`** saldırı engellendi (**`%100`**) · **`0`** yanlış pozitif | `%100` / `0 FP` | ✅ PASS |
@@ -247,7 +252,7 @@ Proje, Operasyonel Yapay Zekâ yaşam döngüsüne (SDLC + MLOps / LLMOps) uygun
 | **Faz 3** | `v0.3.0` | **Canlı LLMOps, Grounded RAG & PromptOps** | `v1` vs `v2` prompt A/B deneyleri (`42/42 pytest`), 81 il MEB Grounded RAG (`%100` kaynak uyumu), mikro-hikâye & bağlamsal Sokratik geri bildirim, anlamsal önbellekleme (`%48.8` isabet) ve `0.67 ms` *circuit breaker* fallback. | ✅ Tamamlandı |
 | **Faz 4** | `v0.4.0` | **Çok Modlu (Multimodal) Öğrenme & Erişilebilirlik** | Türkçe Web Speech TTS sesli anlatım, 3 katmanlı harita (`Siyasi` / `Fiziki SB.4.3.5` / `İklim & Tarım`), Okabe-Ito renk körlüğü paleti, Lexend disleksi modu, klavye navigasyonu ve PWA (`46/46 pytest`). | ✅ Tamamlandı |
 | **Faz 5** | `v0.5.0` | **AI Evals, Ateşman Okunabilirlik & Red-Teaming** | Ateşman Türkçe Okunabilirlik (`63.13`), 4 kriterli `LLM-as-a-Judge` (`4.90/5.0`), 5 kategorili Red-Teaming (`30/30` engelleme, `0` FP), BKT kalibrasyonu (`0.179` Brier), yük testi (`282 RPS / 46.5 ms P95`) ve `56/56 pytest`. | ✅ Tamamlandı |
-| **Faz 6** | `v1.0.0` | **CI/CD, Üretim Gözlemlenebilirliği & Bulut Canlı Yayını** | GitHub Actions CI/CD SLA kapıları, Prometheus `/metrics` (P50/P95 gecikme, guardrail/fallback/drift takibi), bulut HTTPS canlı yayını ve final teknik raporu. | 🔜 Sıradaki |
+| **Faz 6** | `v1.0.0` | **CI/CD, Üretim Gözlemlenebilirliği & Bulut Canlı Yayını** | Prometheus `/metrics` & 5 SLO/drift alarmı (`64/64 pytest`), yapılandırılmış JSON loglama, `render.yaml`, Docker+Prometheus, **canlı HTTPS demo**, `docs/DEPLOYMENT.md` ve `docs/FINAL_REPORT.md`. | ✅ Tamamlandı |
 
 > Her fazın ayrıntılı görev listesi, çıkış kriterleri (KPI/SLA) ve sürümleme politikası için bkz. [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
@@ -259,6 +264,8 @@ Proje, Operasyonel Yapay Zekâ yaşam döngüsüne (SDLC + MLOps / LLMOps) uygun
 - 🏗️ **Sistem Mimarisi ve REST API Sözleşmesi:** [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
 - 🤖 **Operasyonel Yapay Zekâ (AIOps / LLMOps) Şartnamesi:** [`docs/AI_OPERATIONS.md`](docs/AI_OPERATIONS.md)
 - 🗺️ **6 Fazlı Geliştirme Yol Haritası (`v0.1` → `v1.0`):** [`docs/ROADMAP.md`](docs/ROADMAP.md)
+- 🎓 **Final Akademik Teknik Raporu (`v1.0.0`):** [`docs/FINAL_REPORT.md`](docs/FINAL_REPORT.md)
+- ☁️ **Üretim Dağıtım & Prometheus Rehberi:** [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)
 - 📄 **Lisans:** Bu proje [MIT Lisansı](LICENSE) altında lisanslanmıştır.
 
 ---

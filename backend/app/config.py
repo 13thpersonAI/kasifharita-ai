@@ -27,7 +27,12 @@ class Settings(BaseSettings):
     )
 
     APP_NAME: str = "KaşifHarita AI — Operasyonel Yapay Zekâ API"
-    APP_VERSION: str = "0.5.0"
+    APP_VERSION: str = "1.0.0"
+
+    # Faz 6: Production CORS & Structured Logging
+    ALLOWED_ORIGINS: str = "*"
+    LOG_LEVEL: str = "INFO"
+    JSON_LOGS: bool = True
 
     # AI Provider settings
     GEMINI_API_KEY: str = ""
@@ -96,6 +101,15 @@ class Settings(BaseSettings):
                 db_path.parent.mkdir(parents=True, exist_ok=True)
                 return f"sqlite:///{db_path.as_posix()}"
         return url
+
+    @property
+    def cors_origins(self) -> list[str]:
+        """Parse comma-separated ALLOWED_ORIGINS into a clean list of origins."""
+        raw = (self.ALLOWED_ORIGINS or "").strip()
+        if not raw or raw == "*":
+            return ["*"]
+        origins = [item.strip() for item in raw.split(",") if item.strip()]
+        return origins or ["*"]
 
     @property
     def effective_provider_mode(self) -> Literal["gemini", "deterministic"]:

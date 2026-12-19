@@ -19,6 +19,7 @@ import {
   exploreProvince,
   fetchAiOpsTelemetry,
   fetchLLMOpsStatus,
+  fetchObservabilityStatus,
   fetchPhysicalLayers,
   fetchProvinces,
   fetchQualityReport,
@@ -47,6 +48,7 @@ import {
   type HintResponse,
   type LLMOpsStatus,
   type MapLayerMode,
+  type ObservabilityStatus,
   type OptionId,
   type PhysicalLayersData,
   type ProvinceRecord,
@@ -81,6 +83,9 @@ export const App: React.FC = () => {
   );
   const [telemetry, setTelemetry] = useState<TelemetrySnapshot>(INITIAL_TELEMETRY);
   const [llmops, setLlmops] = useState<LLMOpsStatus>(() => localEngine.getLLMOpsStatus());
+  const [observability, setObservability] = useState<ObservabilityStatus>(() =>
+    localEngine.getObservabilityStatus()
+  );
   const [qualityReport, setQualityReport] = useState<QualityReport | null>(null);
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>(() =>
     getConnectionStatus()
@@ -166,6 +171,11 @@ export const App: React.FC = () => {
     setLlmops(status);
   }, []);
 
+  const refreshObservability = useCallback(async () => {
+    const obs = await fetchObservabilityStatus();
+    setObservability(obs);
+  }, []);
+
   const refreshQualityReport = useCallback(async (refresh = false) => {
     const report = await fetchQualityReport(refresh);
     setQualityReport(report);
@@ -174,7 +184,8 @@ export const App: React.FC = () => {
   const refreshAiOpsAll = useCallback(() => {
     void refreshTelemetry();
     void refreshLLMOps();
-  }, [refreshTelemetry, refreshLLMOps]);
+    void refreshObservability();
+  }, [refreshTelemetry, refreshLLMOps, refreshObservability]);
 
   // Boot & probe FastAPI backend
   useEffect(() => {
@@ -183,11 +194,12 @@ export const App: React.FC = () => {
       const status = await initializeBackend();
       if (!active) return;
       setConnectionStatus(status);
-      const [provList, prof, tele, llm, phys] = await Promise.all([
+      const [provList, prof, tele, llm, obs, phys] = await Promise.all([
         fetchProvinces(),
         fetchStudentProfile(),
         fetchAiOpsTelemetry(),
         fetchLLMOpsStatus(),
+        fetchObservabilityStatus(),
         fetchPhysicalLayers(),
       ]);
       if (!active) return;
@@ -195,6 +207,7 @@ export const App: React.FC = () => {
       setProfile(prof);
       setTelemetry(tele);
       setLlmops(llm);
+      setObservability(obs);
       setPhysicalLayers(phys);
       setConnectionStatus(getConnectionStatus());
     })();
@@ -485,7 +498,7 @@ export const App: React.FC = () => {
     setLastExploreBonus(0);
     setSelectedRegion('all');
     setMode('explore');
-    await Promise.all([refreshTelemetry(), refreshLLMOps()]);
+    await Promise.all([refreshTelemetry(), refreshLLMOps(), refreshObservability()]);
   };
 
   const selectedProvince = selectedPlate ? (provinceByPlate.get(selectedPlate) ?? null) : null;
@@ -630,11 +643,13 @@ export const App: React.FC = () => {
         profile={profile}
         telemetry={telemetry}
         llmops={llmops}
+        observability={observability}
         qualityReport={qualityReport}
         onLLMOpsChange={setLlmops}
         onResetSession={handleResetSession}
         onRefreshTelemetry={refreshTelemetry}
         onRefreshLLMOps={refreshLLMOps}
+        onRefreshObservability={refreshObservability}
         onRefreshQualityReport={refreshQualityReport}
       />
     </div>

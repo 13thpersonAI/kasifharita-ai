@@ -1,11 +1,11 @@
-// KaşifHarita AI v0.4.0 — Progressive Web App Service Worker
-const CACHE_NAME = 'kasifharita-ai-v0.4.0';
+// KaşifHarita AI v1.0.0 — Progressive Web App Service Worker (Root & Subpath Safe)
+const CACHE_NAME = 'kasifharita-ai-v1.0.0';
 const APP_SHELL_URLS = [
-  '/',
-  '/index.html',
-  '/manifest.webmanifest',
-  '/icons/icon-192.svg',
-  '/icons/icon-512.svg',
+  './',
+  './index.html',
+  './manifest.webmanifest',
+  './icons/icon-192.svg',
+  './icons/icon-512.svg',
 ];
 
 self.addEventListener('install', (event) => {
@@ -77,7 +77,7 @@ self.addEventListener('fetch', (event) => {
           })
           .catch(() => {
             if (request.mode === 'navigate') {
-              return cache.match('/index.html');
+              return cache.match('./index.html');
             }
             return cachedResponse;
           });

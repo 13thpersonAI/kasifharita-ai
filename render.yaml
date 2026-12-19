@@ -1,0 +1,75 @@
+# ==============================================================================
+# KaşifHarita AI (v1.0.0) — Render.com Blueprint (Infrastructure as Code)
+# Deploy: https://render.com/deploy (select repository root with render.yaml)
+# ==============================================================================
+
+services:
+  # ----------------------------------------------------------------------------
+  # 1. FastAPI Operational AI Backend (Docker Web Service)
+  # ----------------------------------------------------------------------------
+  - type: web
+    name: kasifharita-ai-backend
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    plan: free
+    region: frankfurt
+    autoDeploy: true
+    healthCheckPath: /api/v1/ready
+    envVars:
+      - key: APP_VERSION
+        value: "1.0.0"
+      - key: AI_PROVIDER
+        value: "auto"
+      - key: GEMINI_MODEL
+        value: "gemini-2.5-flash"
+      - key: PROMPT_VERSION
+        value: "v1"
+      - key: PROMPT_AB_MODE
+        value: "ab_test"
+      - key: ALLOWED_ORIGINS
+        value: "*"
+      - key: DATA_PATH
+        value: "/app/data/provinces_tr.json"
+      - key: DAILY_TOKEN_BUDGET
+        value: "100000"
+      - key: RATE_LIMIT_PER_MIN
+        value: "60"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+
+  # ----------------------------------------------------------------------------
+  # 2. React 19 + Vite Static Frontend (PWA + Offline-First Map Engine)
+  # ----------------------------------------------------------------------------
+  - type: web
+    name: kasifharita-ai-frontend
+    runtime: static
+    autoDeploy: true
+    buildCommand: >-
+      cd frontend && npm ci &&
+      VITE_API_BASE_URL="https://${BACKEND_HOST}/api/v1" npm run build
+    staticPublishPath: frontend/dist
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: BACKEND_HOST
+        fromService:
+          type: web
+          name: kasifharita-ai-backend
+          property: host
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: X-Frame-Options
+        value: SAMEORIGIN
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
