@@ -115,7 +115,8 @@ temp/
 ._*
 .Spotlight-V100
 .Trashes
-Icon?
+Icon\r
+!frontend/public/icons/
 Thumbs.db
 Thumbs.db:encryptable
 ehthumbs.db
