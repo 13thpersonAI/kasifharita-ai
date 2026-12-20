@@ -10,7 +10,6 @@ import {
   SearchCheck,
   Shield,
   Shuffle,
-  SlidersHorizontal,
   Star,
   Target,
   Volume2,
@@ -212,19 +211,20 @@ export const TopHud: React.FC<TopHudProps> = ({
               )}
             </button>
 
-            {/* Teacher & AI Ops Drawer Trigger */}
+            {/* Teacher & Technical Panel Trigger (Subtle, non-distracting for kids) */}
             <button
               type="button"
               onClick={onOpenAiOps}
-              className="flex items-center gap-2 px-3.5 py-1.5 rounded-2xl bg-slate-800 hover:bg-slate-900 text-white font-extrabold text-xs sm:text-sm shadow-sm transition-all cursor-pointer active:scale-95"
+              title="Öğretmen Özeti ve Teknik YZ Denetimi"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-slate-100 hover:bg-slate-200 border-2 border-slate-200 text-slate-700 font-extrabold text-xs sm:text-sm transition-all cursor-pointer active:scale-95"
             >
               <span
                 className={`w-2 h-2 rounded-full ${
-                  connectionStatus.mode === 'live' ? 'bg-emerald-400' : 'bg-amber-400'
+                  connectionStatus.mode === 'live' ? 'bg-emerald-500' : 'bg-amber-400'
                 }`}
               />
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span>Öğretmen & YZ Paneli</span>
+              <span aria-hidden="true">👩‍🏫</span>
+              <span>Öğretmen</span>
             </button>
           </div>
         </div>
