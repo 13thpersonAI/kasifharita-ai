@@ -31,6 +31,7 @@ class StudentORM(Base):
     stars: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     streak: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     best_streak: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    streak_shields: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     questions_answered: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     correct_answers: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     routes_completed: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

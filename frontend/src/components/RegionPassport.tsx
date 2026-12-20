@@ -9,6 +9,7 @@ interface RegionPassportProps {
   onSelectRegion: (region: RegionId | 'all') => void;
   exploredByRegion: Record<RegionId, number>;
   colorblindMode?: boolean;
+  onOpenCertificate?: () => void;
 }
 
 type PassportTab = 'regions' | 'thematic' | 'quests';
@@ -19,6 +20,7 @@ export const RegionPassport: React.FC<RegionPassportProps> = ({
   onSelectRegion,
   exploredByRegion,
   colorblindMode = false,
+  onOpenCertificate,
 }) => {
   const [activeTab, setActiveTab] = useState<PassportTab>('regions');
   const badgeMap = new Map(profile.badges.map((b) => [b.region_id, b]));
@@ -63,12 +65,24 @@ export const RegionPassport: React.FC<RegionPassportProps> = ({
           </div>
         </div>
 
-        {/* 3-Tab Pill Switcher */}
-        <div
-          role="tablist"
-          aria-label="Pasaport Sekmeleri"
-          className="flex flex-wrap items-center gap-1.5 bg-slate-100/90 p-1 rounded-2xl border border-slate-200/80"
-        >
+        {/* Right Controls: 3-Tab Pill Switcher + Certificate Button */}
+        <div className="flex flex-wrap items-center gap-2">
+          {onOpenCertificate && (
+            <button
+              type="button"
+              onClick={onOpenCertificate}
+              className="btn-3d-sm px-3.5 py-2 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-400 hover:from-amber-500 hover:to-orange-500 border-amber-600 text-slate-950 font-black text-xs shadow-xs cursor-pointer flex items-center gap-1.5"
+            >
+              <span aria-hidden="true">🏅</span>
+              <span>Sertifikam</span>
+            </button>
+          )}
+
+          <div
+            role="tablist"
+            aria-label="Pasaport Sekmeleri"
+            className="flex flex-wrap items-center gap-1.5 bg-slate-100/90 p-1 rounded-2xl border border-slate-200/80"
+          >
           <button
             type="button"
             role="tab"
@@ -138,6 +152,7 @@ export const RegionPassport: React.FC<RegionPassportProps> = ({
               {completedQuestsCount}/{dailyQuests.length || 3}
             </span>
           </button>
+          </div>
         </div>
       </div>
 

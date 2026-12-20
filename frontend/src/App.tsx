@@ -3,7 +3,9 @@ import confetti from 'canvas-confetti';
 import { Trophy } from 'lucide-react';
 import { AccessibilityMenu } from './components/AccessibilityMenu';
 import { AiOpsDrawer } from './components/AiOpsDrawer';
+import { CertificateModal } from './components/CertificateModal';
 import { ExploreCard } from './components/ExploreCard';
+import { MapHuntPanel } from './components/MapHuntPanel';
 import { QuizPanel } from './components/QuizPanel';
 import { RegionPassport } from './components/RegionPassport';
 import { RoutePanel } from './components/RoutePanel';
@@ -33,8 +35,10 @@ import {
   requestSocraticHint,
   resetStudentSession,
   saveStudentSession,
+  startMapHunt,
   startRoute,
   stepRoute,
+  submitMapHuntGuess,
   submitQuizAnswer,
 } from './services/api';
 import { localEngine } from './services/localEngine';
@@ -47,6 +51,7 @@ import {
   type GameMode,
   type HintResponse,
   type LLMOpsStatus,
+  type MapHuntState,
   type MapLayerMode,
   type ObservabilityStatus,
   type OptionId,
@@ -112,6 +117,14 @@ export const App: React.FC = () => {
   const [loadingRoute, setLoadingRoute] = useState(false);
   const [loadingRouteStep, setLoadingRouteStep] = useState(false);
   const [loadingRouteHint, setLoadingRouteHint] = useState(false);
+
+  // v1.1.0: Haritada Bul (Map Hunt), 5-Step Mission Bar & Certificate Modal
+  const [mapHuntState, setMapHuntState] = useState<MapHuntState | null>(null);
+  const [loadingMapHunt, setLoadingMapHunt] = useState(false);
+  const [loadingMapHuntGuess, setLoadingMapHuntGuess] = useState(false);
+  const [missionStep, setMissionStep] = useState(0);
+  const [justCompletedTour, setJustCompletedTour] = useState(false);
+  const [certificateOpen, setCertificateOpen] = useState(false);
 
   // UI chrome & Faz 4 multimodal / accessibility state
   const [soundEnabled, setSoundEnabled] = useState(true);
@@ -216,8 +229,32 @@ export const App: React.FC = () => {
     };
   }, []);
 
+  const advanceMissionStep = useCallback(() => {
+    setMissionStep((prev) => {
+      const next = prev >= 5 ? 1 : prev + 1;
+      if (next === 5) {
+        setJustCompletedTour(true);
+        sound.playBadge();
+        showToast("🏆 5'li Kaşif Turu Tamamlandı! Süpersin Kaşif!");
+        void confetti({
+          particleCount: 110,
+          spread: 100,
+          origin: { y: 0.55 },
+          colors: ['#F59E0B', '#10B981', '#EC4899', '#0EA5E9', '#8B5CF6'],
+        });
+      } else {
+        setJustCompletedTour(false);
+      }
+      return next;
+    });
+  }, [showToast]);
+
   const loadNextQuestion = useCallback(
     async (quizMode: QuizMode, plate?: number | null, regionOverride?: RegionId | 'all') => {
+      if (missionStep >= 5) {
+        setMissionStep(0);
+        setJustCompletedTour(false);
+      }
       setLoadingQuestion(true);
       setAnswerResult(null);
       setHints([]);
@@ -236,7 +273,29 @@ export const App: React.FC = () => {
         setLoadingQuestion(false);
       }
     },
-    [selectedRegion, refreshAiOpsAll]
+    [missionStep, selectedRegion, refreshAiOpsAll]
+  );
+
+  const handleStartNewMapHunt = useCallback(
+    async (regionOverride?: RegionId | 'all') => {
+      if (missionStep >= 5) {
+        setMissionStep(0);
+        setJustCompletedTour(false);
+      }
+      setLoadingMapHunt(true);
+      try {
+        const effectiveRegion = regionOverride ?? selectedRegion;
+        const nextHunt = await startMapHunt(
+          effectiveRegion === 'all' ? null : effectiveRegion
+        );
+        setMapHuntState(nextHunt);
+        setConnectionStatus(getConnectionStatus());
+        refreshAiOpsAll();
+      } finally {
+        setLoadingMapHunt(false);
+      }
+    },
+    [missionStep, selectedRegion, refreshAiOpsAll]
   );
 
   const handleStartNewRoute = useCallback(
@@ -276,6 +335,16 @@ export const App: React.FC = () => {
       return;
     }
 
+    if (nextMode === 'map_hunt') {
+      setActiveQuestion(null);
+      setAnswerResult(null);
+      setHints([]);
+      if (!mapHuntState || mapHuntState.completed) {
+        void handleStartNewMapHunt();
+      }
+      return;
+    }
+
     if (nextMode === 'neighbor_route') {
       setActiveQuestion(null);
       setAnswerResult(null);
@@ -292,6 +361,14 @@ export const App: React.FC = () => {
   const handleSelectRegion = (region: RegionId | 'all') => {
     sound.playPop();
     setSelectedRegion(region);
+    if (mode === 'map_hunt') {
+      // If current hunt is already finished (or none started), launch a fresh hunt in this region;
+      // otherwise keep the active hunt alive so Region Auto-Focus helps zoom into tiny provinces!
+      if (!mapHuntState || mapHuntState.completed) {
+        void handleStartNewMapHunt(region);
+      }
+      return;
+    }
     if (mode !== 'explore' && mode !== 'neighbor_route') {
       void loadNextQuestion(mode, null, region);
     }
@@ -320,6 +397,8 @@ export const App: React.FC = () => {
           sound.playEncouragingRetry();
         }
 
+        advanceMissionStep();
+
         if (res.newly_unlocked_badges.length > 0) {
           sound.playBadge();
           showToast(`Yeni Rozet / Damga Açıldı: ${res.newly_unlocked_badges.join(', ')}!`);
@@ -333,8 +412,69 @@ export const App: React.FC = () => {
         setLoadingAnswer(false);
       }
     },
-    [activeQuestion, answerResult, loadingAnswer, refreshAiOpsAll, showToast]
+    [activeQuestion, answerResult, loadingAnswer, advanceMissionStep, refreshAiOpsAll, showToast]
   );
+
+  const handleMapHuntProvinceClick = async (plate: number) => {
+    if (!mapHuntState || mapHuntState.completed || loadingMapHuntGuess) return;
+    // Ignore clicking an already-guessed province
+    if (mapHuntState.guesses.some((g) => g.plate === plate)) {
+      sound.playPop();
+      return;
+    }
+    setLoadingMapHuntGuess(true);
+    try {
+      const res = await submitMapHuntGuess(mapHuntState.hunt_id, plate);
+      setMapHuntState(res.hunt);
+      setConnectionStatus(getConnectionStatus());
+      refreshAiOpsAll();
+
+      if (res.found) {
+        sound.playCorrect();
+        void confetti({
+          particleCount: 80,
+          spread: 85,
+          origin: { y: 0.6 },
+          colors: ['#EC4899', '#10B981', '#F59E0B', '#0EA5E9'],
+        });
+      } else if (res.guess.warmth === 'very_hot') {
+        sound.playHint();
+      } else {
+        sound.playEncouragingRetry();
+      }
+
+      if (res.completed) {
+        advanceMissionStep();
+        if (res.profile) {
+          setProfile(res.profile);
+        } else {
+          const refreshed = await fetchStudentProfile();
+          setProfile(refreshed);
+        }
+        if (res.newly_unlocked_badges.length > 0) {
+          sound.playBadge();
+          showToast(`Yeni Rozet Açıldı: ${res.newly_unlocked_badges.join(', ')}!`);
+        }
+      }
+    } finally {
+      setLoadingMapHuntGuess(false);
+    }
+  };
+
+  const handlePracticeMistake = () => {
+    const plates = profile.review_plates ?? [];
+    if (plates.length === 0) return;
+    sound.playPop();
+    const chosenPlate = plates[Math.floor(Math.random() * plates.length)];
+    const quizMode: QuizMode =
+      mode === 'identify_province' ||
+      mode === 'select_true_feature' ||
+      mode === 'select_false_feature' ||
+      mode === 'adaptive_mix'
+        ? mode
+        : 'select_true_feature';
+    void loadNextQuestion(quizMode, chosenPlate);
+  };
 
   const handleRouteProvinceClick = async (plate: number) => {
     if (!routeState || routeState.completed || loadingRouteStep) return;
@@ -392,6 +532,11 @@ export const App: React.FC = () => {
   const handleProvinceClick = async (plate: number) => {
     if (mode === 'neighbor_route') {
       await handleRouteProvinceClick(plate);
+      return;
+    }
+
+    if (mode === 'map_hunt') {
+      await handleMapHuntProvinceClick(plate);
       return;
     }
 
@@ -495,6 +640,9 @@ export const App: React.FC = () => {
     setHints([]);
     setRouteState(null);
     setRouteHint(null);
+    setMapHuntState(null);
+    setMissionStep(0);
+    setJustCompletedTour(false);
     setLastExploreBonus(0);
     setSelectedRegion('all');
     setMode('explore');
@@ -503,7 +651,9 @@ export const App: React.FC = () => {
 
   const selectedProvince = selectedPlate ? (provinceByPlate.get(selectedPlate) ?? null) : null;
   const targetPlate =
-    mode === 'explore' || mode === 'neighbor_route' ? null : (activeQuestion?.plate ?? null);
+    mode === 'explore' || mode === 'neighbor_route' || mode === 'map_hunt'
+      ? null
+      : (activeQuestion?.plate ?? null);
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -527,6 +677,10 @@ export const App: React.FC = () => {
         onOpenBadgeModal={() => {
           sound.playPop();
           setBadgeModalOpen(true);
+        }}
+        onOpenCertificate={() => {
+          sound.playPop();
+          setCertificateOpen(true);
         }}
         connectionStatus={connectionStatus}
       />
@@ -557,6 +711,7 @@ export const App: React.FC = () => {
               exploredPlates={profile.explored_plates}
               routeState={mode === 'neighbor_route' ? routeState : null}
               routeHintPlate={mode === 'neighbor_route' ? (routeHint?.hint_plate ?? null) : null}
+              mapHuntState={mode === 'map_hunt' ? mapHuntState : null}
               mapLayer={mapLayer}
               onChangeMapLayer={handleChangeMapLayer}
               physicalLayers={physicalLayers}
@@ -576,6 +731,16 @@ export const App: React.FC = () => {
                 onStartQuizForProvince={handleStartQuizForProvince}
                 onRandomExplore={handleRandomExplore}
                 onStoryGenerated={refreshAiOpsAll}
+              />
+            ) : mode === 'map_hunt' ? (
+              <MapHuntPanel
+                huntState={mapHuntState}
+                loadingHunt={loadingMapHunt}
+                loadingGuess={loadingMapHuntGuess}
+                missionStep={missionStep}
+                justCompletedTour={justCompletedTour}
+                a11y={a11y}
+                onStartNewHunt={() => void handleStartNewMapHunt()}
               />
             ) : mode === 'neighbor_route' ? (
               <RoutePanel
@@ -599,10 +764,14 @@ export const App: React.FC = () => {
                 loadingQuestion={loadingQuestion}
                 loadingAnswer={loadingAnswer}
                 loadingHint={loadingHint}
+                missionStep={missionStep}
+                justCompletedTour={justCompletedTour}
+                reviewPlates={profile.review_plates ?? []}
                 a11y={a11y}
                 onSelectOption={(optId) => void handleSelectOption(optId)}
                 onRequestHint={() => void handleRequestHint()}
                 onNextAdaptiveQuestion={() => void loadNextQuestion(mode)}
+                onPracticeMistake={handlePracticeMistake}
               />
             )}
           </div>
@@ -615,8 +784,19 @@ export const App: React.FC = () => {
           onSelectRegion={handleSelectRegion}
           exploredByRegion={exploredByRegion}
           colorblindMode={a11y.colorblindMode}
+          onOpenCertificate={() => {
+            sound.playPop();
+            setCertificateOpen(true);
+          }}
         />
       </main>
+
+      {/* v1.1.0: Zero-PII Printable / Downloadable Explorer Certificate Modal */}
+      <CertificateModal
+        open={certificateOpen}
+        onClose={() => setCertificateOpen(false)}
+        profile={profile}
+      />
 
       {/* Faz 4: WCAG 2.1 AA+ Accessibility Quick-Menu Modal */}
       <AccessibilityMenu

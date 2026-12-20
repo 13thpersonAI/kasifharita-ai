@@ -203,6 +203,7 @@ class StudentProfileResponse(BaseModel):
     stars: int
     streak: int
     best_streak: int
+    streak_shields: int = 1
     rank: str
     explorer_rank: str
     total_answered: int
@@ -220,6 +221,7 @@ class StudentProfileResponse(BaseModel):
     unlocked_badges: list[str]
     thematic_badges: list[ThematicBadgeProgress] = Field(default_factory=list)
     daily_quests: list[DailyQuestProgress] = Field(default_factory=list)
+    review_plates: list[int] = Field(default_factory=list)
     recommended_region: str
     recommended_region_name: str
 
@@ -255,6 +257,7 @@ class AnswerResponse(BaseModel):
     stars_earned: int
     total_stars: int
     streak: int
+    shield_used: bool = False
     explorer_rank: str
     region_mastery: dict[str, float]
     mastery_before: float
@@ -799,3 +802,90 @@ class ReadinessResponse(BaseModel):
     ready: bool
     version: str
     checks: dict[str, bool]
+
+
+# --- v1.1.0: Haritada Bul! (Pin-Drop Hot/Cold Radar) & Kaşif Baykuş'a Sor Schemas ---
+
+
+MapHuntWarmth = Literal["bullseye", "very_hot", "warm", "cool"]
+AskOwlTopic = Literal["food", "neighbors", "climate", "riddle"]
+
+
+class MapHuntStartRequest(BaseModel):
+    """Request payload for POST /api/v1/map-hunt/start."""
+
+    student_id: str = Field(default="default", min_length=1, max_length=128)
+    region_id: Optional[str] = None
+    plate: Optional[int] = Field(default=None, ge=1, le=81)
+
+
+class MapHuntGuessRequest(BaseModel):
+    """Request payload for POST /api/v1/map-hunt/guess."""
+
+    student_id: str = Field(default="default", min_length=1, max_length=128)
+    hunt_id: str = Field(..., min_length=1, max_length=128)
+    clicked_plate: int = Field(..., ge=1, le=81)
+
+
+class MapHuntGuessItem(BaseModel):
+    """Single pin-drop guess recorded during a Haritada Bul! radar hunt."""
+
+    clicked_plate: int = Field(..., ge=1, le=81)
+    clicked_name: str
+    hops: int = Field(..., ge=0)
+    warmth: MapHuntWarmth
+    direction_tr: str
+
+
+class MapHuntStateResponse(BaseModel):
+    """Response payload for POST /api/v1/map-hunt/start."""
+
+    hunt_id: str
+    target_plate: int = Field(..., ge=1, le=81)
+    target_name: str
+    region_id: str
+    region_name: str
+    clue_text: str
+    meb_outcome: str = "MEB-2018-SB.4.3.1"
+    attempts: int = 0
+    max_attempts: int = 4
+    completed: bool = False
+    found: bool = False
+    guesses: list[MapHuntGuessItem] = Field(default_factory=list)
+    points_earned: int = 0
+
+
+class MapHuntGuessResponse(MapHuntStateResponse):
+    """Response payload for POST /api/v1/map-hunt/guess."""
+
+    clicked_plate: int = Field(..., ge=1, le=81)
+    clicked_name: str
+    warmth: MapHuntWarmth
+    hops: int = Field(..., ge=0)
+    direction_tr: str
+    feedback_message: str
+    profile: StudentProfileResponse
+
+
+class AskOwlRequest(BaseModel):
+    """Request payload for POST /api/v1/ai/ask-owl (safe bounded curiosity API)."""
+
+    student_id: str = Field(default="default", min_length=1, max_length=128)
+    plate: int = Field(..., ge=1, le=81)
+    topic: AskOwlTopic
+
+
+class AskOwlResponse(BaseModel):
+    """Response payload for POST /api/v1/ai/ask-owl (100% MEB-grounded & cached)."""
+
+    plate: int = Field(..., ge=1, le=81)
+    province_name: str
+    topic: AskOwlTopic
+    question_label: str
+    answer_text: str
+    follow_up_hint: str
+    source_labels: list[str] = Field(default_factory=list)
+    grounding_score: float = 1.0
+    cache_hit: bool = False
+    guardrail_passed: bool = True
+    latency_ms: float = 0.0

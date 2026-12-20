@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Award,
   Brain,
   Compass,
   Flame,
@@ -7,9 +8,11 @@ import {
   Map as MapIcon,
   Route as RouteIcon,
   SearchCheck,
+  Shield,
   Shuffle,
   SlidersHorizontal,
   Star,
+  Target,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -32,12 +35,14 @@ interface TopHudProps {
   onOpenA11yMenu: () => void;
   onOpenAiOps: () => void;
   onOpenBadgeModal: () => void;
+  onOpenCertificate: () => void;
   connectionStatus: ConnectionStatus;
 }
 
 const MODE_ICONS: Record<GameMode, React.ReactNode> = {
   explore: <Compass className="w-4 h-4" />,
   identify_province: <MapIcon className="w-4 h-4" />,
+  map_hunt: <Target className="w-4 h-4" />,
   select_true_feature: <SearchCheck className="w-4 h-4" />,
   select_false_feature: <HelpCircle className="w-4 h-4" />,
   adaptive_mix: <Brain className="w-4 h-4" />,
@@ -54,6 +59,7 @@ export const TopHud: React.FC<TopHudProps> = ({
   onOpenA11yMenu,
   onOpenAiOps,
   onOpenBadgeModal,
+  onOpenCertificate,
   connectionStatus,
 }) => {
   const activeA11yCount =
@@ -130,6 +136,37 @@ export const TopHud: React.FC<TopHudProps> = ({
               <span>{profile.streak}</span>
             </div>
 
+            {/* Streak Shield Pill (Non-Anxiety Gamification) */}
+            <div
+              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-2xl border-2 font-black text-sm shadow-xs transition-colors ${
+                (profile.streak_shields ?? 0) > 0
+                  ? 'bg-violet-50 border-violet-200 text-violet-800'
+                  : 'bg-slate-50 border-slate-200 text-slate-400'
+              }`}
+              title="Seri Kalkanı: 1 yanlışta serini korur!"
+            >
+              <Shield
+                className={`w-4 h-4 ${
+                  (profile.streak_shields ?? 0) > 0
+                    ? 'fill-violet-200 text-violet-600'
+                    : 'text-slate-400'
+                }`}
+              />
+              <span>{profile.streak_shields ?? 0}</span>
+            </div>
+
+            {/* Quick Certificate Button */}
+            <button
+              type="button"
+              onClick={onOpenCertificate}
+              aria-label="Türkiye Kaşifi Başarı Sertifikamı aç"
+              title="Başarı Sertifikam (İndir / Yazdır)"
+              className="btn-3d-sm flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-2xl bg-amber-100 hover:bg-amber-200 border-2 border-amber-300 text-amber-950 font-black text-xs sm:text-sm cursor-pointer"
+            >
+              <Award className="w-4 h-4 text-amber-600" />
+              <span className="hidden lg:inline">Sertifikam</span>
+            </button>
+
             {/* Explorer Rank Badge */}
             <div
               className="hidden xl:flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-sky-50 border-2 border-sky-200 text-sky-800 font-extrabold text-xs sm:text-sm"
@@ -192,7 +229,7 @@ export const TopHud: React.FC<TopHudProps> = ({
           </div>
         </div>
 
-        {/* Mode Selector Pills (6 Modes) */}
+        {/* Mode Selector Pills (7 Modes) */}
         <nav
           aria-label="Oyun Modları"
           className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-0.5 custom-scroll"
@@ -200,6 +237,7 @@ export const TopHud: React.FC<TopHudProps> = ({
           {MODE_CONFIG.map((item) => {
             const isActive = mode === item.id;
             const isRouteMode = item.id === 'neighbor_route';
+            const isMapHunt = item.id === 'map_hunt';
             return (
               <button
                 key={item.id}
@@ -212,18 +250,25 @@ export const TopHud: React.FC<TopHudProps> = ({
                           background: 'linear-gradient(135deg, #6366F1 0%, #10B981 100%)',
                           borderColor: '#4F46E5',
                         }
-                      : {
-                          backgroundColor: item.accent,
-                          borderColor: item.accent,
-                        }
+                      : isMapHunt
+                        ? {
+                            background: 'linear-gradient(135deg, #EC4899 0%, #F97316 100%)',
+                            borderColor: '#DB2777',
+                          }
+                        : {
+                            backgroundColor: item.accent,
+                            borderColor: item.accent,
+                          }
                     : undefined
                 }
                 className={`shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-extrabold border-2 transition-all cursor-pointer ${
                   isActive
                     ? 'text-white shadow-md scale-[1.02]'
-                    : isRouteMode
-                      ? 'bg-indigo-50/70 text-indigo-800 border-indigo-200 hover:border-indigo-400 hover:bg-indigo-50'
-                      : 'bg-white text-slate-700 border-[#EAE3D2] hover:border-slate-300 hover:bg-amber-50/50'
+                    : isMapHunt
+                      ? 'bg-pink-50/80 text-pink-800 border-pink-200 hover:border-pink-400 hover:bg-pink-50'
+                      : isRouteMode
+                        ? 'bg-indigo-50/70 text-indigo-800 border-indigo-200 hover:border-indigo-400 hover:bg-indigo-50'
+                        : 'bg-white text-slate-700 border-[#EAE3D2] hover:border-slate-300 hover:bg-amber-50/50'
                 }`}
               >
                 {MODE_ICONS[item.id]}

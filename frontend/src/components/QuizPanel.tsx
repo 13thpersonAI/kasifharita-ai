@@ -7,6 +7,8 @@ import {
   HelpCircle,
   Lightbulb,
   Loader2,
+  RotateCcw,
+  Shield,
   ShieldCheck,
   Sparkles,
   Square,
@@ -33,6 +35,7 @@ import {
   REGION_MAP,
 } from '../types/game';
 import { MascotOwl, type OwlMood } from './MascotOwl';
+import { MissionProgressBar } from './MissionProgressBar';
 
 interface QuizPanelProps {
   mode: QuizMode;
@@ -42,10 +45,14 @@ interface QuizPanelProps {
   loadingQuestion: boolean;
   loadingAnswer: boolean;
   loadingHint: boolean;
+  missionStep: number;
+  justCompletedTour: boolean;
+  reviewPlates: number[];
   a11y: AccessibilitySettings;
   onSelectOption: (optionId: OptionId) => void;
   onRequestHint: () => void;
   onNextAdaptiveQuestion: () => void;
+  onPracticeMistake: () => void;
 }
 
 const OPTION_BADGE_COLORS: Record<OptionId, string> = {
@@ -93,10 +100,14 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
   loadingQuestion,
   loadingAnswer,
   loadingHint,
+  missionStep,
+  justCompletedTour,
+  reviewPlates,
   a11y,
   onSelectOption,
   onRequestHint,
   onNextAdaptiveQuestion,
+  onPracticeMistake,
 }) => {
   const [speakingKey, setSpeakingKey] = useState<string | null>(null);
   const ttsAvailable = isTtsSupported();
@@ -162,7 +173,7 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
         <button
           type="button"
           onClick={onNextAdaptiveQuestion}
-          className="py-3.5 px-6 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-black text-sm sm:text-base shadow-md transition-all cursor-pointer flex items-center gap-2"
+          className="btn-3d py-3.5 px-6 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 border-amber-700 text-white font-black text-sm sm:text-base shadow-md cursor-pointer flex items-center gap-2"
         >
           <Brain className="w-5 h-5" />
           <span>YZ Sırada Hangi İli Öneriyor?</span>
@@ -195,6 +206,24 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
       key={question.question_id}
       className="atlas-card rounded-3xl p-4 sm:p-5 flex flex-col gap-3.5 h-full animate-pop-in"
     >
+      {/* 5-Step Khan Academy Kids Chunked Mission Progress Bar */}
+      <MissionProgressBar step={missionStep} justCompletedTour={justCompletedTour} />
+
+      {/* Duolingo-Style Mistakes Review Pill */}
+      {reviewPlates.length > 0 && (
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            disabled={loadingQuestion}
+            onClick={onPracticeMistake}
+            className="btn-3d-sm w-full py-2 px-3 rounded-2xl bg-amber-50 hover:bg-amber-100 border-2 border-amber-300 text-amber-950 font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+          >
+            <RotateCcw className="w-3.5 h-3.5 text-amber-600" />
+            <span>🔄 Hatalarımı Tekrar Et ({reviewPlates.length} il)</span>
+          </button>
+        </div>
+      )}
+
       {/* Top Meta Row */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
@@ -294,7 +323,7 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
             answerResult && !answerResult.correct && answerResult.selected_option_id === opt.id;
 
           let cardClass =
-            'bg-white border-[#E7E0D0] hover:border-amber-400 hover:bg-amber-50/40 text-slate-800 hover:-translate-y-0.5 hover:shadow-sm';
+            'btn-3d bg-white border-[#DED5C0] hover:border-amber-400 hover:bg-amber-50/40 text-slate-800 hover:-translate-y-0.5 hover:shadow-sm';
           if (isAnswered) {
             if (isCorrectOption) {
               cardClass =
@@ -313,7 +342,7 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
               disabled={isAnswered || loadingAnswer}
               onClick={() => onSelectOption(opt.id)}
               className={`w-full text-left rounded-2xl p-3 border-2 transition-all flex items-center gap-3 ${
-                !isAnswered ? 'cursor-pointer active:scale-[0.99]' : 'cursor-default'
+                !isAnswered ? 'cursor-pointer' : 'cursor-default'
               } ${cardClass}`}
             >
               <span
@@ -439,6 +468,14 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
             {answerResult.explanation}
           </p>
 
+          {/* Streak Shield Protected Celebration Badge */}
+          {answerResult.shield_used && (
+            <div className="rounded-xl bg-gradient-to-r from-violet-100 via-sky-100 to-violet-100 border-2 border-violet-300 px-3 py-2 flex items-center gap-2 text-xs font-black text-violet-950 animate-celebrate-bounce">
+              <Shield className="w-4 h-4 fill-violet-300 text-violet-700 shrink-0" />
+              <span>🛡️ Seri Kalkanın Seni Korudu! Serin Devam Ediyor!</span>
+            </div>
+          )}
+
           {/* Faz 3: Contextual Socratic Feedback Callout (especially helpful on wrong answers) */}
           {answerResult.socratic_explanation && (
             <div className="rounded-2xl bg-gradient-to-br from-[#FFFDF2] to-[#FEF3C7]/70 border-2 border-amber-300/90 p-3 flex items-start gap-2.5 animate-pop-in">
@@ -503,7 +540,7 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
             type="button"
             disabled={loadingHint}
             onClick={onRequestHint}
-            className="flex-1 py-2.5 px-3.5 rounded-2xl bg-sky-100 hover:bg-sky-200 border-2 border-sky-200 text-sky-900 font-black text-xs sm:text-sm transition-all cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-60"
+            className="btn-3d flex-1 py-2.5 px-3.5 rounded-2xl bg-sky-100 hover:bg-sky-200 border-2 border-sky-300 text-sky-900 font-black text-xs sm:text-sm cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-60"
           >
             {loadingHint ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -518,10 +555,10 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
           type="button"
           disabled={loadingQuestion}
           onClick={onNextAdaptiveQuestion}
-          className={`flex-1 py-2.5 px-4 rounded-2xl font-black text-xs sm:text-sm shadow-sm transition-all cursor-pointer flex items-center justify-center gap-1.5 active:scale-[0.98] disabled:opacity-60 ${
+          className={`btn-3d flex-1 py-2.5 px-4 rounded-2xl font-black text-xs sm:text-sm shadow-sm cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-60 ${
             answerResult
-              ? 'bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white'
-              : 'bg-slate-800 hover:bg-slate-900 text-white'
+              ? 'bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 border-amber-700 text-white'
+              : 'bg-slate-800 hover:bg-slate-900 border-slate-950 text-white'
           }`}
         >
           {loadingQuestion ? (

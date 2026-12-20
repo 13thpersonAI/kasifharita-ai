@@ -1,6 +1,8 @@
 import rawPhysicalLayers from '../../../data/turkey_physical_layers.json';
 import {
   type AnswerResult,
+  type AskOwlResponse,
+  type AskOwlTopic,
   type ClassroomAnalytics,
   type ClassroomRegionHeatmapItem,
   type ClimateZoneFeature,
@@ -12,6 +14,10 @@ import {
   type HintResponse,
   type LakeFeature,
   type LLMOpsStatus,
+  type MapHuntGuess,
+  type MapHuntGuessResponse,
+  type MapHuntState,
+  type MapHuntWarmth,
   type MicroStoryResponse,
   type MountainFeature,
   type ObservabilityStatus,
@@ -314,6 +320,13 @@ function normalizeProfile(raw: Record<string, unknown>): StudentProfile {
     stars: Number(raw.stars ?? 0),
     streak: Number(raw.streak ?? 0),
     best_streak: Number(raw.best_streak ?? 0),
+    streak_shields:
+      raw.streak_shields !== undefined && raw.streak_shields !== null
+        ? Number(raw.streak_shields)
+        : 1,
+    review_plates: Array.isArray(raw.review_plates)
+      ? (raw.review_plates as unknown[]).map(Number)
+      : [],
     explorer_rank: String(raw.explorer_rank ?? raw.rank ?? 'Minik Gezgin'),
     explored_plates: ((raw.explored_plates as number[]) ?? []).map(Number),
     answered_count: Number(raw.answered_count ?? raw.total_answered ?? 0),
@@ -730,6 +743,7 @@ export async function submitQuizAnswer(
             ? Number(data.grounding_score)
             : undefined,
         prompt_version: data.prompt_version ? String(data.prompt_version) : undefined,
+        shield_used: Boolean(data.shield_used ?? data.streak_shield_used ?? false),
       };
     } catch {
       connectionState = { ...connectionState, mode: 'offline' };
@@ -1500,4 +1514,218 @@ export async function fetchObservabilityStatus(): Promise<ObservabilityStatus> {
     }
   }
   return localEngine.getObservabilityStatus();
+}
+
+// ==================== v1.1.0: HARİTADA BUL (MAP HUNT) & KAŞİF BAYKUŞ'A SOR ====================
+
+const DIRECTION_EMOJI_MAP: Record<string, string> = {
+  Doğu: '➡️',
+  Güneydoğu: '↘️',
+  Güney: '⬇️',
+  Güneybatı: '↙️',
+  Batı: '⬅️',
+  Kuzeybatı: '↖️',
+  Kuzey: '⬆️',
+  Kuzeydoğu: '↗️',
+  'Tam İsabet': '🎯',
+};
+
+function normalizeMapHuntWarmth(raw: unknown): MapHuntWarmth {
+  const s = String(raw ?? 'cool').toLowerCase();
+  if (s === 'exact' || s === 'bullseye' || s === 'hit' || s === 'found') return 'exact';
+  if (s === 'very_hot' || s === 'hot' || s === 'boiling') return 'very_hot';
+  if (s === 'warm' || s === 'mild') return 'warm';
+  return 'cool';
+}
+
+function normalizeMapHuntGuess(raw: Record<string, unknown>, fallbackFeedback?: string): MapHuntGuess {
+  const plate = Number(raw.plate ?? raw.clicked_plate ?? 6);
+  const prov = localEngine.getProvince(plate);
+  const warmth = normalizeMapHuntWarmth(raw.warmth ?? raw.temperature);
+  const rawDirection = String(
+    raw.direction_tr ??
+      raw.direction ??
+      raw.compass_direction ??
+      (warmth === 'exact' ? 'Tam İsabet' : 'Kuzey')
+  ).trim();
+  const direction = rawDirection || (warmth === 'exact' ? 'Tam İsabet' : 'Kuzey');
+  const directionEmoji =
+    raw.direction_emoji
+      ? String(raw.direction_emoji)
+      : DIRECTION_EMOJI_MAP[direction] ?? (warmth === 'exact' ? '🎯' : '🧭');
+  return {
+    plate,
+    province_name: String(raw.province_name ?? raw.clicked_name ?? prov?.name ?? `İl ${plate}`),
+    distance_hops: Number(raw.distance_hops ?? raw.hops ?? 0),
+    warmth,
+    direction,
+    direction_emoji: directionEmoji,
+    dx: raw.dx !== undefined ? Number(raw.dx) : undefined,
+    dy: raw.dy !== undefined ? Number(raw.dy) : undefined,
+    feedback: String(raw.feedback ?? raw.feedback_message ?? raw.message ?? fallbackFeedback ?? ''),
+  };
+}
+
+function normalizeMapHuntState(raw: Record<string, unknown>): MapHuntState {
+  const targetPlate = Number(raw.target_plate ?? 50);
+  const prov = localEngine.getProvince(targetPlate);
+  const rid = normalizeRegionId(String(raw.region_id ?? prov?.region_id ?? 'ic-anadolu'));
+  const rawFeedback = String(raw.feedback_message ?? raw.message ?? '');
+  const rawGuesses = Array.isArray(raw.guesses)
+    ? (raw.guesses as Record<string, unknown>[]).map((g, idx, arr) =>
+        normalizeMapHuntGuess(g, idx === arr.length - 1 ? rawFeedback : '')
+      )
+    : [];
+  const maxAttempts = Number(raw.max_attempts ?? 4);
+  const attemptsUsed = Number(raw.attempts_used ?? raw.attempts ?? rawGuesses.length);
+  const found = Boolean(raw.found ?? raw.is_found ?? false);
+  const completed = Boolean(raw.completed ?? raw.is_completed ?? (found || attemptsUsed >= maxAttempts));
+
+  return {
+    hunt_id: String(raw.hunt_id ?? ''),
+    student_id: raw.student_id ? String(raw.student_id) : currentIdentity.student_id,
+    target_plate: targetPlate,
+    target_name: String(raw.target_name ?? prov?.name ?? ''),
+    region_id: rid,
+    region_name: String(raw.region_name ?? prov?.region_name ?? REGION_MAP[rid].name),
+    clue: String(raw.clue_text ?? raw.clue ?? raw.hint ?? prov?.short_intro ?? ''),
+    meb_outcome: String(raw.meb_outcome ?? prov?.meb_outcomes[0] ?? 'MEB-2018-SB.4.3.1'),
+    max_attempts: maxAttempts,
+    attempts_used: attemptsUsed,
+    guesses: rawGuesses,
+    found,
+    completed,
+    stars_earned: Number(raw.points_earned ?? raw.stars_earned ?? 0),
+    feedback_message: rawFeedback,
+    newly_unlocked_badges: Array.isArray(raw.newly_unlocked_badges)
+      ? (raw.newly_unlocked_badges as unknown[]).map(String)
+      : [],
+    profile: raw.profile ? normalizeProfile(raw.profile as Record<string, unknown>) : undefined,
+  };
+}
+
+export async function startMapHunt(regionId?: RegionId | null): Promise<MapHuntState> {
+  if (connectionState.mode === 'live') {
+    try {
+      const payload: Record<string, unknown> = {
+        student_id: currentIdentity.student_id,
+      };
+      if (regionId) payload.region_id = regionId;
+      const data = await fetchJson<Record<string, unknown>>('/map-hunt/start', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      if (data && data.hunt_id) {
+        return normalizeMapHuntState(data);
+      }
+    } catch {
+      // Seamless fallback to local map hunt engine
+    }
+  }
+  return localEngine.startMapHunt(regionId ?? null, currentIdentity.student_id);
+}
+
+export async function submitMapHuntGuess(
+  huntId: string,
+  clickedPlate: number
+): Promise<MapHuntGuessResponse> {
+  if (connectionState.mode === 'live' && !huntId.startsWith('local-mh-')) {
+    try {
+      const data = await fetchJson<Record<string, unknown>>('/map-hunt/guess', {
+        method: 'POST',
+        body: JSON.stringify({
+          student_id: currentIdentity.student_id,
+          hunt_id: huntId,
+          clicked_plate: clickedPlate,
+        }),
+      });
+      const huntRaw = (data.hunt as Record<string, unknown> | undefined) ?? data;
+      const hunt = normalizeMapHuntState(huntRaw);
+      const rawGuess =
+        (data.guess as Record<string, unknown> | undefined) ??
+        (data.latest_guess as Record<string, unknown> | undefined);
+      const guess = rawGuess
+        ? normalizeMapHuntGuess(rawGuess, hunt.feedback_message)
+        : normalizeMapHuntGuess(
+            {
+              clicked_plate: data.clicked_plate ?? clickedPlate,
+              clicked_name: data.clicked_name,
+              warmth: data.warmth ?? (hunt.found ? 'bullseye' : 'cool'),
+              direction_tr: data.direction_tr ?? data.direction ?? data.compass_direction,
+              hops: data.hops ?? data.distance_hops ?? 0,
+              feedback_message: data.feedback_message ?? hunt.feedback_message,
+            },
+            hunt.feedback_message
+          );
+      const profile = data.profile
+        ? normalizeProfile(data.profile as Record<string, unknown>)
+        : hunt.profile;
+      return {
+        hunt: { ...hunt, profile },
+        guess,
+        found: Boolean(data.found ?? hunt.found),
+        completed: Boolean(data.completed ?? hunt.completed),
+        stars_earned: Number(data.points_earned ?? data.stars_earned ?? hunt.stars_earned ?? 0),
+        newly_unlocked_badges: Array.isArray(data.newly_unlocked_badges)
+          ? (data.newly_unlocked_badges as unknown[]).map(String)
+          : hunt.newly_unlocked_badges ?? [],
+        profile,
+      };
+    } catch {
+      // Seamless fallback to local map hunt engine
+    }
+  }
+  return localEngine.submitMapHuntGuess(huntId, clickedPlate, currentIdentity.student_id);
+}
+
+const OWL_TOPIC_LABELS: Record<AskOwlTopic, string> = {
+  food: '🍽️ Ne yenir?',
+  neighbors: '🧭 Komşuları kimler?',
+  climate: '🌦️ İklimi nasıl?',
+  riddle: '🧩 Bilmece sor!',
+};
+
+export async function askOwl(plate: number, topic: AskOwlTopic): Promise<AskOwlResponse> {
+  if (connectionState.mode === 'live') {
+    try {
+      const data = await fetchJson<Record<string, unknown>>('/ai/ask-owl', {
+        method: 'POST',
+        body: JSON.stringify({
+          student_id: currentIdentity.student_id,
+          plate,
+          topic,
+        }),
+      });
+      const prov = localEngine.getProvince(plate);
+      const answerText = String(data.answer_text ?? data.answer ?? data.response ?? '').trim();
+      if (answerText) {
+        return {
+          plate: Number(data.plate ?? plate),
+          province_name: String(data.province_name ?? prov?.name ?? ''),
+          topic,
+          topic_label: String(data.question_label ?? data.topic_label ?? OWL_TOPIC_LABELS[topic]),
+          answer_text: answerText,
+          follow_up_hint:
+            typeof data.follow_up_hint === 'string' && data.follow_up_hint.trim()
+              ? data.follow_up_hint.trim()
+              : null,
+          meb_outcome: String(data.meb_outcome ?? prov?.meb_outcomes[0] ?? 'MEB-2018-SB.4.3.1'),
+          source_citations: Array.isArray(data.source_citations)
+            ? (data.source_citations as unknown[]).map(String)
+            : Array.isArray(data.source_labels)
+              ? (data.source_labels as unknown[]).map(String)
+              : [`plate_${plate}_${topic}`],
+          grounding_score: Number(data.grounding_score ?? 1.0),
+          provider: String(data.provider ?? 'deterministic'),
+          prompt_version: String(data.prompt_version ?? 'v2'),
+          cache_hit: Boolean(data.cache_hit ?? false),
+          guardrail_passed: Boolean(data.guardrail_passed ?? true),
+          latency_ms: Number(data.latency_ms ?? 2.0),
+        };
+      }
+    } catch {
+      // Seamless fallback to offline bounded curiosity engine
+    }
+  }
+  return localEngine.askOwl(plate, topic);
 }

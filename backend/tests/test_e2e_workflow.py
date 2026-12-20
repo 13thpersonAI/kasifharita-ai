@@ -1,4 +1,4 @@
-"""Full Multi-Mode End-to-End API Workflow Test (Faz 1 through Faz 6, v1.0.0)."""
+"""Full Multi-Mode End-to-End API Workflow Test (Faz 1 through v1.1.0)."""
 
 from __future__ import annotations
 
@@ -14,12 +14,12 @@ def test_complete_end_to_end_kasifharita_user_and_ops_journey() -> None:
     )
     client = TestClient(app)
 
-    # 1. Health & v1.0.0 verification
+    # 1. Health & v1.1.0 verification
     health = client.get("/api/v1/health")
     assert health.status_code == 200
     h_data = health.json()
     assert h_data["status"] == "ok"
-    assert h_data["version"] == "1.0.0"
+    assert h_data["version"] == "1.1.0"
     assert h_data["provinces_loaded"] == 81
     assert h_data["regions_loaded"] == 7
 
@@ -190,7 +190,7 @@ def test_complete_end_to_end_kasifharita_user_and_ops_journey() -> None:
     # 9. LLMOps A/B Toggle + Cache Clear
     llmops_before = client.get("/api/v1/ai-ops/llmops")
     assert llmops_before.status_code == 200
-    assert llmops_before.json()["version"] == "1.0.0"
+    assert llmops_before.json()["version"] == "1.1.0"
 
     ab_toggle = client.post(
         "/api/v1/ai-ops/prompt-experiment",
@@ -207,7 +207,7 @@ def test_complete_end_to_end_kasifharita_user_and_ops_journey() -> None:
     qr = client.get("/api/v1/ai-ops/quality-report")
     assert qr.status_code == 200
     qr_data = qr.json()
-    assert qr_data["version"] == "1.0.0"
+    assert qr_data["version"] == "1.1.0"
     assert qr_data["overall_status"] == "PASS"
     assert qr_data["red_team_security"]["block_rate"] == 1.0
     assert qr_data["pedagogical_judge"]["passed"] is True

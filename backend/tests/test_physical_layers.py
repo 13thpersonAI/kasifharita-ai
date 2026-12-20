@@ -43,7 +43,7 @@ def test_health_reports_v040(client: TestClient) -> None:
     assert resp.status_code == 200
     payload = resp.json()
     assert payload["status"] == "ok"
-    assert payload["version"] == "1.0.0"
+    assert payload["version"] == "1.1.0"
 
 
 def test_physical_layers_endpoint_schema_counts_and_bounds(client: TestClient) -> None:

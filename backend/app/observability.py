@@ -146,7 +146,7 @@ class ObservabilityRegistry:
     def __init__(
         self,
         *,
-        app_version: str = "1.0.0",
+        app_version: str = "1.1.0",
         max_latency_samples: int = 1000,
         clock: Any = time.monotonic,
     ) -> None:

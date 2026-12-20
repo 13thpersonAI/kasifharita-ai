@@ -110,6 +110,19 @@
   50% { opacity: 1; }
 }
 
+@keyframes celebrate-bounce {
+  0%, 100% { transform: translateY(0) scale(1); }
+  25% { transform: translateY(-6px) scale(1.03); }
+  55% { transform: translateY(1px) scale(0.99); }
+  75% { transform: translateY(-3px) scale(1.01); }
+}
+
+@keyframes radar-dash {
+  to {
+    stroke-dashoffset: -28;
+  }
+}
+
 .animate-beacon-ring {
   transform-box: fill-box;
   transform-origin: center;
@@ -138,9 +151,55 @@
   animation: route-hint-pulse 1.2s ease-in-out infinite;
 }
 
+.animate-celebrate-bounce {
+  animation: celebrate-bounce 0.72s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.animate-radar-dash {
+  animation: radar-dash 0.9s linear infinite;
+}
+
+/* Duolingo & Khan Academy Kids Tactile 3D Chunky Button Utilities */
+.btn-3d {
+  border-bottom-width: 4px;
+  transition: transform 0.1s cubic-bezier(0.22, 1, 0.36, 1),
+    border-bottom-width 0.1s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.15s ease,
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.btn-3d:not(:disabled):active {
+  border-bottom-width: 0px;
+  transform: translateY(3px);
+}
+
+.btn-3d-sm {
+  border-bottom-width: 3px;
+  transition: transform 0.1s cubic-bezier(0.22, 1, 0.36, 1),
+    border-bottom-width 0.1s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.btn-3d-sm:not(:disabled):active {
+  border-bottom-width: 0px;
+  transform: translateY(2px);
+}
+
 @media print {
   body {
     background: #FFFFFF !important;
+    background-image: none !important;
+  }
+  .certificate-print-root {
+    position: fixed !important;
+    inset: 0 !important;
+    background: #FFFFFF !important;
+    padding: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
   }
 }
 

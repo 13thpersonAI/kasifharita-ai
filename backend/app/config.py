@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     )
 
     APP_NAME: str = "KaşifHarita AI — Operasyonel Yapay Zekâ API"
-    APP_VERSION: str = "1.0.0"
+    APP_VERSION: str = "1.1.0"
 
     # Faz 6: Production CORS & Structured Logging
     ALLOWED_ORIGINS: str = "*"

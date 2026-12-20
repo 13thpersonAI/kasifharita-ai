@@ -7,6 +7,7 @@ import dataclasses
 import io
 import json
 import random
+import re
 import threading
 import time
 import uuid
@@ -23,7 +24,12 @@ from app.ai.bkt import (
     target_difficulty_tier,
     update_mastery,
 )
-from app.ai.guardrails import sanitize_user_text, turkish_lower
+from app.ai.guardrails import (
+    check_anti_spoiler,
+    check_child_safety,
+    sanitize_user_text,
+    turkish_lower,
+)
 from app.ai.llmops import (
     CircuitBreaker,
     LLMOpsManager,
@@ -52,6 +58,8 @@ from app.db.models import (
 from app.models.schemas import (
     AIMetadata,
     AnswerResponse,
+    AskOwlResponse,
+    AskOwlTopic,
     ClassroomAnalyticsResponse,
     ClassroomRegionHeatmapItem,
     DailyQuestProgress,
@@ -61,6 +69,7 @@ from app.models.schemas import (
     HintResponse,
     MicroStoryResponse,
     OptionId,
+    PhysicalLayersResponse,
     ProvinceInfo,
     QuestionResponse,
     RegionBadgeStatus,
@@ -70,7 +79,7 @@ from app.models.schemas import (
     ThematicBadgeSummaryItem,
     TopExplorerItem,
 )
-from app.services.data_loader import ProvinceRepository
+from app.services.data_loader import ProvinceRepository, load_physical_layers
 
 # Progressive explorer ranks aligned with MEB & SDT gamification
 RANK_THRESHOLDS: tuple[tuple[int, str], ...] = (
@@ -87,6 +96,15 @@ EXPLORE_STAR_REWARD = 5
 CORRECT_STAR_REWARD = 15
 STREAK_BONUS_STARS = 5
 ROUTE_BKT_NUDGE = 0.03
+MAX_STREAK_SHIELDS = 2
+STREAK_SHIELD_EARN_INTERVAL = 5
+
+ASK_OWL_QUESTION_LABELS: dict[str, str] = {
+    "food": "🍽️ Ne yenir & ne meşhur?",
+    "neighbors": "🧭 Komşuları kimler?",
+    "climate": "🌦️ İklimi & doğası nasıl?",
+    "riddle": "🧩 Bana bu ilden bilmece sor!",
+}
 
 # Amasya(5), Ankara(6), Afyonkarahisar(3), Çanakkale(17), Erzurum(25), İzmir(35), Samsun(55), Sivas(58)
 MILLI_MUCADELE_PLATES: frozenset[int] = frozenset({3, 5, 6, 17, 25, 35, 55, 58})
@@ -213,6 +231,7 @@ class StudentState:
     stars: int = 0
     streak: int = 0
     best_streak: int = 0
+    streak_shields: int = 1
     total_answered: int = 0
     total_correct: int = 0
     routes_completed: int = 0
@@ -248,12 +267,14 @@ class GameEngine:
         seed: Optional[int] = None,
         db: Optional[DatabaseManager] = None,
         llmops: Optional[LLMOpsManager] = None,
+        physical_layers: Optional[PhysicalLayersResponse] = None,
     ) -> None:
         self._repo = repository
         self._ai = ai_provider
         self._telemetry = telemetry
         self._prompt_version = prompt_version
         self._db = db
+        self._physical_layers = physical_layers
         self._rng = random.Random(seed) if seed is not None else random.Random()
         self._lock = threading.Lock()
         self._students: dict[str, StudentState] = {}
@@ -312,6 +333,9 @@ class GameEngine:
             state.stars = int(row.stars)
             state.streak = int(row.streak)
             state.best_streak = int(row.best_streak)
+            state.streak_shields = (
+                int(row.streak_shields) if row.streak_shields is not None else 1
+            )
             state.total_answered = int(row.questions_answered)
             state.total_correct = int(row.correct_answers)
             state.routes_completed = int(row.routes_completed)
@@ -408,6 +432,7 @@ class GameEngine:
             row.stars = state.stars
             row.streak = state.streak
             row.best_streak = state.best_streak
+            row.streak_shields = state.streak_shields
             row.questions_answered = state.total_answered
             row.correct_answers = state.total_correct
             row.routes_completed = state.routes_completed
@@ -634,6 +659,13 @@ class GameEngine:
         )
         rec_id, rec_name = self._recommended_region(state)
         unlocked_badge_names = [b.badge_name for b in badges if b.unlocked]
+        review_candidates = [
+            (pstat.attempts - pstat.correct, plate)
+            for plate, pstat in state.province_stats.items()
+            if pstat.attempts > pstat.correct
+        ]
+        review_candidates.sort(key=lambda item: (-item[0], item[1]))
+        review_plates = [plate for _, plate in review_candidates[:10]]
 
         profile = StudentProfileResponse(
             student_id=state.student_id,
@@ -642,6 +674,7 @@ class GameEngine:
             stars=state.stars,
             streak=state.streak,
             best_streak=state.best_streak,
+            streak_shields=state.streak_shields,
             rank=rank,
             explorer_rank=rank,
             total_answered=state.total_answered,
@@ -663,6 +696,7 @@ class GameEngine:
             unlocked_badges=unlocked_badge_names,
             thematic_badges=thematic_badges,
             daily_quests=daily_quests,
+            review_plates=review_plates,
             recommended_region=rec_id,
             recommended_region_name=rec_name,
         )
@@ -806,6 +840,70 @@ class GameEngine:
             )
             profile, _ = self._build_profile(state)
             return profile, quest_bonus
+
+    def get_student_zpd_snapshot(
+        self, student_id: str
+    ) -> tuple[dict[str, float], dict[int, float], list[int], list[int]]:
+        """Return a thread-safe snapshot of a student's mastery & history for ZPD selection."""
+        with self._lock:
+            state = self._get_or_create_student(student_id)
+            return (
+                dict(state.region_mastery),
+                dict(state.province_mastery),
+                list(state.recent_plates),
+                sorted(state.explored_plates),
+            )
+
+    def record_map_hunt_success(
+        self,
+        *,
+        student_id: str,
+        plate: int,
+        region_id: str,
+        points_earned: int,
+    ) -> StudentProfileResponse:
+        """Record a successful Haritada Bul! discovery: explore plate, update BKT & award stars."""
+        with self._lock:
+            state = self._get_or_create_student(student_id)
+            newly_explored = plate not in state.explored_plates
+            if newly_explored:
+                state.explored_plates.add(plate)
+                state.daily_explored += 1
+
+            prior_region = state.region_mastery.get(region_id, DEFAULT_BKT_PARAMS.p_init)
+            posterior_region = update_mastery(prior_region, True)
+            state.region_mastery[region_id] = posterior_region
+            state.region_attempts[region_id] = state.region_attempts.get(region_id, 0) + 1
+            state.region_correct_counts[region_id] = (
+                state.region_correct_counts.get(region_id, 0) + 1
+            )
+
+            prior_province = state.province_mastery.get(plate, prior_region)
+            posterior_province = update_mastery(prior_province, True)
+            state.province_mastery[plate] = posterior_province
+
+            p_stat = state.province_stats.get(plate)
+            if p_stat is None:
+                p_stat = ProvinceStatRecord(mastery=posterior_province)
+                state.province_stats[plate] = p_stat
+            p_stat.attempts += 1
+            p_stat.correct += 1
+            p_stat.mastery = posterior_province
+
+            state.recent_plates.append(plate)
+            if len(state.recent_plates) > 25:
+                state.recent_plates = state.recent_plates[-25:]
+
+            state.stars += max(0, int(points_earned))
+            self._evaluate_daily_quests(state)
+            self._persist_student_to_db(
+                state,
+                touched_regions={region_id},
+                newly_explored_plates={plate} if newly_explored else None,
+                touched_plates={plate},
+            )
+            profile, _ = self._build_profile(state)
+            return profile
 
     def next_question(
         self,
@@ -995,6 +1093,7 @@ class GameEngine:
 
             # Prevent double-scoring if submitted twice; update state only on first submission
             stars_earned = 0
+            shield_used = False
             if not record.answered:
                 record.answered = True
                 self._llmops.prompt_router.record_answer(
@@ -1025,6 +1124,12 @@ class GameEngine:
                     p_stat.correct += 1
                     state.streak += 1
                     state.best_streak = max(state.best_streak, state.streak)
+                    if (
+                        state.streak > 0
+                        and state.streak % STREAK_SHIELD_EARN_INTERVAL == 0
+                        and state.streak_shields < MAX_STREAK_SHIELDS
+                    ):
+                        state.streak_shields += 1
                     state.region_correct_counts[payload.region_id] = (
                         state.region_correct_counts.get(payload.region_id, 0) + 1
                     )
@@ -1043,8 +1148,13 @@ class GameEngine:
                     quest_bonus = self._evaluate_daily_quests(state)
                     stars_earned += quest_bonus
                 else:
-                    # Growth mindset: reset streak gently, NEVER subtract earned stars!
-                    state.streak = 0
+                    # Duolingo-style Streak Shield: protect active streak when shield available
+                    if state.streak > 0 and state.streak_shields > 0:
+                        state.streak_shields -= 1
+                        shield_used = True
+                    else:
+                        # Growth mindset: reset streak gently, NEVER subtract earned stars!
+                        state.streak = 0
 
                 history_entry = QuestionHistoryORM(
                     question_id=question_id,
@@ -1074,6 +1184,10 @@ class GameEngine:
                 if is_correct
                 else payload.encouragement_wrong
             )
+            if shield_used:
+                feedback_msg = (
+                    f"🛡️ Seri Kalkanın seni korudu! Serin bozulmadı! {feedback_msg}"
+                )
 
             # Faz 3: MEB-grounded contextual Socratic feedback
             socratic_explanation: Optional[str] = None
@@ -1151,6 +1265,7 @@ class GameEngine:
                 stars_earned=stars_earned,
                 total_stars=profile.stars,
                 streak=profile.streak,
+                shield_used=shield_used,
                 explorer_rank=profile.rank,
                 region_mastery=profile.region_mastery,
                 mastery_before=round(prior_region, 4),
@@ -1366,6 +1481,344 @@ class GameEngine:
                 source_citations=list(story_payload.source_citations),
             ),
         )
+
+    # --- v1.1.0: Khanmigo-Style Safe Bounded "Kaşif Baykuş'a Sor" Curiosity API ---
+
+    def _get_physical_layers(self) -> Optional[PhysicalLayersResponse]:
+        if self._physical_layers is None:
+            try:
+                self._physical_layers = load_physical_layers()
+            except FileNotFoundError:
+                return None
+        return self._physical_layers
+
+    @staticmethod
+    def _mask_province_name_for_riddle(text: str, province_name: str) -> str:
+        """Mask any mention of the target province name inside a riddle stem (anti-spoiler)."""
+        cleaned = (text or "").strip()
+        if not cleaned or not province_name.strip():
+            return cleaned
+        if not check_anti_spoiler(cleaned, province_name):
+            return cleaned
+
+        # Build Turkish-aware character-class regex matching province name + optional Turkish suffix
+        tr_equiv: dict[str, str] = {
+            "a": "[aAâÂ]",
+            "â": "[aAâÂ]",
+            "c": "[cCçÇ]",
+            "ç": "[cCçÇ]",
+            "g": "[gGğĞ]",
+            "ğ": "[gGğĞ]",
+            "i": "[iİıIîÎ]",
+            "ı": "[iİıIîÎ]",
+            "î": "[iİıIîÎ]",
+            "o": "[oOöÖ]",
+            "ö": "[oOöÖ]",
+            "s": "[sSşŞ]",
+            "ş": "[sSşŞ]",
+            "u": "[uUüÜûÛ]",
+            "ü": "[uUüÜûÛ]",
+            "û": "[uUüÜûÛ]",
+        }
+        lowered_name = turkish_lower(province_name.strip())
+        name_regex = "".join(
+            tr_equiv.get(ch, re.escape(ch)) for ch in lowered_name
+        )
+        tr_letters = r"A-Za-zÇĞİÖŞÜçğıöşüÂÎÛâîû"
+        if len(lowered_name) >= 5:
+            pattern = rf"(?<![{tr_letters}]){name_regex}(?:['’]?[{tr_letters}]*)?"
+        else:
+            pattern = rf"(?<![{tr_letters}]){name_regex}(?:['’][{tr_letters}]+|(?![{tr_letters}]))"
+
+        masked = re.sub(pattern, "bu güzel ilimiz", cleaned, flags=re.IGNORECASE)
+        return re.sub(r"\s+", " ", masked).strip()
+
+    def ask_owl(
+        self,
+        *,
+        student_id: str = "default",
+        plate: int,
+        topic: AskOwlTopic,
+    ) -> AskOwlResponse:
+        """Serve a 100% MEB-grounded, child-safe, cached answer to a bounded curiosity topic."""
+        province = self._repo.get_province(plate)
+        if province is None:
+            raise KeyError(f"Province with plate {plate} not found.")
+
+        question_label = ASK_OWL_QUESTION_LABELS[topic]
+        active_version = self._llmops.prompt_router.select_version(
+            student_id, counter=plate
+        )
+        t0 = time.perf_counter()
+        sem_query = f"{province.name} {province.region_name} {topic} {question_label}"
+
+        cached_resp, cache_hit, _ = self._llmops.cache.get(
+            operation="ask_owl",
+            plate=province.plate,
+            mode=topic,
+            prompt_version=active_version,
+            semantic_query=sem_query,
+        )
+
+        if cache_hit and cached_resp is not None:
+            latency_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+            response = cached_resp.model_copy(
+                update={"cache_hit": True, "latency_ms": latency_ms}
+            )
+            self._telemetry.record(
+                operation=f"ask_owl:{topic}",
+                provider="deterministic",
+                prompt_version=active_version,
+                latency_ms=latency_ms,
+                guardrail_passed=response.guardrail_passed,
+                region_id=province.region_id,
+            )
+            return response
+
+        context = self._llmops.rag_retriever.retrieve_province_context(
+            province.plate, top_k=6
+        )
+        extra_facts: list[GroundedFact] = []
+        plate_code = province.plate_code or f"{province.plate:02d}"
+
+        if topic == "food":
+            regional_items = list(province.features.regional[:2])
+            parts: list[str] = []
+            if province.short_intro:
+                parts.append(province.short_intro.strip())
+            parts.extend(item.strip() for item in regional_items if item.strip())
+            answer_text = " ".join(parts) or (
+                f"{province.name}, {province.region_name} içinde yöresel kültürüyle tanınır."
+            )
+            follow_up_hint = (
+                f"🦉 Kaşif Notu: {province.name} ({province.region_name}) lezzetlerini "
+                "Keşfet kartından da inceleyebilirsin!"
+            )
+
+        elif topic == "neighbors":
+            neighbors = self._llmops.rag_retriever.get_neighbor_names(province.plate)
+            nb_count = len(neighbors)
+            if neighbors:
+                nb_list = ", ".join(neighbors)
+                answer_text = (
+                    f"{province.name}, {province.region_name} sınırları içinde yer alır "
+                    f"ve {nb_count} sınır komşusu vardır: {nb_list}."
+                )
+                follow_up_hint = (
+                    f"🧭 Komşu İl Rotası modunda {province.name} ilinden komşusu "
+                    f"{neighbors[0]} iline tek adımda geçebilirsin!"
+                )
+            else:
+                answer_text = (
+                    f"{province.name}, {province.region_name} sınırları içinde yer alır."
+                )
+                follow_up_hint = (
+                    f"🧭 Haritada {province.name} ilinin çevresindeki komşuları incele!"
+                )
+            neighbor_fact = GroundedFact(
+                source_id=f"neighbors:{plate_code}:0",
+                plate=province.plate,
+                province_name=province.name,
+                region_id=province.region_id,
+                region_name=province.region_name,
+                category="neighbors",
+                label="MEB Sınır Komşuları Haritası",
+                text=answer_text,
+            )
+            extra_facts.append(neighbor_fact)
+
+        elif topic == "climate":
+            geo_items = [g.strip() for g in province.features.geographical[:2] if g.strip()]
+            geo_text = " ".join(geo_items)
+            layers = self._get_physical_layers()
+            cz = (
+                next(
+                    (c for c in layers.climate_zones if c.region_id == province.region_id),
+                    None,
+                )
+                if layers is not None
+                else None
+            )
+            if cz is not None:
+                climate_sentence = f"{cz.region_name}: {cz.climate_summary}. {cz.fact}"
+                climate_fact = GroundedFact(
+                    source_id=f"climate:{province.region_id}:0",
+                    plate=province.plate,
+                    province_name=province.name,
+                    region_id=province.region_id,
+                    region_name=province.region_name,
+                    category="climate",
+                    label=f"MEB İklim Katmanı ({cz.region_name})",
+                    text=climate_sentence,
+                )
+                extra_facts.append(climate_fact)
+                answer_text = f"{geo_text} {climate_sentence}".strip()
+                crops_str = ", ".join(cz.crops)
+                follow_up_hint = (
+                    f"🌦️ Bu bölgede öne çıkan ürünler: {crops_str} ({cz.emoji}). "
+                    "Fiziki Harita katmanından iklim bölgelerini inceleyebilirsin!"
+                )
+            else:
+                answer_text = geo_text or (
+                    f"{province.name}, {province.region_name} coğrafi özelliklerini taşır."
+                )
+                follow_up_hint = (
+                    f"🌦️ Fiziki Harita katmanında {province.region_name} iklimini incele!"
+                )
+
+        else:  # topic == "riddle"
+            # Build a delightful 2-sentence MEB-grounded riddle without spoiling province.name
+            hint_sentence = ""
+            hint_idx = 0
+            for idx, h in enumerate(province.hints):
+                cleaned_h = h.strip()
+                if cleaned_h and not check_anti_spoiler(cleaned_h, province.name):
+                    hint_sentence = cleaned_h
+                    hint_idx = idx
+                    break
+            if not hint_sentence and province.hints:
+                hint_sentence = self._mask_province_name_for_riddle(
+                    province.hints[0], province.name
+                )
+                hint_idx = 0
+
+            raw_fact_source = ""
+            fact_label = "İlginç Bilgi"
+            fact_short_cat = "fact"
+            if province.fun_fact and province.fun_fact.strip():
+                raw_fact_source = province.fun_fact.strip()
+                fact_label = "İlginç Bilgi"
+                fact_short_cat = "fact"
+            elif province.features.historical:
+                raw_fact_source = province.features.historical[0].strip()
+                fact_label = "Tarihî Miras #1"
+                fact_short_cat = "hist"
+
+            # Prefer non-leaking fun_fact or historical; mask safely if province name appears
+            if raw_fact_source and check_anti_spoiler(raw_fact_source, province.name):
+                clean_hist = next(
+                    (
+                        h.strip()
+                        for h in province.features.historical
+                        if h.strip() and not check_anti_spoiler(h, province.name)
+                    ),
+                    None,
+                )
+                if clean_hist:
+                    raw_fact_source = clean_hist
+                    fact_label = "Tarihî Miras #1"
+                    fact_short_cat = "hist"
+                else:
+                    raw_fact_source = self._mask_province_name_for_riddle(
+                        raw_fact_source, province.name
+                    )
+
+            riddle_parts = [p for p in (hint_sentence, raw_fact_source) if p]
+            if not riddle_parts:
+                riddle_parts = [
+                    f"{province.region_name} içinde yer alan bu güzel ilimizi tanıyor musun?"
+                ]
+            answer_text = f"{' '.join(riddle_parts)} Acaba bu güzel ilimiz hangisi?"
+
+            if hint_sentence:
+                extra_facts.append(
+                    GroundedFact(
+                        source_id=f"prov:{plate_code}:hint:{hint_idx}",
+                        plate=province.plate,
+                        province_name=province.name,
+                        region_id=province.region_id,
+                        region_name=province.region_name,
+                        category="hint",
+                        label=f"MEB İpucu #{hint_idx + 1}",
+                        text=hint_sentence,
+                    )
+                )
+            if raw_fact_source:
+                extra_facts.append(
+                    GroundedFact(
+                        source_id=f"prov:{plate_code}:riddle_{fact_short_cat}:0",
+                        plate=province.plate,
+                        province_name=province.name,
+                        region_id=province.region_id,
+                        region_name=province.region_name,
+                        category="riddle",
+                        label=fact_label,
+                        text=raw_fact_source,
+                    )
+                )
+
+            follow_up_hint = (
+                f"🦉 Cevap: {province.name} ({plate_code} — {province.region_name})! "
+                "Şimdi Haritada Bul! modunda bu ili tek tıkta yakalayabilir misin?"
+            )
+
+        # Child-safety + anti-spoiler (riddle) guardrails + RAG grounding verification
+        violations = check_child_safety(answer_text) + check_child_safety(follow_up_hint)
+        if topic == "riddle":
+            violations.extend(check_anti_spoiler(answer_text, province.name))
+        guardrail_passed = len(violations) == 0
+
+        verify_res = self._llmops.rag_retriever.verify(
+            answer_text,
+            context,
+            extra_facts=extra_facts or None,
+        )
+
+        label_map = {
+            f.source_id: f.label
+            for f in self._llmops.rag_retriever.get_all_facts(province.plate)
+        }
+        for ef in extra_facts:
+            label_map[ef.source_id] = ef.label
+
+        source_labels: list[str] = []
+        for cid in verify_res.matched_citations:
+            lbl = label_map.get(cid, cid)
+            if lbl not in source_labels:
+                source_labels.append(lbl)
+        if not source_labels:
+            source_labels = [ef.label for ef in extra_facts] or ["MEB İl Bilgisi"]
+
+        latency_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+        response = AskOwlResponse(
+            plate=province.plate,
+            province_name=province.name,
+            topic=topic,
+            question_label=question_label,
+            answer_text=answer_text,
+            follow_up_hint=follow_up_hint,
+            source_labels=source_labels,
+            grounding_score=verify_res.grounding_score,
+            cache_hit=False,
+            guardrail_passed=guardrail_passed,
+            latency_ms=latency_ms,
+        )
+
+        self._llmops.cache.put(
+            operation="ask_owl",
+            plate=province.plate,
+            mode=topic,
+            prompt_version=active_version,
+            value=response,
+            semantic_query=sem_query,
+            estimated_tokens=max(
+                100,
+                self._llmops.budget_limiter.estimate_tokens(
+                    answer_text + " " + follow_up_hint
+                )
+                * 3,
+            ),
+        )
+        self._telemetry.record(
+            operation=f"ask_owl:{topic}",
+            provider="deterministic",
+            prompt_version=active_version,
+            latency_ms=latency_ms,
+            guardrail_passed=guardrail_passed,
+            region_id=province.region_id,
+            violations=violations,
+        )
+        return response
 
     # --- Faz 2: Teacher Classroom Analytics & CSV Export ---
 

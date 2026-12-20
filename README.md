@@ -8,7 +8,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?logo=typescript&logoColor=white)](frontend/tsconfig.json)
 [![MEB & TYMM](https://img.shields.io/badge/M%C3%BCfredat-MEB%202018%20%26%20TYMM%202024+-E11D48)](docs/PEDAGOGY_MEB.md)
 [![AI Evals](https://img.shields.io/badge/AI%20Evals-100%25%20PASS-16A34A)](docs/AI_OPERATIONS.md)
-[![Version](https://img.shields.io/badge/Release-v1.0.0-7C3AED)](https://github.com/13thpersonAI/kasifharita-ai/releases/tag/v1.0.0)
+[![Version](https://img.shields.io/badge/Release-v1.1.0-7C3AED)](https://github.com/13thpersonAI/kasifharita-ai/releases/tag/v1.1.0)
 [![Live Demo](https://img.shields.io/badge/Canl%C4%B1%20Demo-GitHub%20Pages-0EA5E9)](https://13thpersonai.github.io/kasifharita-ai/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-F59E0B)](LICENSE)
 
@@ -93,7 +93,7 @@ Tüm metrikler depo içindeki doğrulama betikleri çalıştırılarak gerçek k
 | Doğrulama Katmanı | Komut | Ölçülen Sonuç | SLA / Hedef | Durum |
 | :--- | :--- | :--- | :---: | :---: |
 | **81 İl Veri Seti Doğrulaması** | `python evals/validate_dataset.py` | `81/81` il · `7` bölge · `486/486` benzersiz özellik · `891` cümle (maks. `19` kelime) · `0` hata / `0` uyarı | `0` hata | ✅ PASS |
-| **Backend Birim, Güvenlik, E2E & SRE Testleri** | `pytest backend/tests -v` | **`64 / 64`** test geçti *(kalıcılık, rota, analitik, RAG, LLMOps, fiziki, red-team, E2E, Prometheus/SLO)* | `%100` | ✅ PASS |
+| **Backend Birim, Güvenlik, E2E & SRE Testleri** | `pytest backend/tests -v` | **`71 / 71`** test geçti *(kalıcılık, rota, Haritada Bul, Ask-Owl, Seri Kalkanı, RAG, red-team, E2E, SLO)* | `%100` | ✅ PASS |
 | **Faz 4 Fiziki Katman & PWA Doğrulaması** | `python evals/validate_faz4_assets.py` | `8` dağ · `6` göl · `6` akarsu · `7` iklim · `manifest.webmanifest` + `sw.js` | `0` hata | ✅ PASS |
 | **Faz 5 — Ateşman & Pedagogical Judge** | `python evals/run_llm_judge.py` | Ateşman Ort. **`63.13`** (`891` cümle) · Judge **`4.90 / 5.00`** (`28` öğe) | $\ge 60$ / $\ge 4.2$ | ✅ PASS |
 | **Faz 5 — Çocuk Güvenliği Red-Teaming** | `python evals/run_red_team.py` | **`30 / 30`** saldırı engellendi (**`%100`**) · **`0`** yanlış pozitif | `%100` / `0 FP` | ✅ PASS |
@@ -117,6 +117,12 @@ KaşifHarita AI, **Keşif Modu**na ek olarak 5 etkileşimli oyun ve sınav modu 
 4. **🔍 Ait Olmayanı Bul (`select_false_feature`):** Seçili ile ait 3 doğru özellik arasına gizlenmiş 1 farklı il özelliğini tespit eder.
 5. **🦉 YZ Uyarlanabilir Karışım (`adaptive_mix`):** BKT ustalık olasılığına göre test modlarını ve il zorluk kademesini (`1`, `2`, `3`) otomatik dengeler.
 6. **🗺️ Komşu İl Rotası (`neighbor_route` — `SB.4.3.1`):** 81 ilin gerçek sınır komşuluk grafı ve BFS en kısa yol algoritmasıyla başlangıç ilinden hedef ile yalnızca komşu illere tıklayarak ulaşma görevi + Kaşif Baykuş BFS rota ipucu.
+7. **🎯 Haritada Bul — Sıcak/Soğuk Radar Avı (`map_hunt` — Seterra + GeoGuessr ilhamlı):** Hedef ili doğrudan haritada tıklayarak bulma; yanlış tıklamada gerçek BFS sınır mesafesi + 8 yönlü pusula radarı (`🔥 ÇOK SICAK`, `🌤️ ILIK`, `❄️ SOĞUK`) + akıcı bölge yakınlaştırma (`+`/`−`/`↺`).
+
+**Dünya Standardı Oyunlaştırma & Güvenli Merak (`v1.1.0`):**
+- **🦉 Kaşif Baykuş'a Sor (Khanmigo tarzı sınırlı RAG):** İl kartında sıfır prompt-injection riskli 4 tek-tık merak çipi (`Ne yenir?`, `Komşuları kimler?`, `İklimi nasıl?`, `Bilmece sor!`).
+- **🛡️ Seri Kalkanı & 5'li Kaşif Turu (Duolingo & Khan Kids):** Kaygısız oyunlaştırma için yanlışta seriyi koruyan kalkan, 5 soruluk ödüllü turlar ve **🔄 Hatalarımı Tekrar Et** aralıklı tekrar kuyruğu.
+- **🏅 Anonim Türkiye Kaşifi Başarı Sertifikası (Sıfır-PII):** Tek tıkla SVG indirilebilir / yazdırılabilir resimli başarı belgesi.
 
 **7 Bölge Pasaportu, 4 Tematik Rozet, Günlük Görevler & Kaşif Rütbeleri:**
 - Her bölge için ayrı pasaport rozeti (*Marmara Kaptanı*, *Ege Zeytin Kaşifi*, *Akdeniz Güneş Kaşifi*, *Bozkır Bilgini*, *Yeşil Yayla Gezgini*, *Zirve Kaşifi*, *Tarih Yolcusu*).

@@ -4,8 +4,11 @@ import {
   BookOpenText,
   Clock,
   Compass,
+  Eye,
+  EyeOff,
   Landmark,
   Lightbulb,
+  Loader2,
   Mountain,
   RefreshCw,
   ShieldCheck,
@@ -18,7 +21,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { getRegionPalette } from '../services/a11y';
-import { fetchMicroStory } from '../services/api';
+import { askOwl, fetchMicroStory } from '../services/api';
 import {
   isCurrentlySpeaking,
   isTtsSupported,
@@ -28,11 +31,45 @@ import {
 } from '../services/tts';
 import {
   type AccessibilitySettings,
+  type AskOwlResponse,
+  type AskOwlTopic,
   type MicroStoryResponse,
   type ProvinceRecord,
   REGION_MAP,
 } from '../types/game';
 import { MascotOwl } from './MascotOwl';
+
+const OWL_CURIOSITY_CHIPS: {
+  topic: AskOwlTopic;
+  emoji: string;
+  label: string;
+  chipClass: string;
+}[] = [
+  {
+    topic: 'food',
+    emoji: '🍽️',
+    label: 'Ne yenir?',
+    chipClass: 'bg-orange-50 hover:bg-orange-100 border-orange-300 text-orange-950',
+  },
+  {
+    topic: 'neighbors',
+    emoji: '🧭',
+    label: 'Komşuları kimler?',
+    chipClass: 'bg-sky-50 hover:bg-sky-100 border-sky-300 text-sky-950',
+  },
+  {
+    topic: 'climate',
+    emoji: '🌦️',
+    label: 'İklimi nasıl?',
+    chipClass: 'bg-emerald-50 hover:bg-emerald-100 border-emerald-300 text-emerald-950',
+  },
+  {
+    topic: 'riddle',
+    emoji: '🧩',
+    label: 'Bilmece sor!',
+    chipClass: 'bg-violet-50 hover:bg-violet-100 border-violet-300 text-violet-950',
+  },
+];
 
 interface ExploreCardProps {
   province: ProvinceRecord | null;
@@ -55,7 +92,10 @@ export const ExploreCard: React.FC<ExploreCardProps> = ({
 }) => {
   const [story, setStory] = useState<MicroStoryResponse | null>(null);
   const [loadingStory, setLoadingStory] = useState(false);
-  const [activeTtsTarget, setActiveTtsTarget] = useState<'province' | 'story' | null>(null);
+  const [owlReply, setOwlReply] = useState<AskOwlResponse | null>(null);
+  const [loadingOwlTopic, setLoadingOwlTopic] = useState<AskOwlTopic | null>(null);
+  const [riddleRevealed, setRiddleRevealed] = useState(false);
+  const [activeTtsTarget, setActiveTtsTarget] = useState<'province' | 'story' | 'owl' | null>(null);
   const ttsAvailable = isTtsSupported();
 
   useEffect(() => {
@@ -70,10 +110,13 @@ export const ExploreCard: React.FC<ExploreCardProps> = ({
     };
   }, []);
 
-  // Cleanly reset micro-story whenever the selected province changes & auto-read if enabled
+  // Cleanly reset micro-story & owl Q&A whenever the selected province changes & auto-read if enabled
   useEffect(() => {
     setStory(null);
     setLoadingStory(false);
+    setOwlReply(null);
+    setLoadingOwlTopic(null);
+    setRiddleRevealed(false);
     setActiveTtsTarget(null);
     stopSpeaking();
 
@@ -152,6 +195,37 @@ export const ExploreCard: React.FC<ExploreCardProps> = ({
       setLoadingStory(false);
     }
   };
+
+  const handleAskOwl = async (topic: AskOwlTopic) => {
+    if (!province || loadingOwlTopic) return;
+    setLoadingOwlTopic(topic);
+    setRiddleRevealed(false);
+    try {
+      const result = await askOwl(province.plate, topic);
+      setOwlReply(result);
+      onStoryGenerated?.();
+    } finally {
+      setLoadingOwlTopic(null);
+    }
+  };
+
+  const handleToggleSpeakOwl = () => {
+    if (!owlReply || !ttsAvailable) return;
+    if (activeTtsTarget === 'owl' && isCurrentlySpeaking()) {
+      stopSpeaking();
+      setActiveTtsTarget(null);
+      return;
+    }
+    const text =
+      owlReply.topic === 'riddle' && riddleRevealed && owlReply.follow_up_hint
+        ? `${owlReply.answer_text} ${owlReply.follow_up_hint}`
+        : owlReply.answer_text;
+    setActiveTtsTarget('owl');
+    speakTurkish(text, {
+      rate: a11y.ttsRate,
+      onEnd: () => setActiveTtsTarget((prev) => (prev === 'owl' ? null : prev)),
+    });
+  };
   if (!province) {
     return (
       <aside className="atlas-card rounded-3xl p-6 flex flex-col justify-between gap-5 h-full animate-pop-in">
@@ -184,7 +258,7 @@ export const ExploreCard: React.FC<ExploreCardProps> = ({
         <button
           type="button"
           onClick={onRandomExplore}
-          className="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-sky-500 to-teal-500 hover:from-sky-600 hover:to-teal-600 text-white font-black text-base shadow-md transition-all cursor-pointer flex items-center justify-center gap-2 active:scale-[0.98]"
+          className="btn-3d w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-sky-500 to-teal-500 hover:from-sky-600 hover:to-teal-600 border-sky-700 text-white font-black text-base shadow-md cursor-pointer flex items-center justify-center gap-2"
         >
           <Shuffle className="w-5 h-5" />
           <span>Sürpriz Bir İl Keşfet!</span>
@@ -336,7 +410,7 @@ export const ExploreCard: React.FC<ExploreCardProps> = ({
             <button
               type="button"
               onClick={() => void handleReadMicroStory()}
-              className="w-full py-2.5 px-3.5 rounded-2xl bg-gradient-to-r from-amber-100 via-orange-50 to-amber-100 hover:from-amber-200 hover:via-orange-100 hover:to-amber-200 border-2 border-amber-300 text-amber-950 font-black text-xs sm:text-sm shadow-xs transition-all cursor-pointer flex items-center justify-center gap-2 active:scale-[0.99]"
+              className="btn-3d w-full py-2.5 px-3.5 rounded-2xl bg-gradient-to-r from-amber-100 via-orange-50 to-amber-100 hover:from-amber-200 hover:via-orange-100 hover:to-amber-200 border-2 border-amber-400 text-amber-950 font-black text-xs sm:text-sm shadow-xs cursor-pointer flex items-center justify-center gap-2"
             >
               <BookOpenText className="w-4 h-4 text-amber-700 shrink-0" />
               <span>🦉 Kaşif Baykuş'tan Mini Hikâye Oku</span>
@@ -460,6 +534,125 @@ export const ExploreCard: React.FC<ExploreCardProps> = ({
           )}
         </div>
 
+        {/* Khanmigo-Style Safe Bounded "Kaşif Baykuş'a Sor" Curiosity Chips */}
+        <div className="rounded-2xl bg-gradient-to-br from-sky-50/75 via-white to-violet-50/65 border-2 border-sky-200/80 p-3 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-black text-slate-800 flex items-center gap-1.5">
+              <span aria-hidden="true">🦉</span>
+              <span>Kaşif Baykuş&apos;a Sor</span>
+            </span>
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 border border-emerald-200 text-emerald-800 text-[10px] font-black">
+              <ShieldCheck className="w-3 h-3 text-emerald-600" />
+              Güvenli MEB Rehberi
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5">
+            {OWL_CURIOSITY_CHIPS.map((chip) => {
+              const isLoading = loadingOwlTopic === chip.topic;
+              const isActive = owlReply?.topic === chip.topic && !loadingOwlTopic;
+              return (
+                <button
+                  key={chip.topic}
+                  type="button"
+                  disabled={Boolean(loadingOwlTopic)}
+                  onClick={() => void handleAskOwl(chip.topic)}
+                  className={`btn-3d-sm px-2.5 py-2 rounded-xl border-2 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 ${
+                    isActive
+                      ? 'bg-slate-800 border-slate-950 text-white shadow-xs'
+                      : chip.chipClass
+                  }`}
+                >
+                  {isLoading ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                  ) : (
+                    <span aria-hidden="true">{chip.emoji}</span>
+                  )}
+                  <span className="truncate">{chip.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Animated Kaşif Baykuş Speech-Bubble Response Card */}
+          {owlReply && !loadingOwlTopic && (
+            <div
+              key={`${owlReply.plate}-${owlReply.topic}`}
+              className="rounded-2xl bg-white border-2 border-sky-300/90 p-3 shadow-sm space-y-2 animate-pop-in"
+            >
+              <div className="flex items-start gap-2.5">
+                <div className="shrink-0 rounded-xl bg-sky-50 p-1 border border-sky-200">
+                  <MascotOwl
+                    mood={owlReply.topic === 'riddle' ? 'thinking' : 'happy'}
+                    size={36}
+                  />
+                </div>
+                <div className="flex-1 min-w-0 space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-800 text-[10px] font-black">
+                      <ShieldCheck className="w-3 h-3 text-emerald-600" />
+                      %{Math.round((owlReply.grounding_score ?? 1) * 100)} MEB Kaynaklı
+                    </span>
+
+                    {ttsAvailable && (
+                      <button
+                        type="button"
+                        onClick={handleToggleSpeakOwl}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black border cursor-pointer transition-colors ${
+                          activeTtsTarget === 'owl'
+                            ? 'bg-rose-500 border-rose-600 text-white'
+                            : 'bg-sky-50 hover:bg-sky-100 border-sky-300 text-sky-900'
+                        }`}
+                      >
+                        {activeTtsTarget === 'owl' ? '⏹️ Durdur' : '🔊 Dinle'}
+                      </button>
+                    )}
+                  </div>
+
+                  <p className="text-xs sm:text-sm font-bold text-slate-800 leading-snug">
+                    {owlReply.answer_text}
+                  </p>
+
+                  {/* Playful Riddle Reveal Toggle */}
+                  {owlReply.topic === 'riddle' && owlReply.follow_up_hint && (
+                    <div className="pt-1 space-y-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setRiddleRevealed((prev) => !prev)}
+                        className="btn-3d-sm inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-violet-100 hover:bg-violet-200 border border-violet-300 text-violet-950 text-xs font-black cursor-pointer"
+                      >
+                        {riddleRevealed ? (
+                          <>
+                            <EyeOff className="w-3.5 h-3.5" />
+                            <span>Cevabı Gizle</span>
+                          </>
+                        ) : (
+                          <>
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>👀 Cevabı Gör</span>
+                          </>
+                        )}
+                      </button>
+                      {riddleRevealed && (
+                        <div className="rounded-xl bg-violet-50 border border-violet-200 px-3 py-2 text-xs font-black text-violet-950 animate-pop-in">
+                          {owlReply.follow_up_hint}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Extra Climate Fun Note */}
+                  {owlReply.topic === 'climate' && owlReply.follow_up_hint && (
+                    <p className="text-[11px] font-bold text-emerald-800 bg-emerald-50/80 border border-emerald-200 rounded-xl px-2.5 py-1.5">
+                      🌱 {owlReply.follow_up_hint}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
         {/* Kaşif Baykuş Fun Fact */}
         {province.fun_fact && (
           <div className="rounded-2xl bg-amber-50 border-2 border-amber-200 p-3 flex items-start gap-2.5">
@@ -502,7 +695,7 @@ export const ExploreCard: React.FC<ExploreCardProps> = ({
         <button
           type="button"
           onClick={() => onStartQuizForProvince(province.plate)}
-          className="flex-1 py-3 px-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white font-black text-sm shadow-sm transition-all cursor-pointer flex items-center justify-center gap-1.5 active:scale-[0.98]"
+          className="btn-3d flex-1 py-3 px-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 border-emerald-700 text-white font-black text-sm shadow-sm cursor-pointer flex items-center justify-center gap-1.5"
         >
           <Sparkles className="w-4 h-4" />
           <span>Bu İl Hakkında Soru Çöz!</span>
@@ -511,7 +704,7 @@ export const ExploreCard: React.FC<ExploreCardProps> = ({
           type="button"
           onClick={onRandomExplore}
           title="Rastgele başka bir il keşfet"
-          className="py-3 px-3.5 rounded-2xl bg-amber-100 hover:bg-amber-200 text-amber-900 font-black text-sm transition-colors cursor-pointer"
+          className="btn-3d py-3 px-3.5 rounded-2xl bg-amber-100 hover:bg-amber-200 border-amber-300 text-amber-900 font-black text-sm cursor-pointer"
         >
           <Shuffle className="w-4 h-4" />
         </button>

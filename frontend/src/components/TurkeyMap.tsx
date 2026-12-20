@@ -1,12 +1,16 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cities } from 'turkey-map-react/data';
 import {
   Compass,
   MapPin,
+  Minus,
+  Plus,
+  RotateCcw,
   Route as RouteIcon,
   Search,
   Sparkles,
   Square,
+  Target,
   Volume2,
   X,
 } from 'lucide-react';
@@ -23,6 +27,7 @@ import {
   type ClimateZoneFeature,
   type GameMode,
   type LakeFeature,
+  type MapHuntState,
   type MapLayerMode,
   type MountainFeature,
   type PhysicalLayersData,
@@ -37,6 +42,80 @@ import {
 
 type CityType = (typeof cities)[number];
 
+interface ViewBoxRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+const BASE_VIEWBOX: ViewBoxRect = { x: 0, y: 80, w: 1050, h: 585 };
+const VIEWBOX_ASPECT = BASE_VIEWBOX.w / BASE_VIEWBOX.h;
+const MAX_ZOOM = 3.2;
+const MIN_ZOOM = 1.0;
+
+function clampViewBox(box: ViewBoxRect): ViewBoxRect {
+  const w = Math.min(BASE_VIEWBOX.w, Math.max(BASE_VIEWBOX.w / MAX_ZOOM, box.w));
+  const h = w / VIEWBOX_ASPECT;
+  const maxX = BASE_VIEWBOX.x + BASE_VIEWBOX.w - w;
+  const maxY = BASE_VIEWBOX.y + BASE_VIEWBOX.h - h;
+  const x = Math.min(Math.max(box.x, BASE_VIEWBOX.x), maxX);
+  const y = Math.min(Math.max(box.y, BASE_VIEWBOX.y), maxY);
+  return { x, y, w, h };
+}
+
+function computeRegionViewBox(regionId: RegionId): ViewBoxRect {
+  const regionCities = cities.filter(
+    (c) => normalizeRegionId(c.region) === regionId && Boolean(c.centroid)
+  );
+  if (regionCities.length === 0) return BASE_VIEWBOX;
+
+  let minX = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+
+  for (const c of regionCities) {
+    if (!c.centroid) continue;
+    minX = Math.min(minX, c.centroid.x);
+    maxX = Math.max(maxX, c.centroid.x);
+    minY = Math.min(minY, c.centroid.y);
+    maxY = Math.max(maxY, c.centroid.y);
+  }
+
+  // Generous padding so tiny provinces (Yalova, Kilis, Bartın, Düzce, Osmaniye) are super tappable!
+  const padX = 115;
+  const padY = 85;
+  const rawW = Math.max(350, maxX - minX + padX * 2);
+  const rawH = Math.max(350 / VIEWBOX_ASPECT, maxY - minY + padY * 2);
+
+  let targetW = rawW;
+  let targetH = rawH;
+  if (targetW / targetH > VIEWBOX_ASPECT) {
+    targetH = targetW / VIEWBOX_ASPECT;
+  } else {
+    targetW = targetH * VIEWBOX_ASPECT;
+  }
+
+  const centerX = (minX + maxX) / 2;
+  const centerY = (minY + maxY) / 2;
+
+  return clampViewBox({
+    x: centerX - targetW / 2,
+    y: centerY - targetH / 2,
+    w: targetW,
+    h: targetH,
+  });
+}
+
+const REGION_VIEWBOXES: Record<RegionId, ViewBoxRect> = REGIONS.reduce(
+  (acc, r) => {
+    acc[r.id] = computeRegionViewBox(r.id);
+    return acc;
+  },
+  {} as Record<RegionId, ViewBoxRect>
+);
+
 interface TurkeyMapProps {
   mode: GameMode;
   selectedRegion: RegionId | 'all';
@@ -48,6 +127,7 @@ interface TurkeyMapProps {
   exploredPlates: number[];
   routeState?: RouteState | null;
   routeHintPlate?: number | null;
+  mapHuntState?: MapHuntState | null;
   mapLayer: MapLayerMode;
   onChangeMapLayer: (layer: MapLayerMode) => void;
   physicalLayers: PhysicalLayersData;
@@ -126,6 +206,7 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
   exploredPlates,
   routeState = null,
   routeHintPlate = null,
+  mapHuntState = null,
   mapLayer,
   onChangeMapLayer,
   physicalLayers,
@@ -133,10 +214,179 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
   onProvinceClick,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
   const quickSearchRef = useRef<HTMLInputElement>(null);
 
   const [hoveredPlate, setHoveredPlate] = useState<number | null>(null);
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
+
+  // Dynamic ViewBox Zoom & Pan state (spring-like smooth rAF animation)
+  const [viewBox, setViewBox] = useState<ViewBoxRect>(BASE_VIEWBOX);
+  const currentBoxRef = useRef<ViewBoxRect>(BASE_VIEWBOX);
+  const targetBoxRef = useRef<ViewBoxRect>(BASE_VIEWBOX);
+  const rafIdRef = useRef<number | null>(null);
+
+  // Mouse-drag panning refs (distinguish drag > 6px vs tap/click)
+  const [isDragging, setIsDragging] = useState(false);
+  const dragOriginRef = useRef<{
+    clientX: number;
+    clientY: number;
+    startBox: ViewBoxRect;
+  } | null>(null);
+  const didDragRef = useRef(false);
+
+  const stopAnimation = useCallback(() => {
+    if (rafIdRef.current !== null) {
+      window.cancelAnimationFrame(rafIdRef.current);
+      rafIdRef.current = null;
+    }
+  }, []);
+
+  const animateToViewBox = useCallback(
+    (nextTarget: ViewBoxRect) => {
+      const clamped = clampViewBox(nextTarget);
+      targetBoxRef.current = clamped;
+      if (rafIdRef.current !== null) return;
+
+      const step = () => {
+        const cur = currentBoxRef.current;
+        const tgt = targetBoxRef.current;
+        const dx = tgt.x - cur.x;
+        const dy = tgt.y - cur.y;
+        const dw = tgt.w - cur.w;
+        const dh = tgt.h - cur.h;
+
+        if (
+          Math.abs(dx) < 0.35 &&
+          Math.abs(dy) < 0.35 &&
+          Math.abs(dw) < 0.35 &&
+          Math.abs(dh) < 0.35
+        ) {
+          currentBoxRef.current = tgt;
+          setViewBox(tgt);
+          rafIdRef.current = null;
+          return;
+        }
+
+        const factor = 0.22;
+        const updated: ViewBoxRect = {
+          x: cur.x + dx * factor,
+          y: cur.y + dy * factor,
+          w: cur.w + dw * factor,
+          h: cur.h + dh * factor,
+        };
+        currentBoxRef.current = updated;
+        setViewBox(updated);
+        rafIdRef.current = window.requestAnimationFrame(step);
+      };
+
+      rafIdRef.current = window.requestAnimationFrame(step);
+    },
+    []
+  );
+
+  useEffect(() => {
+    return () => stopAnimation();
+  }, [stopAnimation]);
+
+  const zoomFactor = BASE_VIEWBOX.w / viewBox.w;
+  const zoomPercent = Math.round(zoomFactor * 100);
+  const isZoomed = zoomFactor > 1.04;
+
+  const handleZoomBy = useCallback(
+    (multiplier: number) => {
+      const base = targetBoxRef.current;
+      const curZoom = BASE_VIEWBOX.w / base.w;
+      const nextZoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, curZoom * multiplier));
+      if (nextZoom <= 1.02) {
+        animateToViewBox(BASE_VIEWBOX);
+        return;
+      }
+      const nextW = BASE_VIEWBOX.w / nextZoom;
+      const nextH = nextW / VIEWBOX_ASPECT;
+      const centerX = base.x + base.w / 2;
+      const centerY = base.y + base.h / 2;
+      animateToViewBox({
+        x: centerX - nextW / 2,
+        y: centerY - nextH / 2,
+        w: nextW,
+        h: nextH,
+      });
+    },
+    [animateToViewBox]
+  );
+
+  const handleResetZoom = useCallback(() => {
+    animateToViewBox(BASE_VIEWBOX);
+  }, [animateToViewBox]);
+
+  // Smart Region Auto-Focus: smoothly zoom into selected region so tiny provinces are effortless to tap!
+  useEffect(() => {
+    if (mode === 'neighbor_route' || selectedRegion === 'all') {
+      animateToViewBox(BASE_VIEWBOX);
+    } else {
+      animateToViewBox(REGION_VIEWBOXES[selectedRegion] ?? BASE_VIEWBOX);
+    }
+  }, [selectedRegion, mode, animateToViewBox]);
+
+  const handleStageMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || zoomFactor <= 1.05) return;
+    // Don't start map drag when clicking floating UI buttons inside the stage
+    const targetEl = e.target as HTMLElement | null;
+    if (targetEl?.closest('button')) return;
+    stopAnimation();
+    didDragRef.current = false;
+    dragOriginRef.current = {
+      clientX: e.clientX,
+      clientY: e.clientY,
+      startBox: { ...currentBoxRef.current },
+    };
+  };
+
+  const handleStageMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const origin = dragOriginRef.current;
+    if (!origin) return;
+    const dxPx = e.clientX - origin.clientX;
+    const dyPx = e.clientY - origin.clientY;
+
+    if (!didDragRef.current && Math.hypot(dxPx, dyPx) > 6) {
+      didDragRef.current = true;
+      setIsDragging(true);
+      setTooltip(null);
+    }
+
+    if (didDragRef.current && svgRef.current) {
+      const rect = svgRef.current.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        const scaleX = origin.startBox.w / rect.width;
+        const scaleY = origin.startBox.h / rect.height;
+        const panned = clampViewBox({
+          x: origin.startBox.x - dxPx * scaleX,
+          y: origin.startBox.y - dyPx * scaleY,
+          w: origin.startBox.w,
+          h: origin.startBox.h,
+        });
+        currentBoxRef.current = panned;
+        targetBoxRef.current = panned;
+        setViewBox(panned);
+      }
+    }
+  };
+
+  const handleStageMouseUp = () => {
+    dragOriginRef.current = null;
+    if (isDragging) {
+      setIsDragging(false);
+    }
+  };
+
+  const handleProvinceTap = (plate: number) => {
+    if (didDragRef.current) {
+      didDragRef.current = false;
+      return;
+    }
+    onProvinceClick(plate);
+  };
 
   // Physical layer sub-toggles
   const [showMountains, setShowMountains] = useState(true);
@@ -172,16 +422,30 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
   const exploredSet = useMemo(() => new Set(exploredPlates), [exploredPlates]);
 
   const isRouteMode = mode === 'neighbor_route' && Boolean(routeState);
+  const isMapHuntMode = mode === 'map_hunt' && Boolean(mapHuntState);
+  const isMapHuntActive = isMapHuntMode && Boolean(mapHuntState && !mapHuntState.completed);
+
+  const mapHuntGuessByPlate = useMemo(() => {
+    const map = new Map<number, NonNullable<MapHuntState['guesses']>[number]>();
+    if (mapHuntState?.guesses) {
+      for (const g of mapHuntState.guesses) {
+        map.set(g.plate, g);
+      }
+    }
+    return map;
+  }, [mapHuntState?.guesses]);
+
   const routeVisitedSet = useMemo(
     () => new Set(routeState?.visited_plates ?? []),
     [routeState?.visited_plates]
   );
 
-  // Hide province names on hover & hide quick search during unanswered identify_province questions to prevent spoilers!
+  // CRITICAL ANTI-SPOILER: Hide province names on hover & hide quick search during unanswered identify_province OR active map_hunt!
   const isSpoilerHidden =
-    !isRouteMode &&
-    !questionAnswered &&
-    (mode === 'identify_province' || activeQuestion?.mode === 'identify_province');
+    isMapHuntActive ||
+    (!isRouteMode &&
+      !questionAnswered &&
+      (mode === 'identify_province' || activeQuestion?.mode === 'identify_province'));
 
   // Global "/" shortcut focuses the Keyboard Province Quick-Select input
   useEffect(() => {
@@ -264,6 +528,7 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
   }, [isRouteMode, routeHintPlate, routeState?.completed]);
 
   const handleMouseMove = (city: CityType, e: React.MouseEvent<SVGPathElement>) => {
+    if (isDragging) return;
     setHoveredPlate(city.plateNumber);
     const rect = containerRef.current?.getBoundingClientRect();
     if (!rect) return;
@@ -277,12 +542,34 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
   const handleMouseLeave = () => {
     setHoveredPlate(null);
     setTooltip(null);
+    dragOriginRef.current = null;
+    if (isDragging) setIsDragging(false);
   };
 
   const getCityFill = (city: CityType, regionId: RegionId): string => {
     const palette = getRegionPalette(regionId, a11y.colorblindMode);
     const plate = city.plateNumber;
     const isHovered = hoveredPlate === plate;
+
+    if (isMapHuntMode && mapHuntState) {
+      if (mapHuntState.completed && plate === mapHuntState.target_plate) {
+        return mapHuntState.found ? '#10B981' : '#F59E0B';
+      }
+      const guess = mapHuntGuessByPlate.get(plate);
+      if (guess) {
+        if (guess.warmth === 'exact') return '#10B981';
+        if (guess.warmth === 'very_hot') return '#F97316'; // coral-orange
+        if (guess.warmth === 'warm') return '#FBBF24'; // amber
+        return '#38BDF8'; // sky-blue
+      }
+      if (isHovered) {
+        return palette.hoverFill;
+      }
+      if (mapLayer === 'physical') {
+        return physicalLayers.elevation_palette[regionId]?.fill ?? palette.softFill;
+      }
+      return palette.softFill;
+    }
 
     if (isRouteMode && routeState) {
       if (plate === routeState.target_plate) {
@@ -389,6 +676,17 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
     }
     if (mapLayer === 'climate') {
       return 'İklim & Tarım Katmanı aktif! Bölgelerdeki iklim etiketlerine tıklayarak ürünleri ve iklim özelliklerini keşfet!';
+    }
+    if (mode === 'map_hunt') {
+      if (mapHuntState?.found) {
+        return `🎯 Tam isabet! ${mapHuntState.target_name} ilini haritada başarıyla buldun!`;
+      }
+      if (mapHuntState?.completed) {
+        return `Haritada parlayan il: ${mapHuntState.target_name}! Yeni bir il avı başlatabilirsin.`;
+      }
+      return mapHuntState
+        ? `🎯 ${mapHuntState.target_name} ilini bul ve tıkla! Küçük iller için bölge seçip veya (+) ile yakınlaşabilirsin!`
+        : 'Haritada aranan ili tıkla, sıcak-soğuk radar ile hedefe ulaş!';
     }
     if (mode === 'neighbor_route') {
       if (routeState?.completed) {
@@ -659,9 +957,76 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
       {/* Interactive SVG Map Stage */}
       <div
         ref={containerRef}
+        onMouseDown={handleStageMouseDown}
+        onMouseMove={handleStageMouseMove}
+        onMouseUp={handleStageMouseUp}
         onMouseLeave={handleMouseLeave}
-        className="relative w-full rounded-2xl overflow-hidden border-2 border-sky-100 bg-gradient-to-b from-[#EAF6FF] via-[#F2FAFF] to-[#E6F4FE] select-none"
+        className={`relative w-full rounded-2xl overflow-hidden border-2 border-sky-100 bg-gradient-to-b from-[#EAF6FF] via-[#F2FAFF] to-[#E6F4FE] select-none ${
+          isZoomed ? (isDragging ? 'cursor-grabbing' : 'cursor-grab') : ''
+        }`}
       >
+        {/* Floating Zoom & Reset Controls (Top-Right Corner) */}
+        <div
+          className="absolute top-2.5 right-2.5 z-20 flex items-center gap-1 rounded-2xl bg-white/92 backdrop-blur-sm border-2 border-sky-200/90 px-1.5 py-1 shadow-md"
+          role="group"
+          aria-label="Harita Yakınlaştırma Kontrolleri"
+        >
+          <span
+            className="px-2 py-0.5 rounded-xl bg-sky-50 border border-sky-200 text-[11px] font-black text-sky-900 tabular-nums"
+            title="Mevcut harita yakınlaştırma oranı"
+          >
+            {zoomPercent}%
+          </span>
+          <button
+            type="button"
+            onClick={() => handleZoomBy(1.35)}
+            disabled={zoomFactor >= MAX_ZOOM - 0.05}
+            aria-label="Haritayı yakınlaştır"
+            title="Yakınlaştır (+)"
+            className="btn-3d-sm w-7 h-7 rounded-xl bg-white hover:bg-sky-50 border border-slate-300 text-slate-800 flex items-center justify-center cursor-pointer disabled:opacity-40"
+          >
+            <Plus className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => handleZoomBy(1 / 1.35)}
+            disabled={!isZoomed}
+            aria-label="Haritayı uzaklaştır"
+            title="Uzaklaştır (−)"
+            className="btn-3d-sm w-7 h-7 rounded-xl bg-white hover:bg-sky-50 border border-slate-300 text-slate-800 flex items-center justify-center cursor-pointer disabled:opacity-40"
+          >
+            <Minus className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              handleResetZoom();
+              if (selectedRegion !== 'all') onSelectRegion('all');
+            }}
+            disabled={!isZoomed && selectedRegion === 'all'}
+            aria-label="Harita görünümünü sıfırla"
+            title="Tüm Türkiye'ye Sıfırla (↺)"
+            className={`btn-3d-sm h-7 px-2 rounded-xl border text-[11px] font-black flex items-center gap-1 cursor-pointer disabled:opacity-40 ${
+              isZoomed || selectedRegion !== 'all'
+                ? 'bg-amber-100 hover:bg-amber-200 border-amber-400 text-amber-950'
+                : 'bg-slate-50 border-slate-200 text-slate-500'
+            }`}
+          >
+            <RotateCcw className="w-3 h-3" />
+            <span className="hidden sm:inline">Sıfırla</span>
+          </button>
+        </div>
+
+        {/* Panning Hint Badge when Zoomed In */}
+        {isZoomed && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute top-2.5 left-2.5 z-10 hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-900/75 text-white text-[10px] font-extrabold backdrop-blur-xs"
+          >
+            ✋ Sürükleyerek gezinebilirsin
+          </div>
+        )}
+
         {/* Subtle Sea Labels */}
         <span
           aria-hidden="true"
@@ -697,9 +1062,10 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
           </span>
         </div>
 
-        {/* SVG Turkey Map */}
+        {/* SVG Turkey Map (Dynamic ViewBox Zoom & Pan) */}
         <svg
-          viewBox="0 80 1050 585"
+          ref={svgRef}
+          viewBox={`${viewBox.x.toFixed(2)} ${viewBox.y.toFixed(2)} ${viewBox.w.toFixed(2)} ${viewBox.h.toFixed(2)}`}
           className="w-full h-auto block drop-shadow-[0_6px_14px_rgba(14,116,144,0.12)]"
           role="group"
           aria-label="Türkiye 81 İl Haritası"
@@ -740,21 +1106,33 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
               const regionId = normalizeRegionId(city.region);
               const meta = REGION_MAP[regionId];
               const plate = city.plateNumber;
-              const isDimmed = !isRouteMode && selectedRegion !== 'all' && selectedRegion !== regionId;
-              const isQuizTarget = !isRouteMode && targetPlate === plate;
+              const isDimmed =
+                !isRouteMode &&
+                !isMapHuntMode &&
+                selectedRegion !== 'all' &&
+                selectedRegion !== regionId;
+              const isQuizTarget = !isRouteMode && !isMapHuntMode && targetPlate === plate;
+              const isHuntRevealedTarget =
+                isMapHuntMode &&
+                Boolean(mapHuntState?.completed) &&
+                mapHuntState?.target_plate === plate;
               const isRouteTarget = isRouteMode && routeState?.target_plate === plate;
               const isRouteCurrent = isRouteMode && routeState?.current_plate === plate;
               const isRouteVisited = isRouteMode && routeVisitedSet.has(plate);
               const isRouteHint =
                 isRouteMode && !routeState?.completed && routeHintPlate === plate;
               const isHovered = hoveredPlate === plate;
-              const isSelected = !isRouteMode && selectedPlate === plate;
+              const isSelected = !isRouteMode && !isMapHuntMode && selectedPlate === plate;
 
               const fill = getCityFill(city, regionId);
 
               let pathFilter: string | undefined;
               if (isQuizTarget || isRouteTarget || isRouteHint) {
                 pathFilter = 'url(#target-glow)';
+              } else if (isHuntRevealedTarget) {
+                pathFilter = mapHuntState?.found
+                  ? 'url(#route-emerald-glow)'
+                  : 'url(#target-glow)';
               } else if (isRouteCurrent) {
                 pathFilter = 'url(#route-sky-glow)';
               } else if (isRouteVisited) {
@@ -762,9 +1140,9 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
               }
 
               const strokeWidth =
-                isQuizTarget || isRouteTarget || isRouteCurrent || isRouteHint
+                isQuizTarget || isRouteTarget || isRouteCurrent || isRouteHint || isHuntRevealedTarget
                   ? 2.5
-                  : isHovered || isSelected || isRouteVisited
+                  : isHovered || isSelected || isRouteVisited || mapHuntGuessByPlate.has(plate)
                     ? 2
                     : 1.15;
 
@@ -785,14 +1163,14 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
                   role="button"
                   aria-label={
                     isSpoilerHidden
-                      ? 'Haritada bir il seç'
+                      ? 'Haritada bir il seç ve tahmin et'
                       : `${city.name}, plaka ${formatPlate(plate)}, ${meta.name}`
                   }
                   onMouseMove={(e) => handleMouseMove(city, e)}
                   onMouseEnter={(e) => handleMouseMove(city, e)}
                   onFocus={() => setHoveredPlate(plate)}
                   onBlur={() => setHoveredPlate((prev) => (prev === plate ? null : prev))}
-                  onClick={() => onProvinceClick(plate)}
+                  onClick={() => handleProvinceTap(plate)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
@@ -1279,6 +1657,195 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
               )}
             </g>
           )}
+          {/* ==================== v1.1.0: HARİTADA BUL (MAP HUNT) RADAR OVERLAY ==================== */}
+          {isMapHuntMode && mapHuntState && (() => {
+            const targetHuntCity = CITY_BY_PLATE.get(mapHuntState.target_plate);
+            const latestWrongGuess =
+              !mapHuntState.completed && mapHuntState.guesses.length > 0
+                ? mapHuntState.guesses[mapHuntState.guesses.length - 1]
+                : null;
+            const latestGuessCity = latestWrongGuess
+              ? CITY_BY_PLATE.get(latestWrongGuess.plate)
+              : null;
+
+            // Compute directional radar vector (~68 SVG units) from latest guess toward target
+            let radarEnd: { x: number; y: number; angleDeg: number } | null = null;
+            if (
+              latestWrongGuess &&
+              latestWrongGuess.warmth !== 'exact' &&
+              latestGuessCity?.centroid &&
+              targetHuntCity?.centroid
+            ) {
+              const rawDx = targetHuntCity.centroid.x - latestGuessCity.centroid.x;
+              const rawDy = targetHuntCity.centroid.y - latestGuessCity.centroid.y;
+              const dist = Math.hypot(rawDx, rawDy) || 1;
+              const arrowLen = Math.min(72, Math.max(42, dist * 0.42));
+              radarEnd = {
+                x: latestGuessCity.centroid.x + (rawDx / dist) * arrowLen,
+                y: latestGuessCity.centroid.y + (rawDy / dist) * arrowLen,
+                angleDeg: (Math.atan2(rawDy, rawDx) * 180) / Math.PI,
+              };
+            }
+
+            return (
+              <g className="pointer-events-none" aria-label="İl Avı Radar Katmanı">
+                {/* Warmth pins on guessed provinces */}
+                {mapHuntState.guesses.map((g, idx) => {
+                  if (g.warmth === 'exact') return null;
+                  const gCity = CITY_BY_PLATE.get(g.plate);
+                  if (!gCity?.centroid) return null;
+                  const pinFill =
+                    g.warmth === 'very_hot'
+                      ? '#EA580C'
+                      : g.warmth === 'warm'
+                        ? '#D97706'
+                        : '#0284C7';
+                  const emoji =
+                    g.warmth === 'very_hot' ? '🔥' : g.warmth === 'warm' ? '🌤' : '❄';
+                  return (
+                    <g
+                      key={`mh-guess-${g.plate}-${idx}`}
+                      transform={`translate(${gCity.centroid.x}, ${gCity.centroid.y})`}
+                    >
+                      <circle r="10" fill={pinFill} stroke="#FFFFFF" strokeWidth="2.2" />
+                      <text
+                        textAnchor="middle"
+                        dominantBaseline="central"
+                        fontSize="10"
+                        fill="#FFFFFF"
+                      >
+                        {emoji}
+                      </text>
+                    </g>
+                  );
+                })}
+
+                {/* Crisp Animated Dashed Radar Arrow from Latest Guess */}
+                {latestWrongGuess && latestGuessCity?.centroid && radarEnd && (
+                  <g>
+                    <line
+                      x1={latestGuessCity.centroid.x}
+                      y1={latestGuessCity.centroid.y}
+                      x2={radarEnd.x}
+                      y2={radarEnd.y}
+                      stroke="#FFFFFF"
+                      strokeWidth="6.5"
+                      strokeLinecap="round"
+                      opacity="0.9"
+                    />
+                    <line
+                      x1={latestGuessCity.centroid.x}
+                      y1={latestGuessCity.centroid.y}
+                      x2={radarEnd.x}
+                      y2={radarEnd.y}
+                      stroke={
+                        latestWrongGuess.warmth === 'very_hot'
+                          ? '#EA580C'
+                          : latestWrongGuess.warmth === 'warm'
+                            ? '#D97706'
+                            : '#0284C7'
+                      }
+                      strokeWidth="3.5"
+                      strokeDasharray="7 5"
+                      strokeLinecap="round"
+                      className="animate-radar-dash"
+                    />
+                    {/* Directional Arrowhead */}
+                    <g
+                      transform={`translate(${radarEnd.x}, ${radarEnd.y}) rotate(${radarEnd.angleDeg})`}
+                    >
+                      <polygon
+                        points="8,0 -6,-6.5 -3.5,0 -6,6.5"
+                        fill={
+                          latestWrongGuess.warmth === 'very_hot'
+                            ? '#EA580C'
+                            : latestWrongGuess.warmth === 'warm'
+                              ? '#D97706'
+                              : '#0284C7'
+                        }
+                        stroke="#FFFFFF"
+                        strokeWidth="1.6"
+                        strokeLinejoin="round"
+                      />
+                    </g>
+                    {/* Floating Compass Pill near arrowhead */}
+                    <g transform={`translate(${radarEnd.x}, ${radarEnd.y - 18})`}>
+                      <rect
+                        x="-42"
+                        y="-10"
+                        width="84"
+                        height="19"
+                        rx="9.5"
+                        fill="#0F172A"
+                        stroke="#FFFFFF"
+                        strokeWidth="1.5"
+                      />
+                      <text
+                        textAnchor="middle"
+                        y="3"
+                        fill="#FDE047"
+                        fontSize="9.5"
+                        fontWeight="900"
+                      >
+                        🧭 {latestWrongGuess.direction}
+                      </text>
+                    </g>
+                  </g>
+                )}
+
+                {/* Celebratory Target Beacon when Found or Completed */}
+                {mapHuntState.completed && targetHuntCity?.centroid && (
+                  <g
+                    transform={`translate(${targetHuntCity.centroid.x}, ${targetHuntCity.centroid.y})`}
+                  >
+                    <circle
+                      r="18"
+                      fill="none"
+                      stroke={mapHuntState.found ? '#10B981' : '#F59E0B'}
+                      strokeWidth="4"
+                      className="animate-beacon-ring"
+                    />
+                    <circle
+                      r="12"
+                      fill={mapHuntState.found ? '#10B981' : '#F59E0B'}
+                      stroke="#FFFFFF"
+                      strokeWidth="2.6"
+                    />
+                    <text
+                      textAnchor="middle"
+                      dominantBaseline="central"
+                      fill="#FFFFFF"
+                      fontSize="12"
+                      fontWeight="900"
+                    >
+                      ★
+                    </text>
+                    <g transform="translate(0, -26)">
+                      <rect
+                        x="-48"
+                        y="-11"
+                        width="96"
+                        height="21"
+                        rx="10.5"
+                        fill={mapHuntState.found ? '#059669' : '#B45309'}
+                        stroke="#FFFFFF"
+                        strokeWidth="1.8"
+                      />
+                      <text
+                        textAnchor="middle"
+                        y="3.2"
+                        fill="#FFFFFF"
+                        fontSize="10.5"
+                        fontWeight="900"
+                      >
+                        🎯 {mapHuntState.target_name}
+                      </text>
+                    </g>
+                  </g>
+                )}
+              </g>
+            );
+          })()}
         </svg>
 
         {/* Inline Floating MEB SB.4.3.5 Physical / Climate Feature Card */}
@@ -1410,6 +1977,47 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
                 const isExplored = exploredSet.has(tooltip.city.plateNumber);
 
                 if (isSpoilerHidden) {
+                  if (isMapHuntActive) {
+                    const prevGuess = mapHuntGuessByPlate.get(tooltip.city.plateNumber);
+                    if (prevGuess) {
+                      const wEmoji =
+                        prevGuess.warmth === 'very_hot'
+                          ? '🔥'
+                          : prevGuess.warmth === 'warm'
+                            ? '🌤️'
+                            : '❄️';
+                      return (
+                        <div className="flex items-center gap-2">
+                          <span className="inline-flex items-center justify-center w-7 h-7 rounded-xl bg-amber-400 text-slate-900 font-black text-sm">
+                            {wEmoji}
+                          </span>
+                          <div>
+                            <div className="text-sm font-extrabold leading-tight">
+                              {prevGuess.province_name}
+                            </div>
+                            <div className="text-[11px] text-amber-200 font-semibold">
+                              🧭 {prevGuess.direction} yönüne bak!
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    }
+                    return (
+                      <div className="flex items-center gap-2">
+                        <span className="inline-flex items-center justify-center px-2 py-0.5 rounded-lg bg-pink-500 text-white font-black text-xs">
+                          🎯 Av
+                        </span>
+                        <div>
+                          <div className="text-sm font-extrabold leading-tight">
+                            Tıkla ve tahmin et!
+                          </div>
+                          <div className="text-[11px] text-pink-200 font-semibold">
+                            {meta.emoji} {meta.shortName}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  }
                   return (
                     <div className="flex items-center gap-2">
                       <span className="inline-flex items-center justify-center px-2 py-0.5 rounded-lg bg-amber-400 text-slate-900 font-black text-xs">
@@ -1461,6 +2069,8 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
         <div className="flex items-center gap-2">
           {mode === 'neighbor_route' ? (
             <RouteIcon className="w-4 h-4 text-indigo-500 shrink-0" />
+          ) : mode === 'map_hunt' ? (
+            <Target className="w-4 h-4 text-pink-500 shrink-0" />
           ) : mode === 'explore' ? (
             <MapPin className="w-4 h-4 text-sky-500 shrink-0" />
           ) : (

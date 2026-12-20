@@ -6,7 +6,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-from sqlalchemy import create_engine, delete
+from sqlalchemy import create_engine, delete, text
 from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -58,8 +58,20 @@ class DatabaseManager:
         return self._engine.dialect.name
 
     def init_db(self) -> None:
-        """Create all tables if they do not yet exist."""
+        """Create all tables if they do not yet exist and apply safe SQLite migrations."""
         Base.metadata.create_all(bind=self._engine)
+        if self.dialect_name == "sqlite":
+            with self._engine.begin() as conn:
+                columns = {
+                    row[1]
+                    for row in conn.execute(text("PRAGMA table_info(students)")).fetchall()
+                }
+                if columns and "streak_shields" not in columns:
+                    conn.execute(
+                        text(
+                            "ALTER TABLE students ADD COLUMN streak_shields INTEGER NOT NULL DEFAULT 1"
+                        )
+                    )
 
     @contextmanager
     def session(self) -> Iterator[Session]:

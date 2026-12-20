@@ -1,4 +1,4 @@
-"""Tests for Faz 6 (v1.0.0) Production Observability, Prometheus /metrics, Readiness Probe & SLO/Drift Alerts."""
+"""Tests for Faz 6 (v1.1.0) Production Observability, Prometheus /metrics, Readiness Probe & SLO/Drift Alerts."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ def _make_client() -> tuple[TestClient, object]:
 
 def test_settings_cors_origins_and_v100_defaults() -> None:
     default_cfg = Settings()
-    assert default_cfg.APP_VERSION == "1.0.0"
+    assert default_cfg.APP_VERSION == "1.1.0"
     assert default_cfg.LOG_LEVEL == "INFO"
     assert default_cfg.JSON_LOGS is True
     assert default_cfg.cors_origins == ["*"]
@@ -75,7 +75,7 @@ def test_readiness_probe_returns_200_and_all_checks_pass() -> None:
 
     parsed = ReadinessResponse.model_validate(resp.json())
     assert parsed.ready is True
-    assert parsed.version == "1.0.0"
+    assert parsed.version == "1.1.0"
     assert parsed.checks["database"] is True
     assert parsed.checks["provinces_loaded"] is True
     assert parsed.checks["neighbors_loaded"] is True
@@ -120,7 +120,7 @@ def test_prometheus_metrics_endpoint_exposition_format() -> None:
     required_series = [
         "# HELP kasifharita_app_info",
         "# TYPE kasifharita_app_info gauge",
-        'kasifharita_app_info{version="1.0.0"} 1',
+        'kasifharita_app_info{version="1.1.0"} 1',
         "kasifharita_uptime_seconds",
         "kasifharita_http_requests_total",
         "kasifharita_http_error_rate",
@@ -156,7 +156,7 @@ def test_observability_endpoint_healthy_status_and_percentiles() -> None:
     assert obs_resp.status_code == 200
 
     parsed = ObservabilityStatusResponse.model_validate(obs_resp.json())
-    assert parsed.version == "1.0.0"
+    assert parsed.version == "1.1.0"
     assert parsed.slo_status == "HEALTHY"
     assert parsed.prometheus_endpoint == "/metrics"
     assert parsed.uptime_seconds >= 0.0

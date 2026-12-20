@@ -433,7 +433,7 @@ def build_quality_report(
     repo: ProvinceRepository,
     game_engine: Optional[GameEngine] = None,
     *,
-    version: str = "1.0.0",
+    version: str = "1.1.0",
 ) -> QualityReportResponse:
     """Build a live, deterministic, <200ms Faz 5 AI quality, safety & calibration report.
 

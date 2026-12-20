@@ -169,7 +169,7 @@ def test_quality_report_endpoint_schema_caching_and_refresh() -> None:
     r1 = client.get("/api/v1/ai-ops/quality-report")
     assert r1.status_code == 200
     parsed = QualityReportResponse.model_validate(r1.json())
-    assert parsed.version == "1.0.0"
+    assert parsed.version == "1.1.0"
     assert parsed.overall_status == "PASS"
 
     assert parsed.atesman_readability.sample_size == 891

@@ -1,4 +1,4 @@
-"""FastAPI entrypoint for KaşifHarita AI — Operasyonel Yapay Zekâ API (v1.0.0)."""
+"""FastAPI entrypoint for KaşifHarita AI — Operasyonel Yapay Zekâ API (v1.1.0)."""
 
 from __future__ import annotations
 
@@ -27,6 +27,8 @@ from app.db.database import DatabaseManager
 from app.models.schemas import (
     AnswerRequest,
     AnswerResponse,
+    AskOwlRequest,
+    AskOwlResponse,
     CacheClearResponse,
     ClassroomAnalyticsResponse,
     ExploreResponse,
@@ -34,6 +36,10 @@ from app.models.schemas import (
     HintRequest,
     HintResponse,
     LLMOpsStatusResponse,
+    MapHuntGuessRequest,
+    MapHuntGuessResponse,
+    MapHuntStartRequest,
+    MapHuntStateResponse,
     MicroStoryRequest,
     MicroStoryResponse,
     NextQuestionRequest,
@@ -59,6 +65,7 @@ from app.models.schemas import (
 from app.observability import ObservabilityRegistry, configure_logging
 from app.services.data_loader import ProvinceRepository, load_physical_layers
 from app.services.game_engine import GameEngine
+from app.services.map_hunt_engine import MapHuntEngine
 from app.services.route_engine import RouteEngine
 
 
@@ -120,9 +127,18 @@ def create_app(
         prompt_version=cfg.PROMPT_VERSION,
         db=db,
         llmops=llmops,
+        physical_layers=physical_layers,
     )
     route_engine = RouteEngine(
         repository=repo,
+        game_engine=engine,
+        telemetry=telemetry,
+        neighbors_path=cfg.resolved_neighbors_path,
+        prompt_version=cfg.PROMPT_VERSION,
+    )
+    map_hunt_engine = MapHuntEngine(
+        repo=repo,
+        route_engine=route_engine,
         game_engine=engine,
         telemetry=telemetry,
         neighbors_path=cfg.resolved_neighbors_path,
@@ -212,6 +228,7 @@ def create_app(
     app.state.ai_provider = ai_provider
     app.state.game_engine = engine
     app.state.route_engine = route_engine
+    app.state.map_hunt_engine = map_hunt_engine
     app.state.quality_report_cache = None
     quality_report_lock = threading.Lock()
 
@@ -403,6 +420,40 @@ def create_app(
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
+    @app.post(
+        "/api/v1/map-hunt/start",
+        response_model=MapHuntStateResponse,
+        tags=["MapHunt"],
+    )
+    def start_map_hunt(req: MapHuntStartRequest) -> MapHuntStateResponse:
+        try:
+            return map_hunt_engine.start_hunt(
+                student_id=req.student_id,
+                region_id=req.region_id,
+                plate=req.plate,
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post(
+        "/api/v1/map-hunt/guess",
+        response_model=MapHuntGuessResponse,
+        tags=["MapHunt"],
+    )
+    def submit_map_hunt_guess(req: MapHuntGuessRequest) -> MapHuntGuessResponse:
+        try:
+            return map_hunt_engine.submit_guess(
+                student_id=req.student_id,
+                hunt_id=req.hunt_id,
+                clicked_plate=req.clicked_plate,
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     @app.get(
         "/api/v1/student/{student_id}/profile",
         response_model=StudentProfileResponse,
@@ -458,6 +509,21 @@ def create_app(
                 student_id=req.student_id,
                 plate=req.plate,
                 prompt_version=req.prompt_version,
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.post(
+        "/api/v1/ai/ask-owl",
+        response_model=AskOwlResponse,
+        tags=["AI"],
+    )
+    def ask_owl(req: AskOwlRequest) -> AskOwlResponse:
+        try:
+            return engine.ask_owl(
+                student_id=req.student_id,
+                plate=req.plate,
+                topic=req.topic,
             )
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc

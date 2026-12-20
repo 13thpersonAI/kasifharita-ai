@@ -1,7 +1,10 @@
 import rawDataset from '../../../data/provinces_tr.json';
 import rawNeighbors from '../../../data/turkey_neighbors.json';
+import rawPhysicalLayers from '../../../data/turkey_physical_layers.json';
 import {
   type AnswerResult,
+  type AskOwlResponse,
+  type AskOwlTopic,
   type ClassroomAnalytics,
   type ClassroomRegionHeatmapItem,
   type DailyQuestProgress,
@@ -9,6 +12,10 @@ import {
   type HardestProvinceItem,
   type HintResponse,
   type LLMOpsStatus,
+  type MapHuntGuess,
+  type MapHuntGuessResponse,
+  type MapHuntState,
+  type MapHuntWarmth,
   type MicroStoryResponse,
   type ObservabilityStatus,
   type OptionId,
@@ -57,6 +64,28 @@ interface RawNeighborRecord {
   id: string;
   name: string;
   neighbors: number[];
+  x?: number;
+  y?: number;
+}
+
+interface RawClimateZone {
+  region_id: string;
+  region_name: string;
+  climate_summary: string;
+  crops: string[];
+  emoji: string;
+  fact: string;
+}
+
+interface StoredMapHunt {
+  huntId: string;
+  targetPlate: number;
+  clue: string;
+  maxAttempts: number;
+  guesses: MapHuntGuess[];
+  found: boolean;
+  completed: boolean;
+  starsEarned: number;
 }
 
 interface OptionOriginInfo {
@@ -121,6 +150,8 @@ interface PersistedOfflineState {
   stars: number;
   streak: number;
   bestStreak: number;
+  streakShields?: number;
+  reviewPlates?: number[];
   answeredCount: number;
   correctCount: number;
   routesCompleted: number;
@@ -252,6 +283,59 @@ function buildNeighborGraph(): Map<number, number[]> {
   return out;
 }
 
+function buildCentroidMap(): Map<number, { x: number; y: number }> {
+  const map = new Map<number, { x: number; y: number }>();
+  const rawMap = (rawNeighbors as { provinces: Record<string, RawNeighborRecord> }).provinces ?? {};
+  for (const rec of Object.values(rawMap)) {
+    const p = Number(rec.plate);
+    if (typeof rec.x === 'number' && typeof rec.y === 'number') {
+      map.set(p, { x: rec.x, y: rec.y });
+    }
+  }
+  return map;
+}
+
+function buildClimateZoneMap(): Map<RegionId, RawClimateZone> {
+  const map = new Map<RegionId, RawClimateZone>();
+  const rawZones =
+    (rawPhysicalLayers as { climate_zones?: RawClimateZone[] }).climate_zones ?? [];
+  for (const z of rawZones) {
+    map.set(normalizeRegionId(z.region_id), z);
+  }
+  return map;
+}
+
+function computeCompassDirection(
+  from: { x: number; y: number },
+  to: { x: number; y: number }
+): { direction: string; emoji: string; dx: number; dy: number } {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
+  if (angleDeg >= -22.5 && angleDeg < 22.5) {
+    return { direction: 'Doğu', emoji: '➡️', dx, dy };
+  }
+  if (angleDeg >= 22.5 && angleDeg < 67.5) {
+    return { direction: 'Güneydoğu', emoji: '↘️', dx, dy };
+  }
+  if (angleDeg >= 67.5 && angleDeg < 112.5) {
+    return { direction: 'Güney', emoji: '⬇️', dx, dy };
+  }
+  if (angleDeg >= 112.5 && angleDeg < 157.5) {
+    return { direction: 'Güneybatı', emoji: '↙️', dx, dy };
+  }
+  if (angleDeg >= 157.5 || angleDeg < -157.5) {
+    return { direction: 'Batı', emoji: '⬅️', dx, dy };
+  }
+  if (angleDeg >= -157.5 && angleDeg < -112.5) {
+    return { direction: 'Kuzeybatı', emoji: '↖️', dx, dy };
+  }
+  if (angleDeg >= -112.5 && angleDeg < -67.5) {
+    return { direction: 'Kuzey', emoji: '⬆️', dx, dy };
+  }
+  return { direction: 'Kuzeydoğu', emoji: '↗️', dx, dy };
+}
+
 function updateBktMastery(prior: number, isCorrect: boolean): number {
   const pL = Math.min(Math.max(prior, 0.001), 0.999);
   let num: number;
@@ -349,12 +433,16 @@ class LocalOfflineEngine {
   private readonly provinces: ProvinceRecord[];
   private readonly byPlate: Map<number, ProvinceRecord>;
   private readonly neighbors: Map<number, number[]>;
+  private readonly centroids: Map<number, { x: number; y: number }>;
+  private readonly climateZones: Map<RegionId, RawClimateZone>;
 
   private nickname = 'Minik Kaşif';
   private classroomCode: string | null = null;
   private stars = 0;
   private streak = 0;
   private bestStreak = 0;
+  private streakShields = 1;
+  private reviewPlates: Set<number> = new Set();
   private answeredCount = 0;
   private correctCount = 0;
   private routesCompleted = 0;
@@ -369,10 +457,14 @@ class LocalOfflineEngine {
   private dailyRewardedIds: Set<string> = new Set();
 
   private recentPlates: number[] = [];
+  private recentHuntPlates: number[] = [];
   private questionCounter = 0;
   private routeCounter = 0;
+  private huntCounter = 0;
   private activeQuestions: Map<string, StoredQuestion> = new Map();
   private activeRoutes: Map<string, StoredRoute> = new Map();
+  private activeHunts: Map<string, StoredMapHunt> = new Map();
+  private owlCache: Map<string, AskOwlResponse> = new Map();
   private telemetryEvents: TelemetryEvent[] = [];
   private totalCalls = 0;
   private totalLatencyMs = 0;
@@ -404,6 +496,8 @@ class LocalOfflineEngine {
     this.provinces = normalizeProvinces();
     this.byPlate = new Map(this.provinces.map((p) => [p.plate, p]));
     this.neighbors = buildNeighborGraph();
+    this.centroids = buildCentroidMap();
+    this.climateZones = buildClimateZoneMap();
     this.regionMastery = this.initialRegionMap(BKT.pInit);
     this.regionCorrectCounts = this.initialRegionMap(0);
     this.regionStats = this.initialRegionStats();
@@ -500,6 +594,8 @@ class LocalOfflineEngine {
         stars: this.stars,
         streak: this.streak,
         bestStreak: this.bestStreak,
+        streakShields: this.streakShields,
+        reviewPlates: Array.from(this.reviewPlates),
         answeredCount: this.answeredCount,
         correctCount: this.correctCount,
         routesCompleted: this.routesCompleted,
@@ -534,6 +630,13 @@ class LocalOfflineEngine {
       this.stars = Number(parsed.stars ?? 0);
       this.streak = Number(parsed.streak ?? 0);
       this.bestStreak = Number(parsed.bestStreak ?? 0);
+      this.streakShields =
+        typeof parsed.streakShields === 'number'
+          ? Math.max(0, Math.min(3, parsed.streakShields))
+          : 1;
+      if (Array.isArray(parsed.reviewPlates)) {
+        this.reviewPlates = new Set(parsed.reviewPlates.map(Number));
+      }
       this.answeredCount = Number(parsed.answeredCount ?? 0);
       this.correctCount = Number(parsed.correctCount ?? 0);
       this.routesCompleted = Number(parsed.routesCompleted ?? 0);
@@ -838,6 +941,8 @@ class LocalOfflineEngine {
       stars: this.stars,
       streak: this.streak,
       best_streak: this.bestStreak,
+      streak_shields: this.streakShields,
+      review_plates: Array.from(this.reviewPlates),
       explorer_rank: computeRank(this.stars),
       explored_plates: Array.from(this.exploredPlates),
       answered_count: this.answeredCount,
@@ -857,6 +962,8 @@ class LocalOfflineEngine {
     this.stars = 0;
     this.streak = 0;
     this.bestStreak = 0;
+    this.streakShields = 1;
+    this.reviewPlates.clear();
     this.answeredCount = 0;
     this.correctCount = 0;
     this.routesCompleted = 0;
@@ -869,8 +976,11 @@ class LocalOfflineEngine {
     this.dailyCounts = { explore: 0, correctQuiz: 0, routes: 0 };
     this.dailyRewardedIds.clear();
     this.recentPlates = [];
+    this.recentHuntPlates = [];
     this.activeQuestions.clear();
     this.activeRoutes.clear();
+    this.activeHunts.clear();
+    this.owlCache.clear();
     this.telemetryEvents = [];
     this.totalCalls = 0;
     this.totalLatencyMs = 0;
@@ -1213,10 +1323,15 @@ class LocalOfflineEngine {
     this.provinceStats.set(province.plate, pStat);
 
     let starsEarned = 0;
+    let shieldUsed = false;
     if (isCorrect) {
       this.correctCount += 1;
       this.streak += 1;
       this.bestStreak = Math.max(this.bestStreak, this.streak);
+      this.reviewPlates.delete(province.plate);
+      if (this.streak > 0 && this.streak % 5 === 0 && this.streakShields < 3) {
+        this.streakShields += 1;
+      }
       this.regionCorrectCounts[province.region_id] =
         (this.regionCorrectCounts[province.region_id] ?? 0) + 1;
       starsEarned = this.streak >= 3 ? 15 : 10;
@@ -1227,7 +1342,17 @@ class LocalOfflineEngine {
       this.dailyCounts.correctQuiz += 1;
       starsEarned += this.awardCompletedDailyQuests();
     } else {
-      this.streak = 0;
+      this.reviewPlates.add(province.plate);
+      if (this.reviewPlates.size > 12) {
+        const oldest = this.reviewPlates.values().next().value;
+        if (oldest !== undefined) this.reviewPlates.delete(oldest);
+      }
+      if (this.streak > 0 && this.streakShields > 0) {
+        this.streakShields -= 1;
+        shieldUsed = true;
+      } else {
+        this.streak = 0;
+      }
       starsEarned = 2;
       this.stars += starsEarned;
     }
@@ -1296,7 +1421,357 @@ class LocalOfflineEngine {
       source_citations: answerCitations,
       grounding_score: 1.0,
       prompt_version: question.prompt_version,
+      shield_used: shieldUsed,
     };
+  }
+
+  // ==================== v1.1.0: HARİTADA BUL (MAP HUNT) ====================
+
+  startMapHunt(regionId?: RegionId | null, studentId = 'default'): MapHuntState {
+    const candidates = regionId
+      ? this.provinces.filter((p) => p.region_id === regionId)
+      : this.provinces;
+    const pool = candidates.length > 0 ? candidates : this.provinces;
+    const recentSet = new Set(this.recentHuntPlates.slice(-8));
+    const freshPool = pool.filter((p) => !recentSet.has(p.plate));
+    const pickFrom = freshPool.length > 0 ? freshPool : pool;
+
+    // Prefer Tier 1-2 or unexplored provinces for enjoyable ZPD pacing
+    const weighted = [...pickFrom].sort((a, b) => {
+      const scoreA =
+        (this.exploredPlates.has(a.plate) ? 0 : 1.2) +
+        (a.difficulty_tier <= 2 ? 0.6 : 0) +
+        Math.random() * 1.4;
+      const scoreB =
+        (this.exploredPlates.has(b.plate) ? 0 : 1.2) +
+        (b.difficulty_tier <= 2 ? 0.6 : 0) +
+        Math.random() * 1.4;
+      return scoreB - scoreA;
+    });
+
+    const target = weighted[0] ?? this.provinces[0];
+    this.recentHuntPlates.push(target.plate);
+    if (this.recentHuntPlates.length > 16) this.recentHuntPlates.shift();
+
+    this.huntCounter += 1;
+    const huntId = `local-mh-${Date.now()}-${this.huntCounter}`;
+    const clue =
+      target.short_intro ||
+      target.hints[0] ||
+      target.geographical[0] ||
+      `${target.name} ilimizi haritada bul ve tıkla!`;
+
+    const stored: StoredMapHunt = {
+      huntId,
+      targetPlate: target.plate,
+      clue,
+      maxAttempts: 4,
+      guesses: [],
+      found: false,
+      completed: false,
+      starsEarned: 0,
+    };
+    this.activeHunts.set(huntId, stored);
+    this.recordTelemetry('map_hunt_start', target.region_id);
+
+    return {
+      hunt_id: huntId,
+      student_id: studentId,
+      target_plate: target.plate,
+      target_name: target.name,
+      region_id: target.region_id,
+      region_name: target.region_name,
+      clue,
+      meb_outcome: target.meb_outcomes[0] || 'MEB-2018-SB.4.3.1',
+      max_attempts: stored.maxAttempts,
+      attempts_used: 0,
+      guesses: [],
+      found: false,
+      completed: false,
+      stars_earned: 0,
+      feedback_message: `Haritada ${target.name} ilini bul ve tıkla! 4 deneme hakkın var.`,
+      newly_unlocked_badges: [],
+    };
+  }
+
+  submitMapHuntGuess(
+    huntId: string,
+    clickedPlate: number,
+    studentId = 'default'
+  ): MapHuntGuessResponse {
+    this.ensureCurrentDay();
+    const stored = this.activeHunts.get(huntId);
+    if (!stored) {
+      throw new Error('Aktif il avı bulunamadı.');
+    }
+    const targetProv = this.byPlate.get(stored.targetPlate)!;
+    const clickedProv = this.byPlate.get(clickedPlate) ?? targetProv;
+
+    if (stored.completed) {
+      const lastGuess = stored.guesses[stored.guesses.length - 1] ?? {
+        plate: clickedProv.plate,
+        province_name: clickedProv.name,
+        distance_hops: 0,
+        warmth: 'exact' as MapHuntWarmth,
+        direction: 'Tam İsabet',
+        direction_emoji: '🎯',
+        feedback: 'Bu il avı zaten tamamlandı!',
+      };
+      return {
+        hunt: this.serializeMapHunt(stored, studentId, 'Yeni bir il avı başlatabilirsin!', []),
+        guess: lastGuess,
+        found: stored.found,
+        completed: true,
+        stars_earned: stored.starsEarned,
+        newly_unlocked_badges: [],
+        profile: this.getProfile(studentId),
+      };
+    }
+
+    const prevUnlocked = this.getAllUnlockedTitles();
+    const isExact = clickedPlate === stored.targetPlate;
+    const path = this.findShortestPath(clickedPlate, stored.targetPlate);
+    const hops = isExact ? 0 : Math.max(1, path.length - 1);
+
+    const fromPt = this.centroids.get(clickedPlate) ?? { x: 500, y: 340 };
+    const toPt = this.centroids.get(stored.targetPlate) ?? { x: 500, y: 340 };
+    const compass = isExact
+      ? { direction: 'Tam İsabet', emoji: '🎯', dx: 0, dy: 0 }
+      : computeCompassDirection(fromPt, toPt);
+
+    let warmth: MapHuntWarmth;
+    let feedback: string;
+    if (isExact) {
+      warmth = 'exact';
+      feedback = `🎯 TAM İSABET! ${targetProv.name} (${targetProv.plate_code}) ilini haritada buldun!`;
+    } else if (hops <= 1) {
+      warmth = 'very_hot';
+      feedback = `🔥 ÇOK SICAK! ${clickedProv.name} hemen komşusu! ${compass.direction} yönüne bak!`;
+    } else if (hops <= 3) {
+      warmth = 'warm';
+      feedback = `🌤️ ILIK! ${clickedProv.name} yaklaştın — ${compass.direction} yönünde ${hops} il ileride!`;
+    } else {
+      warmth = 'cool';
+      feedback = `❄️ SOĞUK! ${clickedProv.name} biraz uzak kaldı — pusulayı takip edip ${compass.direction} yönüne git!`;
+    }
+
+    const guess: MapHuntGuess = {
+      plate: clickedProv.plate,
+      province_name: clickedProv.name,
+      distance_hops: hops,
+      warmth,
+      direction: compass.direction,
+      direction_emoji: compass.emoji,
+      dx: compass.dx,
+      dy: compass.dy,
+      feedback,
+    };
+    stored.guesses.push(guess);
+
+    let newlyUnlocked: string[] = [];
+    let feedbackMessage = feedback;
+
+    if (isExact) {
+      stored.found = true;
+      stored.completed = true;
+      const attemptNo = stored.guesses.length;
+      let earned = attemptNo === 1 ? 35 : attemptNo === 2 ? 25 : attemptNo === 3 ? 20 : 15;
+      this.stars += earned;
+      this.streak += 1;
+      this.bestStreak = Math.max(this.bestStreak, this.streak);
+      if (this.streak > 0 && this.streak % 5 === 0 && this.streakShields < 3) {
+        this.streakShields += 1;
+      }
+      this.answeredCount += 1;
+      this.correctCount += 1;
+      this.reviewPlates.delete(targetProv.plate);
+      this.exploredPlates.add(targetProv.plate);
+      this.regionCorrectCounts[targetProv.region_id] =
+        (this.regionCorrectCounts[targetProv.region_id] ?? 0) + 1;
+      this.regionMastery[targetProv.region_id] = updateBktMastery(
+        this.regionMastery[targetProv.region_id] ?? BKT.pInit,
+        true
+      );
+      this.dailyCounts.correctQuiz += 1;
+      earned += this.awardCompletedDailyQuests();
+      stored.starsEarned = earned;
+      this.persistToStorage();
+
+      const nowUnlocked = this.getAllUnlockedTitles();
+      newlyUnlocked = Array.from(nowUnlocked).filter((b) => !prevUnlocked.has(b));
+      feedbackMessage = `🎯 TAM İSABET! ${targetProv.name} ilini ${attemptNo}. denemede buldun ve +${earned} Yıldız kazandın!`;
+      this.recordTelemetry('map_hunt_win', targetProv.region_id);
+    } else if (stored.guesses.length >= stored.maxAttempts) {
+      stored.completed = true;
+      stored.found = false;
+      const earned = 5;
+      this.stars += earned;
+      this.answeredCount += 1;
+      this.reviewPlates.add(targetProv.plate);
+      stored.starsEarned = earned;
+      this.persistToStorage();
+      feedbackMessage = `Güzel deneme kaşif! ${targetProv.name} (${targetProv.region_name}) haritada altın ışıkla gösterildi (+${earned} çaba yıldızı).`;
+      this.recordTelemetry('map_hunt_complete', targetProv.region_id);
+    } else {
+      this.recordTelemetry('map_hunt_guess', targetProv.region_id);
+    }
+
+    const hunt = this.serializeMapHunt(stored, studentId, feedbackMessage, newlyUnlocked);
+    return {
+      hunt,
+      guess,
+      found: stored.found,
+      completed: stored.completed,
+      stars_earned: stored.starsEarned,
+      newly_unlocked_badges: newlyUnlocked,
+      profile: hunt.profile,
+    };
+  }
+
+  private serializeMapHunt(
+    stored: StoredMapHunt,
+    studentId: string,
+    feedbackMessage: string,
+    newlyUnlockedBadges: string[]
+  ): MapHuntState {
+    const targetProv = this.byPlate.get(stored.targetPlate)!;
+    return {
+      hunt_id: stored.huntId,
+      student_id: studentId,
+      target_plate: targetProv.plate,
+      target_name: targetProv.name,
+      region_id: targetProv.region_id,
+      region_name: targetProv.region_name,
+      clue: stored.clue,
+      meb_outcome: targetProv.meb_outcomes[0] || 'MEB-2018-SB.4.3.1',
+      max_attempts: stored.maxAttempts,
+      attempts_used: stored.guesses.length,
+      guesses: [...stored.guesses],
+      found: stored.found,
+      completed: stored.completed,
+      stars_earned: stored.starsEarned,
+      feedback_message: feedbackMessage,
+      newly_unlocked_badges: newlyUnlockedBadges,
+      profile: stored.completed ? this.getProfile(studentId) : undefined,
+    };
+  }
+
+  // ==================== v1.1.0: KAŞİF BAYKUŞ'A SOR (BOUNDED CURIOSITY CHIPS) ====================
+
+  askOwl(plate: number, topic: AskOwlTopic): AskOwlResponse {
+    const province = this.byPlate.get(plate) ?? this.provinces[0];
+    const cacheKey = `owl:${province.plate}:${topic}`;
+    const promptVersion = this.resolvePromptVersion();
+
+    const cached = this.owlCache.get(cacheKey);
+    if (cached) {
+      this.cacheHits += 1;
+      this.estimatedTokensSaved += 160;
+      const fastLatency = Number((0.5 + Math.random() * 0.8).toFixed(2));
+      this.recordTelemetry(`ask_owl:${topic}`, province.region_id, {
+        promptVersion,
+        latencyMs: fastLatency,
+        cacheHit: true,
+        groundingScore: 1.0,
+        sourceCitations: cached.source_citations,
+      });
+      return { ...cached, cache_hit: true, latency_ms: fastLatency };
+    }
+
+    const TOPIC_LABELS: Record<AskOwlTopic, string> = {
+      food: '🍽️ Ne yenir?',
+      neighbors: '🧭 Komşuları kimler?',
+      climate: '🌦️ İklimi nasıl?',
+      riddle: '🧩 Bilmece sor!',
+    };
+
+    let answerText = '';
+    let followUpHint: string | null = null;
+    let mebOutcome = province.meb_outcomes[0] || 'MEB-2018-SB.4.2.2';
+    let citations: string[] = [`plate_${province.plate}_regional_1`];
+
+    if (topic === 'food') {
+      const regFacts = province.regional.slice(0, 2);
+      if (regFacts.length >= 2) {
+        answerText = `${province.name} mutfağı ve yöresel kültürü çok zengindir! ${regFacts[0]} Ayrıca ${regFacts[1]}`;
+      } else if (regFacts.length === 1) {
+        answerText = `${province.name} deyince akla hemen şu meşhur yöresel tat ve kültür gelir: ${regFacts[0]} ${province.fun_fact || ''}`.trim();
+      } else {
+        answerText = `${province.name} (${province.region_name}), kendine özgü yöresel tatları ve sıcak misafirperverliğiyle tanınır! ${province.fun_fact || ''}`.trim();
+      }
+      citations = [`plate_${province.plate}_regional_1`, `plate_${province.plate}_fun_fact`];
+      mebOutcome = 'MEB-2018-SB.4.2.2';
+    } else if (topic === 'neighbors') {
+      const neighborPlates = this.getNeighbors(province.plate);
+      const neighborNames = neighborPlates
+        .map((np) => this.byPlate.get(np)?.name)
+        .filter((n): n is string => Boolean(n));
+      if (neighborNames.length > 0) {
+        const listStr =
+          neighborNames.length === 1
+            ? neighborNames[0]
+            : `${neighborNames.slice(0, -1).join(', ')} ve ${neighborNames[neighborNames.length - 1]}`;
+        answerText = `${province.name} (${province.plate_code}) ilimizin tam ${neighborNames.length} sınır komşusu var: ${listStr}! Haritada Komşu Rotası modunda bu sınırlardan geçebilirsin.`;
+      } else {
+        answerText = `${province.name} eşsiz konumuyla Türkiye haritasında kolayca seçilen illerimizdendir!`;
+      }
+      citations = [`plate_${province.plate}_neighbors`];
+      mebOutcome = 'MEB-2018-SB.4.3.1';
+    } else if (topic === 'climate') {
+      const zone = this.climateZones.get(province.region_id);
+      if (zone) {
+        const cropStr = zone.crops.slice(0, 4).join(', ');
+        answerText = `${province.name}, ${zone.region_name} etkisi altındadır (${zone.emoji} ${zone.climate_summary}). Bu iklim sayesinde bölgede özellikle ${cropStr} gibi ürünler yetişir!`;
+        followUpHint = zone.fact;
+      } else {
+        answerText = `${province.name}, ${province.region_name} iklim özelliklerini taşır. ${province.geographical[0] || ''}`.trim();
+      }
+      citations = [`climate_${province.region_id}`, `plate_${province.plate}_geographical_1`];
+      mebOutcome = 'MEB-2018-SB.4.3.5';
+    } else {
+      // Riddle: hide province name in answer_text, reveal in follow_up_hint!
+      const rawClue =
+        province.historical[0] ||
+        province.geographical[0] ||
+        province.regional[0] ||
+        province.fun_fact;
+      const sanitizedClue = rawClue
+        .replace(new RegExp(province.name, 'gi'), 'bu şehrimiz')
+        .replace(new RegExp(province.plate_code, 'g'), '??');
+      answerText = `🦉 Bil bakalım ben hangi ilim? ${province.region_name} sınırlarında yaşarım. İpucum şu: ${sanitizedClue} Sence adım ne?`;
+      followUpHint = `🎉 Cevap: ${province.name} (${province.plate_code})! ${province.fun_fact || province.short_intro}`;
+      citations = [`plate_${province.plate}_historical_1`, `plate_${province.plate}_hint_1`];
+      mebOutcome = 'MEB-2018-SB.4.3.1';
+    }
+
+    this.cacheMisses += 1;
+    this.tokensUsedToday += 160;
+    const latencyMs = this.recordTelemetry(`ask_owl:${topic}`, province.region_id, {
+      promptVersion,
+      cacheHit: false,
+      groundingScore: 1.0,
+      sourceCitations: citations,
+    });
+
+    const response: AskOwlResponse = {
+      plate: province.plate,
+      province_name: province.name,
+      topic,
+      topic_label: TOPIC_LABELS[topic],
+      answer_text: answerText,
+      follow_up_hint: followUpHint,
+      meb_outcome: mebOutcome,
+      source_citations: citations,
+      grounding_score: 1.0,
+      provider: 'deterministic',
+      prompt_version: promptVersion,
+      cache_hit: false,
+      guardrail_passed: true,
+      latency_ms: latencyMs,
+    };
+
+    this.owlCache.set(cacheKey, response);
+    return response;
   }
 
   getHint(questionId: string, tier: 1 | 2 | 3): HintResponse {

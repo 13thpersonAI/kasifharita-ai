@@ -13,11 +13,13 @@ export type QuizMode =
   | 'select_false_feature'
   | 'adaptive_mix';
 
-export type GameMode = 'explore' | QuizMode | 'neighbor_route';
+export type GameMode = 'explore' | QuizMode | 'map_hunt' | 'neighbor_route';
 export type OptionId = 'A' | 'B' | 'C' | 'D';
 export type RouteDifficulty = 'easy' | 'medium' | 'hard';
 export type PromptABMode = 'ab_test' | 'v1' | 'v2';
 export type MapLayerMode = 'political' | 'physical' | 'climate';
+export type MapHuntWarmth = 'exact' | 'very_hot' | 'warm' | 'cool';
+export type AskOwlTopic = 'food' | 'neighbors' | 'climate' | 'riddle';
 
 export interface AccessibilitySettings {
   dyslexiaMode: boolean;
@@ -339,6 +341,8 @@ export interface StudentProfile {
   stars: number;
   streak: number;
   best_streak: number;
+  streak_shields: number;
+  review_plates: number[];
   explorer_rank: string;
   explored_plates: number[];
   answered_count: number;
@@ -466,6 +470,68 @@ export interface AnswerResult {
   source_citations?: string[];
   grounding_score?: number;
   prompt_version?: string;
+  shield_used?: boolean;
+}
+
+// ==================== v1.1.0: HARİTADA BUL (MAP HUNT) & KAŞİF BAYKUŞ'A SOR ====================
+
+export interface MapHuntGuess {
+  plate: number;
+  province_name: string;
+  distance_hops: number;
+  warmth: MapHuntWarmth;
+  direction: string;
+  direction_emoji: string;
+  dx?: number;
+  dy?: number;
+  feedback: string;
+}
+
+export interface MapHuntState {
+  hunt_id: string;
+  student_id?: string;
+  target_plate: number;
+  target_name: string;
+  region_id: RegionId;
+  region_name: string;
+  clue: string;
+  meb_outcome: string;
+  max_attempts: number;
+  attempts_used: number;
+  guesses: MapHuntGuess[];
+  found: boolean;
+  completed: boolean;
+  stars_earned: number;
+  feedback_message: string;
+  newly_unlocked_badges?: string[];
+  profile?: StudentProfile;
+}
+
+export interface MapHuntGuessResponse {
+  hunt: MapHuntState;
+  guess: MapHuntGuess;
+  found: boolean;
+  completed: boolean;
+  stars_earned: number;
+  newly_unlocked_badges: string[];
+  profile?: StudentProfile;
+}
+
+export interface AskOwlResponse {
+  plate: number;
+  province_name: string;
+  topic: AskOwlTopic;
+  topic_label: string;
+  answer_text: string;
+  follow_up_hint?: string | null;
+  meb_outcome: string;
+  source_citations: string[];
+  grounding_score: number;
+  provider: string;
+  prompt_version: string;
+  cache_hit: boolean;
+  guardrail_passed: boolean;
+  latency_ms: number;
 }
 
 export type AnswerFeedback = AnswerResult;
@@ -703,6 +769,13 @@ export const MODE_CONFIG: {
     shortLabel: 'İl Bul',
     description: 'Haritada parlayan ilin adını tahmin et!',
     accent: '#F59E0B',
+  },
+  {
+    id: 'map_hunt',
+    label: '🎯 Haritada Bul',
+    shortLabel: 'Haritada Bul',
+    description: 'Hedef ili haritada ara, sıcak-soğuk radar ve pusula ile tam isabet yakala!',
+    accent: '#EC4899',
   },
   {
     id: 'select_true_feature',
