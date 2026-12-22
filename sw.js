@@ -1,89 +1,79 @@
-// KaşifHarita AI v1.0.0 — Progressive Web App Service Worker (Root & Subpath Safe)
-const CACHE_NAME = 'kasifharita-ai-v1.0.0';
-const APP_SHELL_URLS = [
-  './',
-  './index.html',
-  './manifest.webmanifest',
-  './icons/icon-192.svg',
-  './icons/icon-512.svg',
-];
+// KaşifHarita AI — Lightweight PWA Service Worker (v1.3.0)
+// Caches app shell static assets only; never intercepts or caches live /api/ requests.
+
+const CACHE_NAME = 'kasifharita-ai-v1.3.0';
+const APP_SHELL_URLS = ['./', './index.html', './manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
       .then((cache) => cache.addAll(APP_SHELL_URLS))
-      .catch(() => {
-        // Ignore individual precache failures so install still succeeds
-      })
+      .then(() => self.skipWaiting())
+      .catch(() => self.skipWaiting())
   );
-  self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys
-          .filter((key) => key !== CACHE_NAME)
-          .map((oldKey) => caches.delete(oldKey))
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((key) => key.startsWith('kasifharita-ai-') && key !== CACHE_NAME)
+            .map((oldKey) => caches.delete(oldKey))
+        )
       )
-    )
+      .then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
 self.addEventListener('fetch', (event) => {
-  const request = event.request;
-
-  // Skip non-GET requests and non-http(s) schemes (e.g. chrome-extension://)
+  const { request } = event;
   if (request.method !== 'GET') return;
-  let url;
-  try {
-    url = new URL(request.url);
-  } catch {
+
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
+  // Never intercept or cache live API routes (offline fallback is handled cleanly by api.ts)
+  if (url.pathname.startsWith('/api/') || url.pathname === '/metrics') {
     return;
   }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
 
-  // Network-first strategy for API calls (graceful offline fallback handled by client)
-  if (url.pathname.startsWith('/api/')) {
+  // Navigation requests: network-first with cached index.html fallback
+  if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)
         .then((response) => {
           if (response && response.ok) {
             const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
+            caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy)).catch(() => {});
           }
           return response;
         })
-        .catch(() => caches.match(request))
+        .catch(async () => {
+          const cached = (await caches.match('./index.html')) || (await caches.match('./'));
+          return cached || new Response('Çevrimdışı', { status: 503, statusText: 'Offline' });
+        })
     );
     return;
   }
 
-  // Only cache same-origin static assets with stale-while-revalidate
-  if (url.origin !== self.location.origin) return;
-
+  // Static assets: stale-while-revalidate with guaranteed Response fallback
   event.respondWith(
-    caches.open(CACHE_NAME).then((cache) =>
-      cache.match(request).then((cachedResponse) => {
-        const networkFetch = fetch(request)
-          .then((networkResponse) => {
-            if (networkResponse && networkResponse.ok && networkResponse.type === 'basic') {
-              cache.put(request, networkResponse.clone()).catch(() => {});
-            }
-            return networkResponse;
-          })
-          .catch(() => {
-            if (request.mode === 'navigate') {
-              return cache.match('./index.html');
-            }
-            return cachedResponse;
-          });
+    caches.match(request).then((cached) => {
+      const networkFetch = fetch(request)
+        .then((response) => {
+          if (response && response.ok && response.type === 'basic') {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
+          }
+          return response;
+        })
+        .catch(() => cached || new Response('', { status: 504, statusText: 'Offline' }));
 
-        return cachedResponse || networkFetch;
-      })
-    )
+      return cached || networkFetch;
+    })
   );
 });
