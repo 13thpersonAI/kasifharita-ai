@@ -891,8 +891,12 @@ class AskOwlResponse(BaseModel):
     latency_ms: float = 0.0
 
 
+TtsVoiceId = Literal["ahmet", "defne", "emel"]
+
+
 class TtsRequest(BaseModel):
     """Request payload for POST /api/v1/ai/tts (Turkish neural speech synthesis)."""
 
-    text: str = Field(..., min_length=1, max_length=900)
+    text: str = Field(..., min_length=1, max_length=2500)
     rate: float = Field(default=1.0, ge=0.5, le=1.5)
+    voice: TtsVoiceId = Field(default="ahmet")

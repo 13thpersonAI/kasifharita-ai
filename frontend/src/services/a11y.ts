@@ -2,6 +2,7 @@ import {
   type AccessibilitySettings,
   REGION_MAP,
   type RegionId,
+  type TtsVoiceId,
 } from '../types/game';
 
 export const A11Y_STORAGE_KEY = 'kasifharita_a11y_v4';
@@ -11,6 +12,7 @@ export const DEFAULT_A11Y_SETTINGS: AccessibilitySettings = {
   colorblindMode: false,
   ttsAutoRead: false,
   ttsRate: 1.0,
+  ttsVoice: 'ahmet',
 };
 
 export interface RegionColorPalette {
@@ -129,11 +131,16 @@ export function loadA11ySettings(): AccessibilitySettings {
     const raw = window.localStorage.getItem(A11Y_STORAGE_KEY);
     if (!raw) return { ...DEFAULT_A11Y_SETTINGS };
     const parsed = JSON.parse(raw) as Partial<AccessibilitySettings>;
+    const validVoice: TtsVoiceId =
+      parsed.ttsVoice === 'defne' || parsed.ttsVoice === 'emel' || parsed.ttsVoice === 'ahmet'
+        ? parsed.ttsVoice
+        : 'ahmet';
     return {
       dyslexiaMode: Boolean(parsed.dyslexiaMode),
       colorblindMode: Boolean(parsed.colorblindMode),
       ttsAutoRead: Boolean(parsed.ttsAutoRead),
       ttsRate: parsed.ttsRate === 0.85 ? 0.85 : 1.0,
+      ttsVoice: validVoice,
     };
   } catch {
     return { ...DEFAULT_A11Y_SETTINGS };

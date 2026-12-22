@@ -10,13 +10,26 @@ import {
 import { UniversalAccessibilityIcon } from './UniversalAccessibilityIcon';
 import { OKABE_ITO_REGION_PALETTE } from '../services/a11y';
 import {
-  isCurrentlySpeaking,
+  getTtsPhase,
   isTtsSupported,
+  setDefaultTtsVoice,
   speakTurkish,
   stopSpeaking,
-  subscribeTtsState,
+  subscribeTtsPhase,
+  type TtsPhase,
 } from '../services/tts';
-import { type AccessibilitySettings, REGIONS } from '../types/game';
+import { type AccessibilitySettings, REGIONS, type TtsVoiceId } from '../types/game';
+
+const VOICE_OPTIONS: {
+  id: TtsVoiceId;
+  emoji: string;
+  label: string;
+  desc: string;
+}[] = [
+  { id: 'ahmet', emoji: '🎙️', label: 'Ahmet', desc: 'Doğal Belgesel' },
+  { id: 'defne', emoji: '✨', label: 'Defne', desc: 'Sıcak Hikâyeci' },
+  { id: 'emel', emoji: '👩‍🏫', label: 'Emel', desc: 'Net Öğretmen' },
+];
 
 interface AccessibilityMenuProps {
   open: boolean;
@@ -31,11 +44,12 @@ export const AccessibilityMenu: React.FC<AccessibilityMenuProps> = ({
   settings,
   onChange,
 }) => {
-  const [speaking, setSpeaking] = useState<boolean>(() => isCurrentlySpeaking());
+  const [ttsPhase, setTtsPhase] = useState<TtsPhase>(() => getTtsPhase());
+  const speaking = ttsPhase !== 'idle';
   const ttsAvailable = isTtsSupported();
 
   useEffect(() => {
-    const unsub = subscribeTtsState(setSpeaking);
+    const unsub = subscribeTtsPhase(setTtsPhase);
     return unsub;
   }, []);
 
@@ -67,14 +81,22 @@ export const AccessibilityMenu: React.FC<AccessibilityMenuProps> = ({
     });
   };
 
+  const handleSetVoice = (voice: TtsVoiceId) => {
+    setDefaultTtsVoice(voice);
+    onChange({
+      ...settings,
+      ttsVoice: voice,
+    });
+  };
+
   const handleTestVoice = () => {
     if (speaking) {
       stopSpeaking();
       return;
     }
     speakTurkish(
-      'Merhaba Minik Kaşif! Ben Kaşif Baykuş. Türkiye haritasını birlikte keşfetmeye hazır mısın?',
-      { rate: settings.ttsRate }
+      'Burası Türkiye haritası! Merhaba minik kaşif, ben Kaşif Baykuş. İllerimizin doğal güzelliklerini, tarihî eserlerini ve yöresel lezzetlerini birlikte keşfetmeye hazır mısın?',
+      { rate: settings.ttsRate, voice: settings.ttsVoice }
     );
   };
 
@@ -265,6 +287,43 @@ export const AccessibilityMenu: React.FC<AccessibilityMenuProps> = ({
             </div>
           </div>
 
+          {/* Voice Selector */}
+          <div className="bg-slate-50 rounded-xl p-2.5 border border-slate-200/80 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-black text-slate-700">Anlatıcı Sesi</span>
+              <span className="text-[11px] font-bold text-slate-500">Doğal Türkçe Neural Ses</span>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {VOICE_OPTIONS.map((v) => {
+                const active = settings.ttsVoice === v.id;
+                return (
+                  <button
+                    key={v.id}
+                    type="button"
+                    onClick={() => handleSetVoice(v.id)}
+                    className={`px-2.5 py-2 rounded-xl text-left border-2 transition-all cursor-pointer ${
+                      active
+                        ? 'bg-emerald-600 text-white border-emerald-700 shadow-xs'
+                        : 'bg-white text-slate-700 border-slate-200 hover:border-emerald-300'
+                    }`}
+                  >
+                    <div className="text-xs font-black flex items-center gap-1">
+                      <span aria-hidden="true">{v.emoji}</span>
+                      <span>{v.label}</span>
+                    </div>
+                    <div
+                      className={`text-[10px] font-bold mt-0.5 ${
+                        active ? 'text-emerald-100' : 'text-slate-500'
+                      }`}
+                    >
+                      {v.desc}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Speed Selector */}
           <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 rounded-xl p-2.5 border border-slate-200/80">
             <span className="text-xs font-black text-slate-700">Konuşma Hızı</span>
@@ -339,7 +398,7 @@ export const AccessibilityMenu: React.FC<AccessibilityMenuProps> = ({
               {speaking ? (
                 <>
                   <Square className="w-3.5 h-3.5 fill-white" />
-                  <span>Sustur (Konuşuyor...)</span>
+                  <span>{ttsPhase === 'loading' ? 'Ses hazırlanıyor...' : 'Sustur (Konuşuyor...)'}</span>
                 </>
               ) : (
                 <>

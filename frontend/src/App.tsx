@@ -50,7 +50,7 @@ import {
 } from './services/api';
 import { localEngine } from './services/localEngine';
 import { sound } from './services/sound';
-import { stopSpeaking } from './services/tts';
+import { setDefaultTtsVoice, stopSpeaking } from './services/tts';
 import {
   type AccessibilitySettings,
   type AnswerResult,
@@ -187,10 +187,11 @@ export const App: React.FC = () => {
     getLocalPhysicalLayers()
   );
 
-  // Sync Dyslexia / Colorblind attributes to <html> and persist settings
+  // Sync Dyslexia / Colorblind attributes to <html>, persist settings, and keep TTS voice synced
   useEffect(() => {
     applyA11yToDocument(a11y);
     saveA11ySettings(a11y);
+    setDefaultTtsVoice(a11y.ttsVoice);
   }, [a11y]);
 
   const provinceByPlate = useMemo(
@@ -943,6 +944,7 @@ export const App: React.FC = () => {
                 lastExploreBonus={lastExploreBonus}
                 exploredCount={profile.explored_plates.length}
                 a11y={a11y}
+                onSelectProvince={(plate) => void handleProvinceClick(plate)}
                 onStartQuizForProvince={handleStartQuizForProvince}
                 onRandomExplore={handleRandomExplore}
                 onStoryGenerated={refreshAiOpsAll}

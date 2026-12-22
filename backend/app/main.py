@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import threading
 import time
 import uuid
@@ -531,16 +532,43 @@ def create_app(
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
-    tts_cache: OrderedDict[tuple[str, str], bytes] = OrderedDict()
+    tts_cache: OrderedDict[tuple[str, str, str, str], bytes] = OrderedDict()
     tts_lock = threading.Lock()
-    tts_voice = "tr-TR-EmelNeural"
+
+    tts_voice_profiles: dict[str, tuple[str, int, str]] = {
+        "ahmet": ("tr-TR-AhmetNeural", -3, "+0Hz"),
+        "defne": ("en-US-AvaMultilingualNeural", -4, "+0Hz"),
+        "emel": ("tr-TR-EmelNeural", -4, "+1Hz"),
+    }
+    turkish_diacritics = set("çğıöşüÇĞİÖŞÜ")
+    emoji_strip_re = re.compile(
+        "["
+        "\U0001F300-\U0001FAFF"
+        "\U00002600-\U000027BF"
+        "\uFE0F"
+        "]+",
+        flags=re.UNICODE,
+    )
+
+    def normalize_turkish_tts_text(raw: str) -> str:
+        text = emoji_strip_re.sub(" ", raw)
+        text = re.sub(r"\bM\.Ö\.", "milattan önce", text, flags=re.IGNORECASE)
+        text = re.sub(r"\bUNESCO\b", "Unesko", text)
+        text = re.sub(r"\bMEB\b", "Meb", text)
+        text = re.sub(r"\bkm²\b", "kilometrekare", text)
+        text = re.sub(r"\bkm\b", "kilometre", text)
+        text = text.replace(": ", ", ").replace(" — ", ", ").replace(" – ", ", ")
+        text = re.sub(r"\.{2,}", ".", text)
+        text = re.sub(r"([,;:])\.", ".", text)
+        text = " ".join(text.split()).strip()
+        return text
 
     @app.post(
         "/api/v1/ai/tts",
         tags=["AI"],
     )
     async def synthesize_turkish_tts(req: TtsRequest) -> Response:
-        cleaned = " ".join(req.text.split()).strip()
+        cleaned = normalize_turkish_tts_text(req.text)
         if not cleaned:
             raise HTTPException(status_code=400, detail="Seslendirilecek metin boş olamaz.")
 
@@ -548,9 +576,20 @@ def create_app(
         if safety_violations:
             raise HTTPException(status_code=400, detail="Metin çocuk güvenliği filtresinden geçemedi.")
 
-        rate_pct = int(round((req.rate - 1.0) * 100))
+        voice_name, rate_offset, pitch_str = tts_voice_profiles.get(
+            req.voice, tts_voice_profiles["ahmet"]
+        )
+        # Guard multilingual voice on ultra-short utterances lacking Turkish diacritics
+        if (
+            req.voice == "defne"
+            and len(cleaned) < 42
+            and not any(ch in turkish_diacritics for ch in cleaned)
+        ):
+            voice_name, rate_offset, pitch_str = tts_voice_profiles["emel"]
+
+        rate_pct = max(-45, min(45, int(round((req.rate - 1.0) * 100)) + rate_offset))
         rate_str = f"{rate_pct:+d}%"
-        cache_key = (cleaned, rate_str)
+        cache_key = (cleaned, voice_name, rate_str, pitch_str)
 
         with tts_lock:
             cached_audio = tts_cache.get(cache_key)
@@ -559,13 +598,18 @@ def create_app(
                 return Response(
                     content=cached_audio,
                     media_type="audio/mpeg",
-                    headers={"X-TTS-Voice": tts_voice, "X-TTS-Cache": "hit"},
+                    headers={"X-TTS-Voice": voice_name, "X-TTS-Cache": "hit"},
                 )
 
         try:
             import edge_tts
 
-            communicator = edge_tts.Communicate(cleaned, voice=tts_voice, rate=rate_str)
+            communicator = edge_tts.Communicate(
+                cleaned,
+                voice=voice_name,
+                rate=rate_str,
+                pitch=pitch_str,
+            )
             audio_buf = bytearray()
             async for chunk in communicator.stream():
                 if chunk.get("type") == "audio" and chunk.get("data"):
@@ -580,13 +624,13 @@ def create_app(
         with tts_lock:
             tts_cache[cache_key] = audio_bytes
             tts_cache.move_to_end(cache_key)
-            while len(tts_cache) > 128:
+            while len(tts_cache) > 256:
                 tts_cache.popitem(last=False)
 
         return Response(
             content=audio_bytes,
             media_type="audio/mpeg",
-            headers={"X-TTS-Voice": tts_voice, "X-TTS-Cache": "miss"},
+            headers={"X-TTS-Voice": voice_name, "X-TTS-Cache": "miss"},
         )
 
     @app.get(

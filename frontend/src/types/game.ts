@@ -21,11 +21,14 @@ export type MapLayerMode = 'political' | 'physical' | 'climate';
 export type MapHuntWarmth = 'exact' | 'very_hot' | 'warm' | 'cool';
 export type AskOwlTopic = 'food' | 'neighbors' | 'climate' | 'riddle';
 
+export type TtsVoiceId = 'ahmet' | 'defne' | 'emel';
+
 export interface AccessibilitySettings {
   dyslexiaMode: boolean;
   colorblindMode: boolean;
   ttsAutoRead: boolean;
   ttsRate: 0.85 | 1.0;
+  ttsVoice: TtsVoiceId;
 }
 
 export interface ElevationPaletteEntry {

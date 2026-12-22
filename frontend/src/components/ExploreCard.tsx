@@ -9,6 +9,7 @@ import {
   Landmark,
   Lightbulb,
   Loader2,
+  MapPin,
   Mountain,
   RefreshCw,
   ShieldCheck,
@@ -20,14 +21,18 @@ import {
   Volume2,
   Zap,
 } from 'lucide-react';
+import rawNeighbors from '../../../data/turkey_neighbors.json';
+import rawPhysicalLayers from '../../../data/turkey_physical_layers.json';
 import { getRegionPalette } from '../services/a11y';
 import { askOwl, fetchMicroStory } from '../services/api';
 import {
+  getTtsPhase,
   isCurrentlySpeaking,
   isTtsSupported,
   speakTurkish,
   stopSpeaking,
-  subscribeTtsState,
+  subscribeTtsPhase,
+  type TtsPhase,
 } from '../services/tts';
 import {
   type AccessibilitySettings,
@@ -36,8 +41,121 @@ import {
   type MicroStoryResponse,
   type ProvinceRecord,
   REGION_MAP,
+  type RegionId,
 } from '../types/game';
 import { MascotOwl } from './MascotOwl';
+
+interface RawNeighborEntry {
+  plate: number;
+  name: string;
+  neighbors: number[];
+}
+
+interface RawClimateEntry {
+  region_id: string;
+  region_name: string;
+  climate_summary: string;
+  crops: string[];
+  emoji: string;
+  fact: string;
+}
+
+const NEIGHBOR_ENTRIES = (
+  rawNeighbors as { provinces: Record<string, RawNeighborEntry> }
+).provinces;
+
+const CLIMATE_BY_REGION = new Map<RegionId, RawClimateEntry>(
+  ((rawPhysicalLayers as { climate_zones: RawClimateEntry[] }).climate_zones ?? []).map(
+    (z) => [z.region_id as RegionId, z]
+  )
+);
+
+function getNeighborProvinces(plate: number): { plate: number; name: string }[] {
+  const entry = NEIGHBOR_ENTRIES[String(plate)];
+  if (!entry || !Array.isArray(entry.neighbors)) return [];
+  return entry.neighbors
+    .map((nPlate) => {
+      const nEntry = NEIGHBOR_ENTRIES[String(nPlate)];
+      return nEntry ? { plate: nEntry.plate, name: nEntry.name } : null;
+    })
+    .filter((item): item is { plate: number; name: string } => item !== null)
+    .sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+}
+
+function ensureSentenceEnd(text: string): string {
+  const trimmed = text.trim();
+  if (!trimmed) return '';
+  return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
+}
+
+function lowercaseFirstTr(text: string): string {
+  if (!text) return '';
+  return text.charAt(0).toLocaleLowerCase('tr-TR') + text.slice(1);
+}
+
+function formatTurkishList(items: string[]): string {
+  if (items.length === 0) return '';
+  if (items.length === 1) return items[0];
+  if (items.length === 2) return `${items[0]} ve ${items[1]}`;
+  return `${items.slice(0, -1).join(', ')} ve ${items[items.length - 1]}`;
+}
+
+function buildFullProvinceNarration(province: ProvinceRecord): string {
+  const regionMeta = REGION_MAP[province.region_id];
+  const regionName = province.region_name || regionMeta.name;
+  const plateStr = province.plate_code || String(province.plate).padStart(2, '0');
+  const neighbors = getNeighborProvinces(province.plate);
+  const climate = CLIMATE_BY_REGION.get(province.region_id);
+
+  const sections: string[] = [];
+
+  // 1. Warm conversational opening with region, plate, and short intro
+  const openingIntro = province.short_intro ? ` ${ensureSentenceEnd(province.short_intro)}` : '';
+  sections.push(
+    `Burası ${regionName} illerinden, plaka kodu ${plateStr} olan ${province.name}!${openingIntro}`
+  );
+
+  // 2. Geographical features & regional climate
+  if (province.geographical.length > 0) {
+    const geoText = province.geographical.map((g) => ensureSentenceEnd(g)).join(' ');
+    sections.push(`Coğrafyasına baktığımızda, ${lowercaseFirstTr(geoText)}`);
+  }
+  if (climate?.climate_summary) {
+    const cropsText =
+      climate.crops.length > 0
+        ? ` Bu bölgede başlıca ${formatTurkishList(climate.crops.slice(0, 4))} yetiştirilir.`
+        : '';
+    sections.push(
+      `Bölgenin iklim özelliklerine bakarsak, ${ensureSentenceEnd(lowercaseFirstTr(climate.climate_summary))}${cropsText}`
+    );
+  }
+
+  // 3. Historical heritage
+  if (province.historical.length > 0) {
+    const histText = province.historical.map((h) => ensureSentenceEnd(h)).join(' ');
+    sections.push(`Tarih yolculuğuna çıkarsak, ${lowercaseFirstTr(histText)}`);
+  }
+
+  // 4. Regional foods & culture
+  if (province.regional.length > 0) {
+    const regText = province.regional.map((r) => ensureSentenceEnd(r)).join(' ');
+    sections.push(`Yöresel lezzetleri ve kültürüyle de çok özeldir. ${regText}`);
+  }
+
+  // 5. Neighboring provinces
+  if (neighbors.length > 0) {
+    sections.push(
+      `Haritada ${formatTurkishList(neighbors.map((n) => n.name))} ile komşudur.`
+    );
+  }
+
+  // 6. Fun fact finale
+  if (province.fun_fact) {
+    sections.push(`Ve bir de sürpriz bilgi, biliyor musun? ${ensureSentenceEnd(province.fun_fact)}`);
+  }
+
+  return sections.join(' ');
+}
 
 const OWL_CURIOSITY_CHIPS: {
   topic: AskOwlTopic;
@@ -76,6 +194,7 @@ interface ExploreCardProps {
   lastExploreBonus: number;
   exploredCount: number;
   a11y: AccessibilitySettings;
+  onSelectProvince?: (plate: number) => void;
   onStartQuizForProvince: (plate: number) => void;
   onRandomExplore: () => void;
   onStoryGenerated?: () => void;
@@ -86,6 +205,7 @@ export const ExploreCard: React.FC<ExploreCardProps> = ({
   lastExploreBonus,
   exploredCount,
   a11y,
+  onSelectProvince,
   onStartQuizForProvince,
   onRandomExplore,
   onStoryGenerated,
@@ -96,11 +216,13 @@ export const ExploreCard: React.FC<ExploreCardProps> = ({
   const [loadingOwlTopic, setLoadingOwlTopic] = useState<AskOwlTopic | null>(null);
   const [riddleRevealed, setRiddleRevealed] = useState(false);
   const [activeTtsTarget, setActiveTtsTarget] = useState<'province' | 'story' | 'owl' | null>(null);
+  const [ttsPhase, setTtsPhase] = useState<TtsPhase>(() => getTtsPhase());
   const ttsAvailable = isTtsSupported();
 
   useEffect(() => {
-    const unsub = subscribeTtsState((speaking) => {
-      if (!speaking) {
+    const unsub = subscribeTtsPhase((phase) => {
+      setTtsPhase(phase);
+      if (phase === 'idle') {
         setActiveTtsTarget(null);
       }
     });
@@ -110,7 +232,7 @@ export const ExploreCard: React.FC<ExploreCardProps> = ({
     };
   }, []);
 
-  // Cleanly reset micro-story & owl Q&A whenever the selected province changes & auto-read if enabled
+  // Cleanly reset micro-story & owl Q&A whenever the selected province changes & auto-read FULL info if enabled
   useEffect(() => {
     setStory(null);
     setLoadingStory(false);
@@ -121,17 +243,11 @@ export const ExploreCard: React.FC<ExploreCardProps> = ({
     stopSpeaking();
 
     if (province && a11y.ttsAutoRead && ttsAvailable) {
-      const regionMeta = REGION_MAP[province.region_id];
-      const introSpeech = [
-        `${province.name}.`,
-        `${province.region_name || regionMeta.name}.`,
-        province.short_intro,
-      ]
-        .filter(Boolean)
-        .join(' ');
+      const fullNarration = buildFullProvinceNarration(province);
       setActiveTtsTarget('province');
-      speakTurkish(introSpeech, {
+      speakTurkish(fullNarration, {
         rate: a11y.ttsRate,
+        voice: a11y.ttsVoice,
         onEnd: () => setActiveTtsTarget((prev) => (prev === 'province' ? null : prev)),
       });
     }
@@ -144,28 +260,12 @@ export const ExploreCard: React.FC<ExploreCardProps> = ({
       setActiveTtsTarget(null);
       return;
     }
-    const regionMeta = REGION_MAP[province.region_id];
-    const parts: string[] = [
-      `${province.name}.`,
-      `${province.region_name || regionMeta.name}.`,
-    ];
-    if (province.short_intro) parts.push(province.short_intro);
-    if (province.regional.length > 0) {
-      parts.push(`Yöresel lezzetler: ${province.regional.slice(0, 2).join('. ')}.`);
-    }
-    if (province.historical.length > 0) {
-      parts.push(`Tarihî eserler: ${province.historical.slice(0, 2).join('. ')}.`);
-    }
-    if (province.geographical.length > 0) {
-      parts.push(`Coğrafi özellikler: ${province.geographical.slice(0, 2).join('. ')}.`);
-    }
-    if (province.fun_fact) {
-      parts.push(`İlginç bilgi: ${province.fun_fact}`);
-    }
 
+    const fullNarration = buildFullProvinceNarration(province);
     setActiveTtsTarget('province');
-    speakTurkish(parts.join(' '), {
+    speakTurkish(fullNarration, {
       rate: a11y.ttsRate,
+      voice: a11y.ttsVoice,
       onEnd: () => setActiveTtsTarget((prev) => (prev === 'province' ? null : prev)),
     });
   };
@@ -180,6 +280,7 @@ export const ExploreCard: React.FC<ExploreCardProps> = ({
     setActiveTtsTarget('story');
     speakTurkish(`${story.title}. ${story.story_text}`, {
       rate: a11y.ttsRate,
+      voice: a11y.ttsVoice,
       onEnd: () => setActiveTtsTarget((prev) => (prev === 'story' ? null : prev)),
     });
   };
@@ -223,6 +324,7 @@ export const ExploreCard: React.FC<ExploreCardProps> = ({
     setActiveTtsTarget('owl');
     speakTurkish(text, {
       rate: a11y.ttsRate,
+      voice: a11y.ttsVoice,
       onEnd: () => setActiveTtsTarget((prev) => (prev === 'owl' ? null : prev)),
     });
   };
@@ -270,6 +372,8 @@ export const ExploreCard: React.FC<ExploreCardProps> = ({
   const region = REGION_MAP[province.region_id];
   const palette = getRegionPalette(province.region_id, a11y.colorblindMode);
   const plateStr = province.plate_code || String(province.plate).padStart(2, '0');
+  const neighbors = getNeighborProvinces(province.plate);
+  const climateInfo = CLIMATE_BY_REGION.get(province.region_id);
 
   return (
     <aside
@@ -319,14 +423,21 @@ export const ExploreCard: React.FC<ExploreCardProps> = ({
                 }`}
               >
                 {activeTtsTarget === 'province' ? (
-                  <>
-                    <Square className="w-3 h-3 fill-white" />
-                    <span>⏹️ Durdur</span>
-                  </>
+                  ttsPhase === 'loading' ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Hazırlanıyor...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Square className="w-3 h-3 fill-white" />
+                      <span>Durdur</span>
+                    </>
+                  )
                 ) : (
                   <>
                     <Volume2 className="w-3.5 h-3.5 text-sky-600" />
-                    <span>🔊 İli Dinle</span>
+                    <span>İli Dinle</span>
                   </>
                 )}
               </button>
@@ -358,7 +469,7 @@ export const ExploreCard: React.FC<ExploreCardProps> = ({
               <span>Yöresel Lezzetler & Kültür</span>
             </div>
             <ul className="space-y-1 text-xs sm:text-sm font-bold text-slate-700 leading-snug">
-              {province.regional.slice(0, 2).map((item) => (
+              {province.regional.map((item) => (
                 <li key={item} className="flex items-start gap-1.5">
                   <span className="text-orange-500 mt-0.5 shrink-0">🍲</span>
                   <span>{item}</span>
@@ -376,7 +487,7 @@ export const ExploreCard: React.FC<ExploreCardProps> = ({
               <span>Tarihî Eserler & Miras</span>
             </div>
             <ul className="space-y-1 text-xs sm:text-sm font-bold text-slate-700 leading-snug">
-              {province.historical.slice(0, 2).map((item) => (
+              {province.historical.map((item) => (
                 <li key={item} className="flex items-start gap-1.5">
                   <span className="text-violet-500 mt-0.5 shrink-0">🏛️</span>
                   <span>{item}</span>
@@ -394,13 +505,51 @@ export const ExploreCard: React.FC<ExploreCardProps> = ({
               <span>Coğrafi Özellikler</span>
             </div>
             <ul className="space-y-1 text-xs sm:text-sm font-bold text-slate-700 leading-snug">
-              {province.geographical.slice(0, 2).map((fact) => (
+              {province.geographical.map((fact) => (
                 <li key={fact} className="flex items-start gap-1.5">
                   <span className="text-emerald-500 mt-0.5 shrink-0">⛰️</span>
                   <span>{fact}</span>
                 </li>
               ))}
             </ul>
+          </div>
+        )}
+
+        {/* Neighbors & Regional Climate Summary */}
+        {(neighbors.length > 0 || climateInfo) && (
+          <div className="rounded-2xl bg-sky-50/75 border border-sky-200/80 p-3 space-y-2">
+            <div className="flex items-center gap-1.5 text-xs font-black text-sky-800 uppercase tracking-wide">
+              <MapPin className="w-3.5 h-3.5" />
+              <span>Komşu İller & İklim</span>
+            </div>
+
+            {climateInfo && (
+              <p className="text-xs font-bold text-slate-700 leading-snug">
+                <span aria-hidden="true">{climateInfo.emoji}</span>{' '}
+                {climateInfo.climate_summary}
+                {climateInfo.crops.length > 0 && (
+                  <span className="text-slate-500">
+                    {' '}
+                    • Başlıca ürünler: {climateInfo.crops.slice(0, 4).join(', ')}.
+                  </span>
+                )}
+              </p>
+            )}
+
+            {neighbors.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {neighbors.map((n) => (
+                  <button
+                    key={n.plate}
+                    type="button"
+                    onClick={() => onSelectProvince?.(n.plate)}
+                    className="px-2.5 py-0.5 rounded-full bg-white hover:bg-sky-100 border border-sky-200 text-[11px] font-extrabold text-sky-900 transition-colors cursor-pointer"
+                  >
+                    {n.name}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
