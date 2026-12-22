@@ -60,10 +60,12 @@ dmypy.json
 .pytype/
 .hypothesis/
 
-# Local Databases
+# Local Databases & Local TTS Disk Cache
 *.db
 *.sqlite
 *.sqlite3
+.tts_cache/
+backend/.tts_cache/
 
 # --- Node.js / Frontend / Vite ---
 node_modules/

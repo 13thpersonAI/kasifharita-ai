@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     LOG_LEVEL: str = "INFO"
     JSON_LOGS: bool = True
 
+    # TTS Engine settings (auto uses local CUDA Chatterbox if available, else edge-tts)
+    TTS_ENGINE: Literal["auto", "gpu", "edge"] = "auto"
+    TTS_CACHE_DIR: str = str(BACKEND_DIR / ".tts_cache")
     # AI Provider settings
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-2.5-flash"
@@ -86,6 +89,14 @@ class Settings(BaseSettings):
             return candidate
         if (REPO_ROOT / candidate).exists():
             return REPO_ROOT / candidate
+        return (BACKEND_DIR / candidate).resolve()
+
+    @property
+    def resolved_tts_cache_dir(self) -> Path:
+        """Return resolved Path to local persistent TTS WAV cache directory."""
+        candidate = Path(self.TTS_CACHE_DIR)
+        if candidate.is_absolute():
+            return candidate
         return (BACKEND_DIR / candidate).resolve()
 
     @property

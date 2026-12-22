@@ -17,6 +17,7 @@ def _make_test_app(tmp_path: Path):
         DATABASE_URL=f"sqlite:///{tmp_path / 'regression.db'}",
         AI_PROVIDER="deterministic",
         PROMPT_VERSION="ab_test",
+        TTS_ENGINE="edge",
     )
     return create_app(cfg)
 

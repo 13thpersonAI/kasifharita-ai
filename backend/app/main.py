@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from sqlalchemy import text
 
 from app.ai.guardrails import check_child_safety
+from app.ai.local_gpu_tts import LocalGpuTtsEngine
 from app.ai.llmops import (
     CircuitBreaker,
     LLMOpsManager,
@@ -167,6 +168,7 @@ def create_app(
         allow_credentials=(cfg.cors_origins != ["*"]),
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=["X-TTS-Engine", "X-TTS-Voice", "X-TTS-Cache"],
     )
 
     @app.middleware("http")
@@ -537,9 +539,16 @@ def create_app(
 
     tts_cache: OrderedDict[tuple[str, str, str, str], bytes] = OrderedDict()
     tts_cache_bytes = 0
-    tts_max_cache_bytes = 20 * 1024 * 1024  # 20 MB ceiling
-    tts_in_flight: dict[tuple[str, str, str, str], asyncio.Future[bytes]] = {}
+    tts_max_cache_bytes = 24 * 1024 * 1024  # 24 MB RAM ceiling
+    tts_in_flight: dict[tuple[str, str, str, str], asyncio.Future[tuple[bytes, str, str]]] = {}
     tts_async_lock = asyncio.Lock()
+
+    local_gpu_tts = LocalGpuTtsEngine(
+        mode=cfg.TTS_ENGINE,
+        cache_dir=cfg.resolved_tts_cache_dir,
+    )
+    if local_gpu_tts.is_available():
+        local_gpu_tts.warmup_async()
 
     tts_voice_profiles: dict[str, tuple[str, int, str]] = {
         "ahmet": ("tr-TR-AhmetNeural", -3, "+0Hz"),
@@ -547,7 +556,6 @@ def create_app(
         # Legacy alias mapped cleanly to Emel (native Turkish female voice)
         "defne": ("tr-TR-EmelNeural", -3, "+1Hz"),
     }
-    turkish_diacritics = set("çğıöşüÇĞİÖŞÜ")
     emoji_strip_re = re.compile(
         "["
         "\U0001F300-\U0001FAFF"
@@ -587,24 +595,40 @@ def create_app(
         if safety_violations:
             raise HTTPException(status_code=400, detail="Metin çocuk güvenliği filtresinden geçemedi.")
 
-        voice_name, rate_offset, pitch_str = tts_voice_profiles.get(
-            req.voice, tts_voice_profiles["ahmet"]
-        )
+        norm_voice_key = "emel" if req.voice in ("emel", "defne") else "ahmet"
+        use_local_gpu = local_gpu_tts.is_available()
 
-        rate_pct = max(-45, min(45, int(round((req.rate - 1.0) * 100)) + rate_offset))
-        rate_str = f"{rate_pct:+d}%"
+        if use_local_gpu:
+            voice_name = f"chatterbox-{norm_voice_key}"
+            rate_str = "+0%"
+            pitch_str = "+0Hz"
+            media_type = "audio/wav"
+            engine_label = "chatterbox-cuda"
+        else:
+            voice_name, rate_offset, pitch_str = tts_voice_profiles.get(
+                norm_voice_key, tts_voice_profiles["ahmet"]
+            )
+            rate_pct = max(-45, min(45, int(round((req.rate - 1.0) * 100)) + rate_offset))
+            rate_str = f"{rate_pct:+d}%"
+            media_type = "audio/mpeg"
+            engine_label = "edge-tts"
+
         cache_key = (cleaned, voice_name, rate_str, pitch_str)
 
         is_owner = False
-        future: asyncio.Future[bytes] | None = None
+        future: asyncio.Future[tuple[bytes, str, str]] | None = None
         async with tts_async_lock:
             cached_audio = tts_cache.get(cache_key)
             if cached_audio is not None:
                 tts_cache.move_to_end(cache_key)
                 return Response(
                     content=cached_audio,
-                    media_type="audio/mpeg",
-                    headers={"X-TTS-Voice": voice_name, "X-TTS-Cache": "hit"},
+                    media_type=media_type,
+                    headers={
+                        "X-TTS-Voice": voice_name,
+                        "X-TTS-Engine": engine_label,
+                        "X-TTS-Cache": "hit",
+                    },
                 )
             existing_future = tts_in_flight.get(cache_key)
             if existing_future is not None:
@@ -617,14 +641,20 @@ def create_app(
 
         if not is_owner and future is not None:
             try:
-                audio_bytes = await asyncio.wait_for(asyncio.shield(future), timeout=16.0)
+                audio_bytes, resolved_media, resolved_engine = await asyncio.wait_for(
+                    asyncio.shield(future), timeout=35.0
+                )
             except Exception as exc:
-                logger.warning("tts_coalesced_wait_failed: %s", exc)
+                logger.warning("tts_coalesced_wait_failed: %r", exc)
                 raise HTTPException(status_code=503, detail="TTS servisi şu an yanıt veremedi.") from exc
             return Response(
                 content=audio_bytes,
-                media_type="audio/mpeg",
-                headers={"X-TTS-Voice": voice_name, "X-TTS-Cache": "hit"},
+                media_type=resolved_media,
+                headers={
+                    "X-TTS-Voice": voice_name,
+                    "X-TTS-Engine": resolved_engine,
+                    "X-TTS-Cache": "hit",
+                },
             )
 
         async def _stream_edge_tts(v_name: str, r_str: str, p_str: str) -> bytes:
@@ -642,11 +672,35 @@ def create_app(
                     audio_buf.extend(chunk["data"])
             return bytes(audio_buf)
 
+        resolved_media = media_type
+        resolved_engine = engine_label
+        resolved_cache_hdr = "miss"
+
         try:
-            audio_bytes = await asyncio.wait_for(
-                _stream_edge_tts(voice_name, rate_str, pitch_str),
-                timeout=12.0,
-            )
+            if use_local_gpu:
+                try:
+                    audio_bytes, disk_hit = await asyncio.wait_for(
+                        asyncio.to_thread(
+                            local_gpu_tts.synthesize_wav, cleaned, norm_voice_key
+                        ),
+                        timeout=32.0,
+                    )
+                    resolved_cache_hdr = "disk-hit" if disk_hit else "miss"
+                except Exception as gpu_exc:
+                    logger.warning("local_gpu_tts_fallback_to_edge error=%r", gpu_exc)
+                    fb_voice, fb_off, fb_pitch = tts_voice_profiles[norm_voice_key]
+                    fb_pct = max(-45, min(45, int(round((req.rate - 1.0) * 100)) + fb_off))
+                    audio_bytes = await asyncio.wait_for(
+                        _stream_edge_tts(fb_voice, f"{fb_pct:+d}%", fb_pitch),
+                        timeout=12.0,
+                    )
+                    resolved_media = "audio/mpeg"
+                    resolved_engine = "edge-tts"
+            else:
+                audio_bytes = await asyncio.wait_for(
+                    _stream_edge_tts(voice_name, rate_str, pitch_str),
+                    timeout=12.0,
+                )
             if not audio_bytes:
                 raise RuntimeError("Empty TTS audio stream")
         except Exception as exc:
@@ -659,24 +713,29 @@ def create_app(
 
         async with tts_async_lock:
             tts_in_flight.pop(cache_key, None)
-            prev = tts_cache.pop(cache_key, None)
-            if prev is not None:
-                tts_cache_bytes -= len(prev)
-            tts_cache[cache_key] = audio_bytes
-            tts_cache_bytes += len(audio_bytes)
-            while len(tts_cache) > 256 or tts_cache_bytes > tts_max_cache_bytes:
-                if len(tts_cache) <= 1:
-                    break
-                _, evicted = tts_cache.popitem(last=False)
-                tts_cache_bytes -= len(evicted)
+            if resolved_engine == engine_label:
+                prev = tts_cache.pop(cache_key, None)
+                if prev is not None:
+                    tts_cache_bytes -= len(prev)
+                tts_cache[cache_key] = audio_bytes
+                tts_cache_bytes += len(audio_bytes)
+                while len(tts_cache) > 256 or tts_cache_bytes > tts_max_cache_bytes:
+                    if len(tts_cache) <= 1:
+                        break
+                    _, evicted = tts_cache.popitem(last=False)
+                    tts_cache_bytes -= len(evicted)
 
         if future is not None and not future.done():
-            future.set_result(audio_bytes)
+            future.set_result((audio_bytes, resolved_media, resolved_engine))
 
         return Response(
             content=audio_bytes,
-            media_type="audio/mpeg",
-            headers={"X-TTS-Voice": voice_name, "X-TTS-Cache": "miss"},
+            media_type=resolved_media,
+            headers={
+                "X-TTS-Voice": voice_name,
+                "X-TTS-Engine": resolved_engine,
+                "X-TTS-Cache": resolved_cache_hdr,
+            },
         )
 
     @app.get(

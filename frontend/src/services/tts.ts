@@ -56,7 +56,12 @@ let lastUsedEngine: TtsEngineKind = 'neural';
 let defaultTtsVoice: TtsVoiceId = readInitialStoredVoice();
 let neuralBackoffUntil = 0;
 
-const audioBlobCache = new Map<string, Blob>();
+interface CachedTtsBlob {
+  blob: Blob;
+  engine: string;
+}
+
+const audioBlobCache = new Map<string, CachedTtsBlob>();
 const listeners = new Set<TtsListener>();
 const phaseListeners = new Set<TtsPhaseListener>();
 
@@ -276,7 +281,7 @@ export function stopSpeaking(): void {
  * cleanly in a 1-ahead sliding window.
  */
 function splitIntoSpeechChunks(text: string): string[] {
-  if (text.length <= 320) return [text];
+  if (text.length <= 210) return [text];
 
   const sentences = text.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g) ?? [text];
   const chunks: string[] = [];
@@ -285,7 +290,7 @@ function splitIntoSpeechChunks(text: string): string[] {
   for (const rawSentence of sentences) {
     const sentence = rawSentence.trim();
     if (!sentence) continue;
-    const maxForThisChunk = chunks.length === 0 ? 270 : 420;
+    const maxForThisChunk = chunks.length === 0 ? 185 : 275;
     if (current && current.length + 1 + sentence.length > maxForThisChunk) {
       chunks.push(current.trim());
       current = sentence;
@@ -297,7 +302,7 @@ function splitIntoSpeechChunks(text: string): string[] {
     chunks.push(current.trim());
   }
 
-  if (chunks.length >= 2 && chunks[chunks.length - 1].length < 85) {
+  if (chunks.length >= 2 && chunks[chunks.length - 1].length < 70) {
     const tail = chunks.pop()!;
     chunks[chunks.length - 1] = `${chunks[chunks.length - 1]} ${tail}`;
   }
@@ -405,8 +410,8 @@ async function fetchNeuralTtsBlob(
   rate: number,
   voice: TtsVoiceId,
   controller: AbortController
-): Promise<Blob | null> {
-  const cacheKey = `${voice}|${rate.toFixed(2)}|${chunkText}`;
+): Promise<CachedTtsBlob | null> {
+  const cacheKey = `${voice}|${chunkText}`;
   const cached = audioBlobCache.get(cacheKey);
   if (cached) return cached;
 
@@ -419,7 +424,7 @@ async function fetchNeuralTtsBlob(
     if (!controller.signal.aborted) {
       controller.abort();
     }
-  }, 16000);
+  }, 35000);
 
   try {
     const res = await fetch(`${API_BASE_URL}/ai/tts`, {
@@ -431,13 +436,15 @@ async function fetchNeuralTtsBlob(
     if (!res.ok) return null;
     const blob = await res.blob();
     if (!blob || blob.size < 256) return null;
+    const engine = res.headers.get('X-TTS-Engine') || 'edge-tts';
     neuralBackoffUntil = 0;
-    if (audioBlobCache.size >= 120) {
+    const entry: CachedTtsBlob = { blob, engine };
+    if (audioBlobCache.size >= 140) {
       const oldestKey = audioBlobCache.keys().next().value;
       if (oldestKey) audioBlobCache.delete(oldestKey);
     }
-    audioBlobCache.set(cacheKey, blob);
-    return blob;
+    audioBlobCache.set(cacheKey, entry);
+    return entry;
   } catch (err) {
     // Only back off on genuine network failure (not intentional cancellation abort)
     if (!controller.signal.aborted && err instanceof TypeError) {
@@ -450,7 +457,8 @@ async function fetchNeuralTtsBlob(
 }
 
 function playSingleAudioBlob(
-  blob: Blob,
+  entry: CachedTtsBlob,
+  rate: number,
   currentId: number,
   onFirstPlay: () => void
 ): Promise<'ended' | 'aborted' | 'error'> {
@@ -469,9 +477,16 @@ function playSingleAudioBlob(
       activeObjectUrl = null;
     }
 
-    const url = URL.createObjectURL(blob);
+    const url = URL.createObjectURL(entry.blob);
     activeObjectUrl = url;
     const audio = new window.Audio(url);
+    // Apply smooth pitch-preserved playbackRate for local GPU studio WAVs
+    if (entry.engine === 'chatterbox-cuda' && rate !== 1.0) {
+      audio.playbackRate = rate;
+      if ('preservesPitch' in audio) {
+        (audio as HTMLAudioElement & { preservesPitch: boolean }).preservesPitch = true;
+      }
+    }
     activeAudio = audio;
 
     let settled = false;
@@ -553,8 +568,8 @@ export function speakTurkish(text: string, opts?: SpeakOptions): void {
   notifyPhase('loading');
 
   // Helper to start a single chunk fetch on demand (sliding window of 1 ahead!)
-  const pendingBlobs = new Map<number, Promise<Blob | null>>();
-  const ensureChunkFetch = (idx: number): Promise<Blob | null> => {
+  const pendingBlobs = new Map<number, Promise<CachedTtsBlob | null>>();
+  const ensureChunkFetch = (idx: number): Promise<CachedTtsBlob | null> => {
     const existing = pendingBlobs.get(idx);
     if (existing) return existing;
     const ctrl = new AbortController();
@@ -600,7 +615,7 @@ export function speakTurkish(text: string, opts?: SpeakOptions): void {
       }
 
       lastUsedEngine = 'neural';
-      const outcome = await playSingleAudioBlob(blob, currentId, () => {
+      const outcome = await playSingleAudioBlob(blob, rate, currentId, () => {
         if (!started) {
           started = true;
           notifyPhase('speaking');
