@@ -20,6 +20,7 @@ import {
   getTtsPhase,
   isCurrentlySpeaking,
   isTtsSupported,
+  prefetchTurkish,
   speakTurkish,
   stopSpeaking,
   subscribeTtsPhase,
@@ -521,6 +522,20 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = React.memo(({
   useEffect(() => {
     setQuickActiveIdx(0);
   }, [quickQuery]);
+
+  // Speculative 320ms hover-intent TTS prefetch so clicking a hovered province plays instantaneously!
+  useEffect(() => {
+    if (mode !== 'explore' || !hoveredPlate) return;
+    const city = CITY_BY_PLATE.get(hoveredPlate);
+    if (!city) return;
+    const regionName = REGION_MAP[city.regionId].name;
+    const plateStr = String(hoveredPlate).padStart(2, '0');
+    const opening = `Burası ${regionName} illerinden, plaka kodu ${plateStr} olan ${city.name}!`;
+    const timer = window.setTimeout(() => {
+      prefetchTurkish([opening], a11y.ttsVoice);
+    }, 320);
+    return () => window.clearTimeout(timer);
+  }, [hoveredPlate, mode, a11y.ttsVoice]);
 
   const exploredSet = useMemo(() => new Set(exploredPlates), [exploredPlates]);
 

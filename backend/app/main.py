@@ -66,6 +66,7 @@ from app.models.schemas import (
     StudentProfileResponse,
     StudentSessionRequest,
     TelemetryResponse,
+    TtsPrefetchRequest,
     TtsRequest,
 )
 from app.observability import ObservabilityRegistry, configure_logging
@@ -548,7 +549,7 @@ def create_app(
         cache_dir=cfg.resolved_tts_cache_dir,
     )
     if local_gpu_tts.is_available():
-        local_gpu_tts.warmup_async()
+        local_gpu_tts.start_background_prewarmer(repo.provinces)
 
     tts_voice_profiles: dict[str, tuple[str, int, str]] = {
         "ahmet": ("tr-TR-AhmetNeural", -3, "+0Hz"),
@@ -602,7 +603,7 @@ def create_app(
             voice_name = f"chatterbox-{norm_voice_key}"
             rate_str = "+0%"
             pitch_str = "+0Hz"
-            media_type = "audio/wav"
+            media_type = local_gpu_tts.media_type
             engine_label = "chatterbox-cuda"
         else:
             voice_name, rate_offset, pitch_str = tts_voice_profiles.get(
@@ -681,7 +682,7 @@ def create_app(
                 try:
                     audio_bytes, disk_hit = await asyncio.wait_for(
                         asyncio.to_thread(
-                            local_gpu_tts.synthesize_wav, cleaned, norm_voice_key
+                            local_gpu_tts.synthesize_audio, cleaned, norm_voice_key
                         ),
                         timeout=32.0,
                     )
@@ -737,6 +738,32 @@ def create_app(
                 "X-TTS-Cache": resolved_cache_hdr,
             },
         )
+
+    @app.get(
+        "/api/v1/ai/tts/status",
+        tags=["AI"],
+    )
+    def get_tts_engine_status() -> dict:
+        return local_gpu_tts.get_status()
+
+    @app.post(
+        "/api/v1/ai/tts/prefetch",
+        tags=["AI"],
+    )
+    def prefetch_turkish_tts(req: TtsPrefetchRequest) -> dict:
+        if not local_gpu_tts.is_available():
+            return {"queued": 0, "engine": "edge-tts"}
+        queued = 0
+        for raw_text in req.texts[:4]:
+            cleaned = normalize_turkish_tts_text(raw_text)
+            if not cleaned or not any(ch.isalnum() for ch in cleaned):
+                continue
+            if check_child_safety(cleaned):
+                continue
+            # Hover-intent / next-chunk prefetch gets priority 1 (ahead of background 81-province sweep)
+            if local_gpu_tts.enqueue_prefetch(cleaned, req.voice, priority=1):
+                queued += 1
+        return {"queued": queued, "engine": "chatterbox-cuda"}
 
     @app.get(
         "/api/v1/ai-ops/telemetry",

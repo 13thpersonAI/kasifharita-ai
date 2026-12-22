@@ -10,12 +10,14 @@ import {
 import { UniversalAccessibilityIcon } from './UniversalAccessibilityIcon';
 import { OKABE_ITO_REGION_PALETTE } from '../services/a11y';
 import {
+  fetchTtsEngineStatus,
   getTtsPhase,
   isTtsSupported,
   setDefaultTtsVoice,
   speakTurkish,
   stopSpeaking,
   subscribeTtsPhase,
+  type TtsEngineStatus,
   type TtsPhase,
 } from '../services/tts';
 import { type AccessibilitySettings, REGIONS, type TtsVoiceId } from '../types/game';
@@ -44,6 +46,7 @@ export const AccessibilityMenu: React.FC<AccessibilityMenuProps> = ({
   onChange,
 }) => {
   const [ttsPhase, setTtsPhase] = useState<TtsPhase>(() => getTtsPhase());
+  const [engineStatus, setEngineStatus] = useState<TtsEngineStatus | null>(null);
   const speaking = ttsPhase !== 'idle';
   const ttsAvailable = isTtsSupported();
 
@@ -51,6 +54,17 @@ export const AccessibilityMenu: React.FC<AccessibilityMenuProps> = ({
     const unsub = subscribeTtsPhase(setTtsPhase);
     return unsub;
   }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    void fetchTtsEngineStatus().then((st) => {
+      if (active && st) setEngineStatus(st);
+    });
+    return () => {
+      active = false;
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -308,7 +322,11 @@ export const AccessibilityMenu: React.FC<AccessibilityMenuProps> = ({
           <div className="bg-slate-50 rounded-xl p-2.5 border border-slate-200/80 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-black text-slate-700">Anlatıcı Sesi</span>
-              <span className="text-[11px] font-bold text-slate-500">Doğal Türkçe Neural Ses</span>
+              <span className="text-[11px] font-bold text-emerald-700">
+                {engineStatus?.gpu_available
+                  ? `⚡ RTX GPU Stüdyo • Opus • ${engineStatus.cached_clips} klip hazır`
+                  : 'Doğal Türkçe Neural Ses'}
+              </span>
             </div>
             <div className="grid grid-cols-2 gap-2">
               {VOICE_OPTIONS.map((v) => {

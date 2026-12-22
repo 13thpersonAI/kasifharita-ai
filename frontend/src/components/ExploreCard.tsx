@@ -29,6 +29,7 @@ import {
   getTtsPhase,
   isCurrentlySpeaking,
   isTtsSupported,
+  prefetchTurkish,
   speakTurkish,
   stopSpeaking,
   subscribeTtsPhase,
@@ -249,14 +250,24 @@ export const ExploreCard: React.FC<ExploreCardProps> = ({
     setActiveTtsTarget(null);
     stopSpeaking();
 
-    if (province && a11y.ttsAutoRead && ttsAvailable) {
-      const fullNarration = buildFullProvinceNarration(province);
-      setActiveTtsTarget('province');
-      speakTurkish(fullNarration, {
-        rate: a11y.ttsRate,
-        voice: a11y.ttsVoice,
-        onEnd: () => setActiveTtsTarget((prev) => (prev === 'province' ? null : prev)),
-      });
+    if (province && ttsAvailable) {
+      const regionMeta = REGION_MAP[province.region_id];
+      const regionName = province.region_name || regionMeta.name;
+      const plateStr = province.plate_code || String(province.plate).padStart(2, '0');
+      const openingSentence = `Burası ${regionName} illerinden, plaka kodu ${plateStr} olan ${province.name}!`;
+
+      if (a11y.ttsAutoRead) {
+        const fullNarration = buildFullProvinceNarration(province);
+        setActiveTtsTarget('province');
+        speakTurkish(fullNarration, {
+          rate: a11y.ttsRate,
+          voice: a11y.ttsVoice,
+          onEnd: () => setActiveTtsTarget((prev) => (prev === 'province' ? null : prev)),
+        });
+      } else {
+        // Speculatively pre-warm Chunk 1 while the child reads so clicking "İli Dinle" is instant!
+        prefetchTurkish([openingSentence], a11y.ttsVoice);
+      }
     }
   }, [province?.plate]);
 

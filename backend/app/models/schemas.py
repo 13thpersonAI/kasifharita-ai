@@ -900,3 +900,10 @@ class TtsRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=2500)
     rate: float = Field(default=1.0, ge=0.5, le=1.5)
     voice: TtsVoiceId = Field(default="ahmet")
+
+
+class TtsPrefetchRequest(BaseModel):
+    """Low-priority speculative prefetch request for hover-intent or upcoming chunks."""
+
+    texts: list[str] = Field(..., min_length=1, max_length=4)
+    voice: TtsVoiceId = Field(default="ahmet")
