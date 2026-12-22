@@ -543,8 +543,9 @@ def create_app(
 
     tts_voice_profiles: dict[str, tuple[str, int, str]] = {
         "ahmet": ("tr-TR-AhmetNeural", -3, "+0Hz"),
-        "defne": ("en-US-AvaMultilingualNeural", -4, "+0Hz"),
-        "emel": ("tr-TR-EmelNeural", -4, "+1Hz"),
+        "emel": ("tr-TR-EmelNeural", -3, "+1Hz"),
+        # Legacy alias mapped cleanly to Emel (native Turkish female voice)
+        "defne": ("tr-TR-EmelNeural", -3, "+1Hz"),
     }
     turkish_diacritics = set("çğıöşüÇĞİÖŞÜ")
     emoji_strip_re = re.compile(
@@ -589,13 +590,6 @@ def create_app(
         voice_name, rate_offset, pitch_str = tts_voice_profiles.get(
             req.voice, tts_voice_profiles["ahmet"]
         )
-        # Guard multilingual voice on ultra-short utterances lacking Turkish diacritics
-        if (
-            req.voice == "defne"
-            and len(cleaned) < 42
-            and not any(ch in turkish_diacritics for ch in cleaned)
-        ):
-            voice_name, rate_offset, pitch_str = tts_voice_profiles["emel"]
 
         rate_pct = max(-45, min(45, int(round((req.rate - 1.0) * 100)) + rate_offset))
         rate_str = f"{rate_pct:+d}%"
@@ -648,33 +642,15 @@ def create_app(
                     audio_buf.extend(chunk["data"])
             return bytes(audio_buf)
 
-        resolved_voice = voice_name
         try:
-            # Multilingual voices can occasionally stall upstream; use a snappy timeout
-            # and fall back server-side to same-gender native Turkish neural voice!
-            primary_timeout = 7.0 if voice_name == "en-US-AvaMultilingualNeural" else 12.0
-            try:
-                audio_bytes = await asyncio.wait_for(
-                    _stream_edge_tts(voice_name, rate_str, pitch_str),
-                    timeout=primary_timeout,
-                )
-            except Exception as primary_exc:
-                if voice_name == "en-US-AvaMultilingualNeural":
-                    logger.warning(
-                        "tts_multilingual_fallback_to_emel error=%r", primary_exc
-                    )
-                    resolved_voice = "tr-TR-EmelNeural"
-                    fb_rate_pct = max(-45, min(45, int(round((req.rate - 1.0) * 100)) - 2))
-                    audio_bytes = await asyncio.wait_for(
-                        _stream_edge_tts(resolved_voice, f"{fb_rate_pct:+d}%", "+3Hz"),
-                        timeout=12.0,
-                    )
-                else:
-                    raise
+            audio_bytes = await asyncio.wait_for(
+                _stream_edge_tts(voice_name, rate_str, pitch_str),
+                timeout=12.0,
+            )
             if not audio_bytes:
                 raise RuntimeError("Empty TTS audio stream")
         except Exception as exc:
-            logger.warning("tts_synthesis_failed voice=%s error=%r", resolved_voice, exc)
+            logger.warning("tts_synthesis_failed voice=%s error=%r", voice_name, exc)
             async with tts_async_lock:
                 tts_in_flight.pop(cache_key, None)
             if future is not None and not future.done():
@@ -700,7 +676,7 @@ def create_app(
         return Response(
             content=audio_bytes,
             media_type="audio/mpeg",
-            headers={"X-TTS-Voice": resolved_voice, "X-TTS-Cache": "miss"},
+            headers={"X-TTS-Voice": voice_name, "X-TTS-Cache": "miss"},
         )
 
     @app.get(

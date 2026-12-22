@@ -21,7 +21,7 @@ export type MapLayerMode = 'political' | 'physical' | 'climate';
 export type MapHuntWarmth = 'exact' | 'very_hot' | 'warm' | 'cool';
 export type AskOwlTopic = 'food' | 'neighbors' | 'climate' | 'riddle';
 
-export type TtsVoiceId = 'ahmet' | 'defne' | 'emel';
+export type TtsVoiceId = 'ahmet' | 'emel';
 
 export interface AccessibilitySettings {
   dyslexiaMode: boolean;

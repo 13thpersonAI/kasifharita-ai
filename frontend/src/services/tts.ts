@@ -31,8 +31,11 @@ function readInitialStoredVoice(): TtsVoiceId {
     const raw = window.localStorage.getItem(A11Y_STORAGE_KEY);
     if (!raw) return 'ahmet';
     const parsed = JSON.parse(raw) as { ttsVoice?: string };
-    if (parsed.ttsVoice === 'defne' || parsed.ttsVoice === 'emel' || parsed.ttsVoice === 'ahmet') {
-      return parsed.ttsVoice;
+    if (parsed.ttsVoice === 'emel' || parsed.ttsVoice === 'defne') {
+      return 'emel';
+    }
+    if (parsed.ttsVoice === 'ahmet') {
+      return 'ahmet';
     }
   } catch {
     // Ignore storage read errors
@@ -128,7 +131,7 @@ function pickBestTurkishVoice(preferredVoice: TtsVoiceId): SpeechSynthesisVoice 
     );
     if (turkishVoices.length === 0) return null;
 
-    const wantFemale = preferredVoice === 'defne' || preferredVoice === 'emel';
+    const wantFemale = preferredVoice === 'emel';
     const femaleHints = ['emel', 'yelda', 'filiz', 'seda', 'female', 'woman', 'kadın'];
     const maleHints = ['ahmet', 'tolga', 'cem', 'male', 'man', 'erkek'];
 
@@ -331,7 +334,7 @@ function speakWithBrowserFallback(
       utterance.rate = opts?.rate ?? 1.0;
       // Subtle pitch hint when OS has only one Turkish voice
       utterance.pitch =
-        opts?.pitch ?? (voiceId === 'defne' || voiceId === 'emel' ? 1.12 : 0.96);
+        opts?.pitch ?? (voiceId === 'emel' ? 1.12 : 0.96);
 
       const voice = pickBestTurkishVoice(voiceId);
       if (voice) {

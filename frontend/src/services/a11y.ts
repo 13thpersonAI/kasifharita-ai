@@ -131,10 +131,9 @@ export function loadA11ySettings(): AccessibilitySettings {
     const raw = window.localStorage.getItem(A11Y_STORAGE_KEY);
     if (!raw) return { ...DEFAULT_A11Y_SETTINGS };
     const parsed = JSON.parse(raw) as Partial<AccessibilitySettings>;
+    const rawVoice = String(parsed.ttsVoice ?? '');
     const validVoice: TtsVoiceId =
-      parsed.ttsVoice === 'defne' || parsed.ttsVoice === 'emel' || parsed.ttsVoice === 'ahmet'
-        ? parsed.ttsVoice
-        : 'ahmet';
+      rawVoice === 'emel' || rawVoice === 'defne' ? 'emel' : 'ahmet';
     return {
       dyslexiaMode: Boolean(parsed.dyslexiaMode),
       colorblindMode: Boolean(parsed.colorblindMode),

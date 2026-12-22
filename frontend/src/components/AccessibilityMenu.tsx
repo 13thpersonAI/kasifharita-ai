@@ -26,9 +26,8 @@ const VOICE_OPTIONS: {
   label: string;
   desc: string;
 }[] = [
-  { id: 'ahmet', emoji: '🎙️', label: 'Ahmet', desc: 'Doğal Belgesel' },
-  { id: 'defne', emoji: '✨', label: 'Defne', desc: 'Sıcak Hikâyeci' },
-  { id: 'emel', emoji: '👩‍🏫', label: 'Emel', desc: 'Net Öğretmen' },
+  { id: 'ahmet', emoji: '🎙️', label: 'Ahmet', desc: 'Doğal Erkek • Belgesel' },
+  { id: 'emel', emoji: '👩‍🏫', label: 'Emel', desc: 'Doğal Kadın • Öğretmen' },
 ];
 
 interface AccessibilityMenuProps {
@@ -311,7 +310,7 @@ export const AccessibilityMenu: React.FC<AccessibilityMenuProps> = ({
               <span className="text-xs font-black text-slate-700">Anlatıcı Sesi</span>
               <span className="text-[11px] font-bold text-slate-500">Doğal Türkçe Neural Ses</span>
             </div>
-            <div className="grid grid-cols-3 gap-1.5">
+            <div className="grid grid-cols-2 gap-2">
               {VOICE_OPTIONS.map((v) => {
                 const active = settings.ttsVoice === v.id;
                 return (

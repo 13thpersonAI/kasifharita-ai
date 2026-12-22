@@ -891,7 +891,7 @@ class AskOwlResponse(BaseModel):
     latency_ms: float = 0.0
 
 
-TtsVoiceId = Literal["ahmet", "defne", "emel"]
+TtsVoiceId = Literal["ahmet", "emel", "defne"]
 
 
 class TtsRequest(BaseModel):
