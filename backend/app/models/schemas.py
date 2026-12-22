@@ -889,3 +889,10 @@ class AskOwlResponse(BaseModel):
     cache_hit: bool = False
     guardrail_passed: bool = True
     latency_ms: float = 0.0
+
+
+class TtsRequest(BaseModel):
+    """Request payload for POST /api/v1/ai/tts (Turkish neural speech synthesis)."""
+
+    text: str = Field(..., min_length=1, max_length=900)
+    rate: float = Field(default=1.0, ge=0.5, le=1.5)

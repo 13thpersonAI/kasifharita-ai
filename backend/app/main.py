@@ -5,12 +5,14 @@ from __future__ import annotations
 import threading
 import time
 import uuid
+from collections import OrderedDict
 
 from fastapi import FastAPI, HTTPException, Path as FastAPIPath, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from sqlalchemy import text
 
+from app.ai.guardrails import check_child_safety
 from app.ai.llmops import (
     CircuitBreaker,
     LLMOpsManager,
@@ -61,6 +63,7 @@ from app.models.schemas import (
     StudentProfileResponse,
     StudentSessionRequest,
     TelemetryResponse,
+    TtsRequest,
 )
 from app.observability import ObservabilityRegistry, configure_logging
 from app.services.data_loader import ProvinceRepository, load_physical_layers
@@ -527,6 +530,64 @@ def create_app(
             )
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    tts_cache: OrderedDict[tuple[str, str], bytes] = OrderedDict()
+    tts_lock = threading.Lock()
+    tts_voice = "tr-TR-EmelNeural"
+
+    @app.post(
+        "/api/v1/ai/tts",
+        tags=["AI"],
+    )
+    async def synthesize_turkish_tts(req: TtsRequest) -> Response:
+        cleaned = " ".join(req.text.split()).strip()
+        if not cleaned:
+            raise HTTPException(status_code=400, detail="Seslendirilecek metin boş olamaz.")
+
+        safety_violations = check_child_safety(cleaned)
+        if safety_violations:
+            raise HTTPException(status_code=400, detail="Metin çocuk güvenliği filtresinden geçemedi.")
+
+        rate_pct = int(round((req.rate - 1.0) * 100))
+        rate_str = f"{rate_pct:+d}%"
+        cache_key = (cleaned, rate_str)
+
+        with tts_lock:
+            cached_audio = tts_cache.get(cache_key)
+            if cached_audio is not None:
+                tts_cache.move_to_end(cache_key)
+                return Response(
+                    content=cached_audio,
+                    media_type="audio/mpeg",
+                    headers={"X-TTS-Voice": tts_voice, "X-TTS-Cache": "hit"},
+                )
+
+        try:
+            import edge_tts
+
+            communicator = edge_tts.Communicate(cleaned, voice=tts_voice, rate=rate_str)
+            audio_buf = bytearray()
+            async for chunk in communicator.stream():
+                if chunk.get("type") == "audio" and chunk.get("data"):
+                    audio_buf.extend(chunk["data"])
+            audio_bytes = bytes(audio_buf)
+        except Exception as exc:
+            raise HTTPException(status_code=503, detail=f"TTS servisi şu an yanıt veremedi: {exc}") from exc
+
+        if not audio_bytes:
+            raise HTTPException(status_code=503, detail="Ses verisi üretilemedi.")
+
+        with tts_lock:
+            tts_cache[cache_key] = audio_bytes
+            tts_cache.move_to_end(cache_key)
+            while len(tts_cache) > 128:
+                tts_cache.popitem(last=False)
+
+        return Response(
+            content=audio_bytes,
+            media_type="audio/mpeg",
+            headers={"X-TTS-Voice": tts_voice, "X-TTS-Cache": "miss"},
+        )
 
     @app.get(
         "/api/v1/ai-ops/telemetry",

@@ -6,6 +6,7 @@ import {
   type StudentProfile,
 } from '../types/game';
 import { MascotOwl } from './MascotOwl';
+import { UniversalAccessibilityIcon } from './UniversalAccessibilityIcon';
 
 interface TopHudProps {
   mode: GameMode;
@@ -282,15 +283,15 @@ export const TopHud: React.FC<TopHudProps> = ({
               <button
                 type="button"
                 onClick={onOpenA11yMenu}
-                title="Erişilebilirlik"
-                aria-label="Erişilebilirlik"
-                className={`relative p-2 rounded-xl border-2 text-base leading-none transition-all cursor-pointer active:scale-95 ${
+                title="Görünüm ve Erişilebilirlik"
+                aria-label="Görünüm ve Erişilebilirlik"
+                className={`relative p-2 rounded-xl border-2 leading-none flex items-center justify-center transition-all cursor-pointer active:scale-95 ${
                   hasActiveA11y
-                    ? 'bg-sky-100 border-sky-400 ring-2 ring-sky-200/80 hover:bg-sky-200/80'
-                    : 'bg-white border-slate-200 hover:border-sky-300 hover:bg-sky-50'
+                    ? 'bg-sky-100 border-sky-400 text-sky-700 ring-2 ring-sky-200/80 hover:bg-sky-200/80'
+                    : 'bg-white border-slate-200 text-slate-700 hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700'
                 }`}
               >
-                <span aria-hidden="true">♿</span>
+                <UniversalAccessibilityIcon className="w-4 h-4" />
                 {hasActiveA11y && (
                   <span
                     aria-label={`${activeA11yCount} erişilebilirlik özelliği aktif`}
