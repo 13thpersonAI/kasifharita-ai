@@ -13,7 +13,7 @@ export type QuizMode =
   | 'select_false_feature'
   | 'adaptive_mix';
 
-export type GameMode = 'explore' | QuizMode | 'map_hunt' | 'neighbor_route';
+export type GameMode = 'explore' | QuizMode | 'map_hunt' | 'neighbor_route' | 'team_arena';
 export type OptionId = 'A' | 'B' | 'C' | 'D';
 export type RouteDifficulty = 'easy' | 'medium' | 'hard';
 export type PromptABMode = 'ab_test' | 'v1' | 'v2';
@@ -804,5 +804,12 @@ export const MODE_CONFIG: {
     shortLabel: 'Komşu Rotası',
     description: 'Komşu illerden geçerek başlangıç ilinden hedef ile rota kur!',
     accent: '#6366F1',
+  },
+  {
+    id: 'team_arena',
+    label: '2 Takım',
+    shortLabel: '2 Takım',
+    description: 'Akıllı tahtada veya ailece sırayla 2 takım dostça yarışsın!',
+    accent: '#EC4899',
   },
 ];

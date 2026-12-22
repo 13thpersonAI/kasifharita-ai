@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
 import { Trophy } from 'lucide-react';
 import { AccessibilityMenu } from './components/AccessibilityMenu';
@@ -6,12 +6,19 @@ import { AiOpsDrawer } from './components/AiOpsDrawer';
 import { CertificateModal } from './components/CertificateModal';
 import { ExploreCard } from './components/ExploreCard';
 import { MapHuntPanel } from './components/MapHuntPanel';
+import {
+  OnboardingModal,
+  type OnboardingLaunchAction,
+} from './components/OnboardingModal';
 import { QuizPanel } from './components/QuizPanel';
 import { RegionPassport } from './components/RegionPassport';
 import { RoutePanel } from './components/RoutePanel';
+import { StampToast } from './components/StampToast';
 import { StudentBadgeModal } from './components/StudentBadgeModal';
+import { TeamArenaPanel } from './components/TeamArenaPanel';
 import { TopHud } from './components/TopHud';
 import { TurkeyMap } from './components/TurkeyMap';
+import { getStampByPlate, type SouvenirStamp } from './data/stamps';
 import {
   applyA11yToDocument,
   loadA11ySettings,
@@ -68,6 +75,34 @@ import {
   type StudentProfile,
   type TelemetrySnapshot,
 } from './types/game';
+
+const ONBOARDED_STORAGE_KEY = 'kasifharita_onboarded_v12';
+const AVATAR_STORAGE_KEY = 'kasifharita_avatar_v12';
+
+function loadStoredAvatar(): string {
+  if (typeof window === 'undefined') return '🦊';
+  try {
+    const saved = window.localStorage.getItem(AVATAR_STORAGE_KEY);
+    if (saved && saved.trim()) return saved.trim();
+  } catch {
+    // Ignore storage errors
+  }
+  return '🦊';
+}
+
+function shouldShowInitialOnboarding(initialProfile: StudentProfile): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    if (window.localStorage.getItem(ONBOARDED_STORAGE_KEY) === '1') return false;
+  } catch {
+    return false;
+  }
+  return (
+    initialProfile.explored_plates.length === 0 &&
+    initialProfile.answered_count === 0 &&
+    initialProfile.stars === 0
+  );
+}
 
 const INITIAL_TELEMETRY: TelemetrySnapshot = {
   total_ai_calls: 0,
@@ -126,6 +161,20 @@ export const App: React.FC = () => {
   const [justCompletedTour, setJustCompletedTour] = useState(false);
   const [certificateOpen, setCertificateOpen] = useState(false);
 
+  // v1.2.0: First-5-Seconds Onboarding, Avatar, Souvenir Stamp Toast & 2-Team Smartboard Arena
+  const [avatarEmoji, setAvatarEmoji] = useState<string>(() => loadStoredAvatar());
+  const [onboardingOpen, setOnboardingOpen] = useState<boolean>(() =>
+    shouldShowInitialOnboarding(localEngine.getProfile(getStoredIdentity().student_id))
+  );
+  const [activeStampToast, setActiveStampToast] = useState<SouvenirStamp | null>(null);
+  const [arenaHighlight, setArenaHighlight] = useState<{
+    plate: number;
+    mode: QuestionItem['mode'];
+    question: QuestionItem | null;
+    answered: boolean;
+  } | null>(null);
+  const knownExploredPlatesRef = useRef<Set<number>>(new Set(profile.explored_plates));
+
   // UI chrome & Faz 4 multimodal / accessibility state
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [aiOpsOpen, setAiOpsOpen] = useState(false);
@@ -173,6 +222,32 @@ export const App: React.FC = () => {
     }, 3600);
   }, []);
 
+  const detectAndCelebrateNewStamps = useCallback((nextExploredPlates: number[]) => {
+    const known = knownExploredPlatesRef.current;
+    let unlockedStamp: SouvenirStamp | null = null;
+    for (const plate of nextExploredPlates) {
+      if (!known.has(plate)) {
+        known.add(plate);
+        const stamp = getStampByPlate(plate);
+        if (stamp) {
+          unlockedStamp = stamp;
+        }
+      }
+    }
+    if (unlockedStamp) {
+      setActiveStampToast(unlockedStamp);
+      sound.playBadge();
+    }
+  }, []);
+
+  const applyProfileUpdate = useCallback(
+    (nextProfile: StudentProfile) => {
+      setProfile(nextProfile);
+      detectAndCelebrateNewStamps(nextProfile.explored_plates);
+    },
+    [detectAndCelebrateNewStamps]
+  );
+
   const refreshTelemetry = useCallback(async () => {
     const snap = await fetchAiOpsTelemetry();
     setTelemetry(snap);
@@ -217,7 +292,11 @@ export const App: React.FC = () => {
       ]);
       if (!active) return;
       setProvinces(provList);
+      knownExploredPlatesRef.current = new Set(prof.explored_plates);
       setProfile(prof);
+      if (prof.explored_plates.length > 0 || prof.answered_count > 0 || prof.stars > 0) {
+        setOnboardingOpen(false);
+      }
       setTelemetry(tele);
       setLlmops(llm);
       setObservability(obs);
@@ -327,6 +406,7 @@ export const App: React.FC = () => {
     stopSpeaking();
     setMode(nextMode);
     setLastExploreBonus(0);
+    setArenaHighlight(null);
 
     if (nextMode === 'explore') {
       setActiveQuestion(null);
@@ -355,6 +435,13 @@ export const App: React.FC = () => {
       return;
     }
 
+    if (nextMode === 'team_arena') {
+      setActiveQuestion(null);
+      setAnswerResult(null);
+      setHints([]);
+      return;
+    }
+
     void loadNextQuestion(nextMode);
   };
 
@@ -369,7 +456,7 @@ export const App: React.FC = () => {
       }
       return;
     }
-    if (mode !== 'explore' && mode !== 'neighbor_route') {
+    if (mode !== 'explore' && mode !== 'neighbor_route' && mode !== 'team_arena') {
       void loadNextQuestion(mode, null, region);
     }
   };
@@ -381,7 +468,7 @@ export const App: React.FC = () => {
       try {
         const res = await submitQuizAnswer(activeQuestion.question_id, optionId);
         setAnswerResult(res);
-        setProfile(res.profile);
+        applyProfileUpdate(res.profile);
         setConnectionStatus(getConnectionStatus());
         refreshAiOpsAll();
 
@@ -412,7 +499,15 @@ export const App: React.FC = () => {
         setLoadingAnswer(false);
       }
     },
-    [activeQuestion, answerResult, loadingAnswer, advanceMissionStep, refreshAiOpsAll, showToast]
+    [
+      activeQuestion,
+      answerResult,
+      loadingAnswer,
+      advanceMissionStep,
+      applyProfileUpdate,
+      refreshAiOpsAll,
+      showToast,
+    ]
   );
 
   const handleMapHuntProvinceClick = async (plate: number) => {
@@ -446,10 +541,10 @@ export const App: React.FC = () => {
       if (res.completed) {
         advanceMissionStep();
         if (res.profile) {
-          setProfile(res.profile);
+          applyProfileUpdate(res.profile);
         } else {
           const refreshed = await fetchStudentProfile();
-          setProfile(refreshed);
+          applyProfileUpdate(refreshed);
         }
         if (res.newly_unlocked_badges.length > 0) {
           sound.playBadge();
@@ -497,10 +592,10 @@ export const App: React.FC = () => {
             colors: ['#6366F1', '#10B981', '#F59E0B', '#0EA5E9'],
           });
           if (updated.profile) {
-            setProfile(updated.profile);
+            applyProfileUpdate(updated.profile);
           } else {
             const refreshed = await fetchStudentProfile();
-            setProfile(refreshed);
+            applyProfileUpdate(refreshed);
           }
           refreshAiOpsAll();
           if (updated.newly_unlocked_badges && updated.newly_unlocked_badges.length > 0) {
@@ -529,7 +624,120 @@ export const App: React.FC = () => {
     }
   };
 
+  const exploreProvinceAndSelect = useCallback(
+    async (plate: number) => {
+      sound.playPop();
+      setSelectedPlate(plate);
+      const res = await exploreProvince(plate);
+      applyProfileUpdate(res.profile);
+      setLastExploreBonus(res.stars_earned);
+      setConnectionStatus(getConnectionStatus());
+      if (res.newly_unlocked_badges.length > 0) {
+        sound.playBadge();
+        showToast(`Yeni Rozet / Damga Açıldı: ${res.newly_unlocked_badges.join(', ')}!`);
+        void confetti({ particleCount: 80, spread: 80, origin: { y: 0.6 } });
+      }
+    },
+    [applyProfileUpdate, showToast]
+  );
+
+  const handleSelectProvinceFromStamp = useCallback(
+    async (plate: number) => {
+      stopSpeaking();
+      setMode('explore');
+      setSelectedRegion('all');
+      setActiveQuestion(null);
+      setAnswerResult(null);
+      setHints([]);
+      setArenaHighlight(null);
+      await exploreProvinceAndSelect(plate);
+      if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    },
+    [exploreProvinceAndSelect]
+  );
+
+  const handleHighlightArenaProvince = useCallback(
+    (
+      plate: number | null,
+      questionMode?: QuestionItem['mode'] | null,
+      question?: QuestionItem | null,
+      answered?: boolean
+    ) => {
+      if (plate === null) {
+        setArenaHighlight(null);
+        return;
+      }
+      setSelectedPlate(plate);
+      setArenaHighlight({
+        plate,
+        mode: questionMode ?? question?.mode ?? 'select_true_feature',
+        question: question ?? null,
+        answered: Boolean(answered),
+      });
+    },
+    []
+  );
+
+  const markOnboarded = () => {
+    if (typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem(ONBOARDED_STORAGE_KEY, '1');
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  const handleOnboardingSkip = () => {
+    markOnboarded();
+    setOnboardingOpen(false);
+  };
+
+  const handleOnboardingComplete = async ({
+    avatarEmoji: chosenAvatar,
+    nickname: chosenNickname,
+    action,
+  }: {
+    avatarEmoji: string;
+    nickname: string;
+    action: OnboardingLaunchAction;
+  }) => {
+    markOnboarded();
+    setAvatarEmoji(chosenAvatar);
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(AVATAR_STORAGE_KEY, chosenAvatar);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    const updatedProfile = await saveStudentSession(chosenNickname, profile.classroom_code);
+    setProfile(updatedProfile);
+    setOnboardingOpen(false);
+
+    stopSpeaking();
+    setActiveQuestion(null);
+    setAnswerResult(null);
+    setHints([]);
+    setArenaHighlight(null);
+    setSelectedRegion('all');
+
+    if (action === 'ankara') {
+      setMode('explore');
+      await exploreProvinceAndSelect(6);
+    } else {
+      setMode('map_hunt');
+      await handleStartNewMapHunt('all');
+    }
+  };
+
   const handleProvinceClick = async (plate: number) => {
+    if (mode === 'team_arena') {
+      sound.playPop();
+      return;
+    }
+
     if (mode === 'neighbor_route') {
       await handleRouteProvinceClick(plate);
       return;
@@ -541,17 +749,7 @@ export const App: React.FC = () => {
     }
 
     if (mode === 'explore') {
-      sound.playPop();
-      setSelectedPlate(plate);
-      const res = await exploreProvince(plate);
-      setProfile(res.profile);
-      setLastExploreBonus(res.stars_earned);
-      setConnectionStatus(getConnectionStatus());
-      if (res.newly_unlocked_badges.length > 0) {
-        sound.playBadge();
-        showToast(`Yeni Rozet / Damga Açıldı: ${res.newly_unlocked_badges.join(', ')}!`);
-        void confetti({ particleCount: 80, spread: 80, origin: { y: 0.6 } });
-      }
+      await exploreProvinceAndSelect(plate);
       return;
     }
 
@@ -633,6 +831,7 @@ export const App: React.FC = () => {
   const handleResetSession = async () => {
     stopSpeaking();
     const freshProfile = await resetStudentSession();
+    knownExploredPlatesRef.current = new Set(freshProfile.explored_plates);
     setProfile(freshProfile);
     setSelectedPlate(null);
     setActiveQuestion(null);
@@ -641,6 +840,8 @@ export const App: React.FC = () => {
     setRouteState(null);
     setRouteHint(null);
     setMapHuntState(null);
+    setArenaHighlight(null);
+    setActiveStampToast(null);
     setMissionStep(0);
     setJustCompletedTour(false);
     setLastExploreBonus(0);
@@ -651,9 +852,15 @@ export const App: React.FC = () => {
 
   const selectedProvince = selectedPlate ? (provinceByPlate.get(selectedPlate) ?? null) : null;
   const targetPlate =
-    mode === 'explore' || mode === 'neighbor_route' || mode === 'map_hunt'
-      ? null
-      : (activeQuestion?.plate ?? null);
+    mode === 'team_arena'
+      ? (arenaHighlight?.plate ?? null)
+      : mode === 'explore' || mode === 'neighbor_route' || mode === 'map_hunt'
+        ? null
+        : (activeQuestion?.plate ?? null);
+  const mapActiveQuestion =
+    mode === 'team_arena' ? (arenaHighlight?.question ?? null) : activeQuestion;
+  const mapQuestionAnswered =
+    mode === 'team_arena' ? Boolean(arenaHighlight?.answered) : Boolean(answerResult);
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -683,6 +890,11 @@ export const App: React.FC = () => {
           setCertificateOpen(true);
         }}
         connectionStatus={connectionStatus}
+        avatarEmoji={avatarEmoji}
+        onOpenOnboarding={() => {
+          sound.playPop();
+          setOnboardingOpen(true);
+        }}
       />
 
       {/* Badge / Celebration Toast */}
@@ -695,6 +907,9 @@ export const App: React.FC = () => {
         </div>
       )}
 
+      {/* v1.2.0: Floating Souvenir Stamp Celebration Toast */}
+      <StampToast stamp={activeStampToast} onDismiss={() => setActiveStampToast(null)} />
+
       {/* Main Responsive Interactive Workspace */}
       <main className="flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-5 py-4 sm:py-5 flex flex-col gap-4 sm:gap-5 print:hidden">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-stretch">
@@ -706,8 +921,8 @@ export const App: React.FC = () => {
               onSelectRegion={handleSelectRegion}
               selectedPlate={selectedPlate}
               targetPlate={targetPlate}
-              activeQuestion={activeQuestion}
-              questionAnswered={Boolean(answerResult)}
+              activeQuestion={mapActiveQuestion}
+              questionAnswered={mapQuestionAnswered}
               exploredPlates={profile.explored_plates}
               routeState={mode === 'neighbor_route' ? routeState : null}
               routeHintPlate={mode === 'neighbor_route' ? (routeHint?.hint_plate ?? null) : null}
@@ -720,7 +935,7 @@ export const App: React.FC = () => {
             />
           </div>
 
-          {/* Right (~40%): Dynamic Explorer Card OR Neighbor Route Panel OR Interactive Quiz Panel */}
+          {/* Right (~40%): Dynamic Explorer Card, Map Hunt, Route, 2-Team Arena, or Quiz Panel */}
           <div className="lg:col-span-5 xl:col-span-5 flex flex-col">
             {mode === 'explore' ? (
               <ExploreCard
@@ -755,6 +970,14 @@ export const App: React.FC = () => {
                 onStartNewRoute={(diff) => void handleStartNewRoute(diff)}
                 onRequestHint={() => void handleRequestRouteHint()}
               />
+            ) : mode === 'team_arena' ? (
+              <TeamArenaPanel
+                a11y={a11y}
+                selectedRegion={selectedRegion}
+                onHighlightProvince={handleHighlightArenaProvince}
+                onProfileUpdated={applyProfileUpdate}
+                onAiOpsRefresh={refreshAiOpsAll}
+              />
             ) : (
               <QuizPanel
                 mode={mode}
@@ -777,7 +1000,7 @@ export const App: React.FC = () => {
           </div>
         </div>
 
-        {/* Bottom Strip: 7 Bölge Pasaportu + Tematik Rozetler + Günlük Görevler */}
+        {/* Bottom Strip: 7 Bölge Pasaportu + Tematik Rozetler + Hatıra Pulları + Günlük Görevler */}
         <RegionPassport
           profile={profile}
           selectedRegion={selectedRegion}
@@ -788,8 +1011,18 @@ export const App: React.FC = () => {
             sound.playPop();
             setCertificateOpen(true);
           }}
+          onSelectProvinceFromStamp={(plate) => void handleSelectProvinceFromStamp(plate)}
         />
       </main>
+
+      {/* v1.2.0: BBC Bitesize First-5-Seconds Onboarding Modal */}
+      <OnboardingModal
+        open={onboardingOpen}
+        initialAvatar={avatarEmoji}
+        initialNickname={profile.nickname}
+        onComplete={handleOnboardingComplete}
+        onSkip={handleOnboardingSkip}
+      />
 
       {/* v1.1.0: Zero-PII Printable / Downloadable Explorer Certificate Modal */}
       <CertificateModal

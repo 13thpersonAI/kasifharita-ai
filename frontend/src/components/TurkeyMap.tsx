@@ -189,11 +189,21 @@ function formatNumberTr(value: number): string {
   return new Intl.NumberFormat('tr-TR').format(value);
 }
 
-const LAYER_TABS: { id: MapLayerMode; label: string; emoji: string }[] = [
-  { id: 'political', label: 'Siyasi', emoji: '🗺️' },
-  { id: 'physical', label: 'Fiziki (SB.4.3.5)', emoji: '🏔️' },
-  { id: 'climate', label: 'İklim & Tarım', emoji: '🌾' },
+const LAYER_TABS: { id: MapLayerMode; label: string; emoji: string; title: string }[] = [
+  { id: 'political', label: 'Siyasi', emoji: '🗺️', title: '81 İl Siyasi Harita' },
+  { id: 'physical', label: 'Fiziki', emoji: '🏔️', title: 'Fiziki Harita (MEB SB.4.3.5)' },
+  { id: 'climate', label: 'İklim', emoji: '🌾', title: 'İklim & Tarım Katmanı' },
 ];
+
+const COMPACT_REGION_LABELS: Record<RegionId, string> = {
+  marmara: 'Marmara',
+  ege: 'Ege',
+  akdeniz: 'Akdeniz',
+  'ic-anadolu': 'İç Anadolu',
+  karadeniz: 'Karadeniz',
+  'dogu-anadolu': 'Doğu',
+  'guneydogu-anadolu': 'Güneydoğu',
+};
 
 export const TurkeyMap: React.FC<TurkeyMapProps> = ({
   mode,
@@ -702,6 +712,9 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
     if (isSpoilerHidden) {
       return 'Haritada altın ışıkla parlayan ili bul! İpucu: İsmi gizli, dikkatlice incele!';
     }
+    if (mode === 'team_arena') {
+      return '👥 2 Takım Dostça Yarışma aktif — haritada parlayan ili dikkatle inceleyin!';
+    }
     if (mode === 'select_true_feature' || mode === 'select_false_feature') {
       return 'Haritada istediğin herhangi bir ile tıklayarak o il hakkında hemen soru oluşturabilirsin!';
     }
@@ -719,15 +732,15 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
   return (
     <section
       aria-label="Türkiye 81 İl Etkileşimli Haritası"
-      className="atlas-card rounded-3xl p-4 sm:p-5 flex flex-col gap-3"
+      className="atlas-card rounded-3xl p-3 sm:p-4 flex flex-col gap-2"
     >
-      {/* Top Bar: 3-Way Map Layer Switcher + Keyboard Quick Province Finder */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-1 border-b border-[#EFE8D8]">
+      {/* Strip 1: Compact 3-Way Map Layer Toggle + Inline Keyboard Province Finder */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-[#EFE8D8]">
         {/* 3-Way Map Layer Switcher */}
         <div
           role="tablist"
           aria-label="Harita Katmanları"
-          className="flex flex-wrap items-center gap-1 bg-slate-100/90 p-1 rounded-2xl border border-slate-200/80"
+          className="flex items-center gap-1 bg-slate-100/90 p-0.5 rounded-xl border border-slate-200/80"
         >
           {LAYER_TABS.map((tab) => {
             const active = mapLayer === tab.id;
@@ -737,8 +750,9 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
                 type="button"
                 role="tab"
                 aria-selected={active}
+                title={tab.title}
                 onClick={() => onChangeMapLayer(tab.id)}
-                className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 ${
+                className={`px-2.5 py-1 rounded-lg text-xs font-black transition-all cursor-pointer flex items-center gap-1 whitespace-nowrap ${
                   active
                     ? tab.id === 'physical'
                       ? 'bg-emerald-600 text-white shadow-xs'
@@ -755,9 +769,9 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
           })}
         </div>
 
-        {/* Sleek Keyboard Province Quick-Select (hidden during unanswered identify_province!) */}
+        {/* Compact Inline Keyboard Province Finder (hidden during unanswered identify_province / map_hunt) */}
         {!isSpoilerHidden && (
-          <div className="relative flex-1 min-w-[200px] max-w-[280px]">
+          <div className="relative flex-1 min-w-[165px] max-w-[230px]">
             <label htmlFor="quick-province-search" className="sr-only">
               Klavye ile hızlı il seç (Plaka veya il adı yazıp Enter tuşuna bas)
             </label>
@@ -780,8 +794,8 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
                     quickSearchRef.current?.blur();
                   }
                 }}
-                placeholder="İl ara: 06 Ankara (/)"
-                className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-white border-2 border-slate-200 focus:border-sky-400 text-xs font-bold text-slate-800 placeholder:text-slate-400 transition-colors"
+                placeholder="İl ara (/)"
+                className="w-full pl-8 pr-7 py-1 rounded-xl bg-white border-2 border-slate-200 focus:border-sky-400 text-xs font-bold text-slate-800 placeholder:text-slate-400 transition-colors"
               />
               {quickQuery && (
                 <button
@@ -847,34 +861,34 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
         )}
       </div>
 
-      {/* Physical Layer Sub-Controls: Dağlar / Göller / Akarsular checkboxes + Hypsometric Legend */}
+      {/* Physical Layer Sub-Controls: Compact 1-line Dağlar / Göller / Akarsular toggles */}
       {mapLayer === 'physical' && (
-        <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-2 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 text-xs font-extrabold">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-emerald-50/75 border border-emerald-200/80 text-[11px] font-extrabold">
           <div className="flex flex-wrap items-center gap-3">
-            <label className="inline-flex items-center gap-1.5 cursor-pointer text-slate-800">
+            <label className="inline-flex items-center gap-1 cursor-pointer text-slate-800">
               <input
                 type="checkbox"
                 checked={showMountains}
                 onChange={(e) => setShowMountains(e.target.checked)}
-                className="w-4 h-4 accent-amber-700 rounded cursor-pointer"
+                className="w-3.5 h-3.5 accent-amber-700 rounded cursor-pointer"
               />
               <span>Dağlar ▲ ({physicalLayers.mountains.length})</span>
             </label>
-            <label className="inline-flex items-center gap-1.5 cursor-pointer text-slate-800">
+            <label className="inline-flex items-center gap-1 cursor-pointer text-slate-800">
               <input
                 type="checkbox"
                 checked={showLakes}
                 onChange={(e) => setShowLakes(e.target.checked)}
-                className="w-4 h-4 accent-sky-600 rounded cursor-pointer"
+                className="w-3.5 h-3.5 accent-sky-600 rounded cursor-pointer"
               />
               <span>Göller 💧 ({physicalLayers.lakes.length})</span>
             </label>
-            <label className="inline-flex items-center gap-1.5 cursor-pointer text-slate-800">
+            <label className="inline-flex items-center gap-1 cursor-pointer text-slate-800">
               <input
                 type="checkbox"
                 checked={showRivers}
                 onChange={(e) => setShowRivers(e.target.checked)}
-                className="w-4 h-4 accent-blue-600 rounded cursor-pointer"
+                className="w-3.5 h-3.5 accent-blue-600 rounded cursor-pointer"
               />
               <span>Akarsular 〰️ ({physicalLayers.rivers.length})</span>
             </label>
@@ -882,51 +896,56 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
 
           <div className="flex items-center gap-2 text-[10px] font-black text-slate-600">
             <span className="inline-flex items-center gap-1">
-              <span className="w-3 h-3 rounded-sm bg-[#86EFAC] border border-emerald-400 inline-block" />
+              <span className="w-2.5 h-2.5 rounded-xs bg-[#86EFAC] border border-emerald-400 inline-block" />
               Ova
             </span>
             <span className="inline-flex items-center gap-1">
-              <span className="w-3 h-3 rounded-sm bg-[#FDE68A] border border-amber-400 inline-block" />
+              <span className="w-2.5 h-2.5 rounded-xs bg-[#FDE68A] border border-amber-400 inline-block" />
               Plato
             </span>
             <span className="inline-flex items-center gap-1">
-              <span className="w-3 h-3 rounded-sm bg-[#FDBA74] border border-orange-400 inline-block" />
-              Yüksek Dağlık
+              <span className="w-2.5 h-2.5 rounded-xs bg-[#FDBA74] border border-orange-400 inline-block" />
+              Dağlık
             </span>
           </div>
         </div>
       )}
 
-      {/* Region Filter Chips (or Route Legend in neighbor_route mode) */}
+      {/* Strip 2: Compact Single-Row Scrollable Region Pills (or Route Legend in neighbor_route mode) */}
       {isRouteMode && routeState ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-          <div className="flex flex-wrap items-center gap-2 text-xs font-extrabold">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-100 text-sky-800 border border-sky-200">
-              <span className="w-2.5 h-2.5 rounded-full bg-sky-500 inline-block" />
+        <div className="flex flex-wrap items-center justify-between gap-1.5 px-0.5">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs font-extrabold">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-800 border border-sky-200">
+              <span className="w-2 h-2 rounded-full bg-sky-500 inline-block" />
               Buradasın: {routeState.current_name}
             </span>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" />
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" />
               İzlenen Rota ({routeState.visited_plates.length})
             </span>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300">
-              <span className="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block" />
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">
+              <span className="w-2 h-2 rounded-full bg-amber-500 inline-block" />
               Hedef: {routeState.target_name}
             </span>
           </div>
         </div>
       ) : (
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <div
+          role="group"
+          aria-label="Bölge Filtresi"
+          className="flex items-center gap-1.5 overflow-x-auto pb-0.5 custom-scroll"
+        >
           <button
             type="button"
             onClick={() => onSelectRegion('all')}
-            className={`px-3 py-1.5 rounded-full text-xs sm:text-sm font-extrabold transition-all cursor-pointer border-2 ${
+            title="Tüm Türkiye (81 İl)"
+            className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-extrabold transition-all cursor-pointer border-2 whitespace-nowrap ${
               selectedRegion === 'all'
-                ? 'bg-slate-800 text-white border-slate-800 shadow-sm scale-[1.02]'
+                ? 'bg-slate-800 text-white border-slate-800 shadow-xs'
                 : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:bg-slate-50'
             }`}
           >
-            🗺️ Tüm Türkiye
+            🗺️ Tümü
           </button>
 
           {REGIONS.map((region) => {
@@ -937,17 +956,18 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
                 key={region.id}
                 type="button"
                 onClick={() => onSelectRegion(region.id)}
+                title={region.name}
                 style={{
                   backgroundColor: isActive ? palette.color : '#FFFFFF',
                   borderColor: isActive ? palette.stroke : `${palette.color}66`,
                   color: isActive ? palette.contrastText : palette.badgeText,
                 }}
-                className={`px-2.5 sm:px-3 py-1.5 rounded-full text-xs sm:text-sm font-extrabold transition-all cursor-pointer border-2 flex items-center gap-1 ${
-                  isActive ? 'shadow-sm scale-[1.03]' : 'hover:scale-[1.02]'
+                className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-extrabold transition-all cursor-pointer border-2 flex items-center gap-1 whitespace-nowrap ${
+                  isActive ? 'shadow-xs scale-[1.02]' : 'hover:scale-[1.02]'
                 }`}
               >
                 <span aria-hidden="true">{region.emoji}</span>
-                <span>{region.shortName}</span>
+                <span>{COMPACT_REGION_LABELS[region.id]}</span>
               </button>
             );
           })}

@@ -8,7 +8,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?logo=typescript&logoColor=white)](frontend/tsconfig.json)
 [![MEB & TYMM](https://img.shields.io/badge/M%C3%BCfredat-MEB%202018%20%26%20TYMM%202024+-E11D48)](docs/PEDAGOGY_MEB.md)
 [![AI Evals](https://img.shields.io/badge/AI%20Evals-100%25%20PASS-16A34A)](docs/AI_OPERATIONS.md)
-[![Version](https://img.shields.io/badge/Release-v1.1.0-7C3AED)](https://github.com/13thpersonAI/kasifharita-ai/releases/tag/v1.1.0)
+[![Version](https://img.shields.io/badge/Release-v1.2.0-7C3AED)](https://github.com/13thpersonAI/kasifharita-ai/releases/tag/v1.2.0)
 [![Live Demo](https://img.shields.io/badge/Canl%C4%B1%20Demo-GitHub%20Pages-0EA5E9)](https://13thpersonai.github.io/kasifharita-ai/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-F59E0B)](LICENSE)
 
@@ -119,7 +119,10 @@ KaşifHarita AI, **Keşif Modu**na ek olarak 5 etkileşimli oyun ve sınav modu 
 6. **🗺️ Komşu İl Rotası (`neighbor_route` — `SB.4.3.1`):** 81 ilin gerçek sınır komşuluk grafı ve BFS en kısa yol algoritmasıyla başlangıç ilinden hedef ile yalnızca komşu illere tıklayarak ulaşma görevi + Kaşif Baykuş BFS rota ipucu.
 7. **🎯 Haritada Bul — Sıcak/Soğuk Radar Avı (`map_hunt` — Seterra + GeoGuessr ilhamlı):** Hedef ili doğrudan haritada tıklayarak bulma; yanlış tıklamada gerçek BFS sınır mesafesi + 8 yönlü pusula radarı (`🔥 ÇOK SICAK`, `🌤️ ILIK`, `❄️ SOĞUK`) + akıcı bölge yakınlaştırma (`+`/`−`/`↺`).
 
-**Dünya Standardı Oyunlaştırma & Güvenli Merak (`v1.1.0`):**
+**Dünya Standardı Oyunlaştırma, Yalın Çocuk UX & Güvenli Merak (`v1.1.0` – `v1.2.0`):**
+- **🧭 2 Büyük Ana Kapı & İlk 5 Saniye Karşılaması (BBC Bitesize & Khan Kids):** Çocuklar için karar yorgunluğunu azaltan `Haritayı Keşfet` / `Oyun Oyna` ayrımı, hayvan kaşif avatarlı 2 adımlı karşılama turu ve yetişkin/öğretmen kapılı sade Öğretmen Özeti.
+- **📮 21 Türkiye Hatıra Pulu Koleksiyonu (Nat Geo Kids):** 7 bölgeden 21 ikonik il için damga animasyonlu resimli hatıra pulları.
+- **👥 Akıllı Tahta — 2 Takım Dostça Yarışma:** İlkokul sınıfları ve aileler için tek ekranda sırayla oynanan 2 takımlı (6/10 soruluk) harita yarışması.
 - **🦉 Kaşif Baykuş'a Sor (Khanmigo tarzı sınırlı RAG):** İl kartında sıfır prompt-injection riskli 4 tek-tık merak çipi (`Ne yenir?`, `Komşuları kimler?`, `İklimi nasıl?`, `Bilmece sor!`).
 - **🛡️ Seri Kalkanı & 5'li Kaşif Turu (Duolingo & Khan Kids):** Kaygısız oyunlaştırma için yanlışta seriyi koruyan kalkan, 5 soruluk ödüllü turlar ve **🔄 Hatalarımı Tekrar Et** aralıklı tekrar kuyruğu.
 - **🏅 Anonim Türkiye Kaşifi Başarı Sertifikası (Sıfır-PII):** Tek tıkla SVG indirilebilir / yazdırılabilir resimli başarı belgesi.

@@ -1,25 +1,8 @@
-import React from 'react';
-import {
-  Award,
-  Brain,
-  Compass,
-  Flame,
-  HelpCircle,
-  Map as MapIcon,
-  Route as RouteIcon,
-  SearchCheck,
-  Shield,
-  Shuffle,
-  Star,
-  Target,
-  Volume2,
-  VolumeX,
-} from 'lucide-react';
+import React, { useEffect, useState } from 'react';
 import {
   type AccessibilitySettings,
   type ConnectionStatus,
   type GameMode,
-  MODE_CONFIG,
   type StudentProfile,
 } from '../types/game';
 import { MascotOwl } from './MascotOwl';
@@ -36,17 +19,99 @@ interface TopHudProps {
   onOpenBadgeModal: () => void;
   onOpenCertificate: () => void;
   connectionStatus: ConnectionStatus;
+  avatarEmoji?: string;
+  onOpenOnboarding?: () => void;
 }
 
-const MODE_ICONS: Record<GameMode, React.ReactNode> = {
-  explore: <Compass className="w-4 h-4" />,
-  identify_province: <MapIcon className="w-4 h-4" />,
-  map_hunt: <Target className="w-4 h-4" />,
-  select_true_feature: <SearchCheck className="w-4 h-4" />,
-  select_false_feature: <HelpCircle className="w-4 h-4" />,
-  adaptive_mix: <Brain className="w-4 h-4" />,
-  neighbor_route: <RouteIcon className="w-4 h-4" />,
-};
+interface GamePillConfig {
+  id: GameMode;
+  emoji: string;
+  label: string;
+  activeStyle: React.CSSProperties;
+  inactiveClass: string;
+}
+
+const TEAM_ARENA_MODE = 'team_arena' as unknown as GameMode;
+
+const PLAY_MODE_PILLS: GamePillConfig[] = [
+  {
+    id: 'map_hunt',
+    emoji: '🎯',
+    label: 'Haritada Bul',
+    activeStyle: {
+      background: 'linear-gradient(135deg, #EC4899 0%, #F97316 100%)',
+      borderColor: '#DB2777',
+    },
+    inactiveClass:
+      'bg-pink-50/85 text-pink-900 border-pink-200 hover:border-pink-400 hover:bg-pink-100/70',
+  },
+  {
+    id: 'identify_province',
+    emoji: '❓',
+    label: 'Bu İlin Adı Ne?',
+    activeStyle: {
+      backgroundColor: '#F59E0B',
+      borderColor: '#D97706',
+    },
+    inactiveClass:
+      'bg-amber-50/85 text-amber-900 border-amber-200 hover:border-amber-400 hover:bg-amber-100/70',
+  },
+  {
+    id: 'select_true_feature',
+    emoji: '✅',
+    label: 'Özelliği Bul',
+    activeStyle: {
+      backgroundColor: '#10B981',
+      borderColor: '#059669',
+    },
+    inactiveClass:
+      'bg-emerald-50/85 text-emerald-900 border-emerald-200 hover:border-emerald-400 hover:bg-emerald-100/70',
+  },
+  {
+    id: 'select_false_feature',
+    emoji: '🔍',
+    label: 'Farklı Olanı Bul',
+    activeStyle: {
+      backgroundColor: '#8B5CF6',
+      borderColor: '#7C3AED',
+    },
+    inactiveClass:
+      'bg-violet-50/85 text-violet-900 border-violet-200 hover:border-violet-400 hover:bg-violet-100/70',
+  },
+  {
+    id: 'neighbor_route',
+    emoji: '🧭',
+    label: 'Komşu Rotası',
+    activeStyle: {
+      background: 'linear-gradient(135deg, #6366F1 0%, #10B981 100%)',
+      borderColor: '#4F46E5',
+    },
+    inactiveClass:
+      'bg-indigo-50/85 text-indigo-900 border-indigo-200 hover:border-indigo-400 hover:bg-indigo-100/70',
+  },
+  {
+    id: 'adaptive_mix',
+    emoji: '🦉',
+    label: 'Akıllı Karma',
+    activeStyle: {
+      backgroundColor: '#F97316',
+      borderColor: '#EA580C',
+    },
+    inactiveClass:
+      'bg-orange-50/85 text-orange-900 border-orange-200 hover:border-orange-400 hover:bg-orange-100/70',
+  },
+  {
+    id: TEAM_ARENA_MODE,
+    emoji: '👥',
+    label: '2 Takım',
+    activeStyle: {
+      background: 'linear-gradient(135deg, #0284C7 0%, #F97316 100%)',
+      borderColor: '#0369A1',
+    },
+    inactiveClass:
+      'bg-sky-50/85 text-sky-900 border-sky-200 hover:border-sky-400 hover:bg-sky-100/70',
+  },
+];
 
 export const TopHud: React.FC<TopHudProps> = ({
   mode,
@@ -60,223 +125,257 @@ export const TopHud: React.FC<TopHudProps> = ({
   onOpenBadgeModal,
   onOpenCertificate,
   connectionStatus,
+  avatarEmoji = '🦊',
+  onOpenOnboarding,
 }) => {
+  const [lastGameMode, setLastGameMode] = useState<GameMode>('map_hunt');
+
+  useEffect(() => {
+    if (mode !== 'explore') {
+      setLastGameMode(mode);
+    }
+  }, [mode]);
+
+  const isExploreMode = mode === 'explore';
   const activeA11yCount =
     Number(a11y.dyslexiaMode) + Number(a11y.colorblindMode) + Number(a11y.ttsAutoRead);
   const hasActiveA11y = activeA11yCount > 0;
+
+  const handleOpenPlayDoor = () => {
+    if (isExploreMode) {
+      onModeChange(lastGameMode);
+    }
+  };
+
   return (
-    <header className="sticky top-0 z-30 backdrop-blur-md bg-[#FFFDF7]/90 border-b-2 border-[#EFE8D8] print:hidden">
-      <div className="max-w-[1440px] mx-auto px-3 sm:px-5 py-2.5 flex flex-col gap-2.5">
-        {/* Top Row: Brand + Gamification Stats + Actions */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          {/* Brand Logo */}
-          <div className="flex items-center gap-2.5">
+    <header className="sticky top-0 z-30 backdrop-blur-md bg-[#FFFDF7]/92 border-b-2 border-[#EFE8D8] print:hidden">
+      <div className="max-w-[1440px] mx-auto px-3 sm:px-5 py-2 flex flex-col gap-2">
+        {/* Row 1: Clean, Joyful, Low-Clutter Header */}
+        <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+          {/* Left: Brand Logo */}
+          <div className="flex items-center gap-2 shrink-0">
             <div className="shrink-0">
-              <MascotOwl mood="happy" size={44} />
+              <MascotOwl mood="happy" size={38} />
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-lg sm:text-xl font-black tracking-tight text-slate-800 leading-none">
+              <div className="flex items-center gap-1.5">
+                <h1 className="text-base sm:text-lg font-black tracking-tight text-slate-800 leading-none">
                   KaşifHarita <span className="text-amber-500">AI</span>
                 </h1>
-                <span className="hidden md:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-100 text-emerald-700 border border-emerald-200">
+                <span className="hidden xl:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-700 border border-emerald-200">
                   3-4. Sınıf MEB
                 </span>
               </div>
-              <p className="text-[11px] sm:text-xs font-bold text-slate-500 mt-0.5">
-                Türkiye 81 İl Etkileşimli Coğrafya Atlası
-              </p>
+              <span className="xl:hidden inline-block text-[10px] font-extrabold text-emerald-700 leading-none mt-0.5">
+                3-4. Sınıf MEB
+              </span>
             </div>
           </div>
 
-          {/* Right HUD Stats & Controls */}
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Clickable Anonymous Explorer Nickname & Classroom Pill */}
+          {/* Center: 2 HUGE Joyful Primary Doors (Hick's Law) */}
+          <div
+            role="tablist"
+            aria-label="Ana Modlar"
+            className="order-3 lg:order-2 w-full lg:w-auto flex items-center justify-center bg-[#F4EFE2] p-1 rounded-2xl border-2 border-[#E7DEC8] shadow-inner gap-1.5"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={isExploreMode}
+              onClick={() => onModeChange('explore')}
+              className={`flex-1 lg:flex-initial btn-3d-sm flex items-center justify-center gap-2 px-4 sm:px-5 py-2 rounded-xl text-sm sm:text-[15px] font-black transition-all cursor-pointer ${
+                isExploreMode
+                  ? 'bg-gradient-to-r from-sky-500 to-teal-500 border-sky-700 text-white shadow-md scale-[1.01]'
+                  : 'bg-white/80 border-slate-200 text-slate-700 hover:bg-white hover:text-sky-700'
+              }`}
+            >
+              <span className="text-base sm:text-lg leading-none" aria-hidden="true">
+                🧭
+              </span>
+              <span>Haritayı Keşfet</span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={!isExploreMode}
+              onClick={handleOpenPlayDoor}
+              className={`flex-1 lg:flex-initial btn-3d-sm flex items-center justify-center gap-2 px-4 sm:px-5 py-2 rounded-xl text-sm sm:text-[15px] font-black transition-all cursor-pointer ${
+                !isExploreMode
+                  ? 'bg-gradient-to-r from-amber-500 via-orange-500 to-pink-500 border-orange-700 text-white shadow-md scale-[1.01]'
+                  : 'bg-white/80 border-slate-200 text-slate-700 hover:bg-white hover:text-orange-700'
+              }`}
+            >
+              <span className="text-base sm:text-lg leading-none" aria-hidden="true">
+                🎮
+              </span>
+              <span>Oyun Oyna</span>
+            </button>
+          </div>
+
+          {/* Right: Explorer Pill + Compact Stats + Sleek Icon-Only Utilities */}
+          <div className="order-2 lg:order-3 flex items-center gap-1.5 sm:gap-2 flex-wrap justify-end">
+            {/* Explorer Avatar & Nickname Pill */}
             <button
               type="button"
               onClick={onOpenBadgeModal}
               title="Kaşif takma adını ve sınıf kodunu düzenle"
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-indigo-50 hover:bg-indigo-100 border-2 border-indigo-200 text-indigo-900 font-black text-xs sm:text-sm shadow-xs transition-all cursor-pointer active:scale-95"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border-2 border-indigo-200 text-indigo-900 font-black text-xs sm:text-sm shadow-xs transition-all cursor-pointer active:scale-95"
             >
-              <span aria-hidden="true">🦊</span>
-              <span className="max-w-[115px] sm:max-w-[140px] truncate">
+              <span className="text-base leading-none" aria-hidden="true">
+                {avatarEmoji}
+              </span>
+              <span className="max-w-[92px] sm:max-w-[125px] truncate">
                 {profile.nickname || 'Minik Kaşif'}
               </span>
               {profile.classroom_code && (
-                <span className="px-1.5 py-0.5 rounded-lg bg-indigo-600 text-white text-[10px] font-black tracking-wide">
+                <span className="px-1.5 py-0.5 rounded-md bg-indigo-600 text-white text-[10px] font-black tracking-wide">
                   {profile.classroom_code}
                 </span>
               )}
             </button>
 
-            {/* Stars Pill */}
+            {/* Compact Stats Group: Stars + Streak + Shield */}
             <div
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-amber-50 border-2 border-amber-200 text-amber-800 font-black text-sm shadow-xs"
-              title="Toplam Kaşif Yıldızın"
-            >
-              <Star className="w-4 h-4 fill-amber-400 text-amber-500" />
-              <span>{profile.stars}</span>
-            </div>
-
-            {/* Streak Pill */}
-            <div
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-2xl border-2 font-black text-sm shadow-xs transition-colors ${
-                profile.streak > 0
-                  ? 'bg-orange-50 border-orange-200 text-orange-700'
-                  : 'bg-slate-50 border-slate-200 text-slate-500'
-              }`}
-              title="Doğru Cevap Serisi"
-            >
-              <Flame
-                className={`w-4 h-4 ${
-                  profile.streak > 0 ? 'fill-orange-400 text-orange-500' : 'text-slate-400'
-                }`}
-              />
-              <span>{profile.streak}</span>
-            </div>
-
-            {/* Streak Shield Pill (Non-Anxiety Gamification) */}
-            <div
-              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-2xl border-2 font-black text-sm shadow-xs transition-colors ${
-                (profile.streak_shields ?? 0) > 0
-                  ? 'bg-violet-50 border-violet-200 text-violet-800'
-                  : 'bg-slate-50 border-slate-200 text-slate-400'
-              }`}
-              title="Seri Kalkanı: 1 yanlışta serini korur!"
-            >
-              <Shield
-                className={`w-4 h-4 ${
-                  (profile.streak_shields ?? 0) > 0
-                    ? 'fill-violet-200 text-violet-600'
-                    : 'text-slate-400'
-                }`}
-              />
-              <span>{profile.streak_shields ?? 0}</span>
-            </div>
-
-            {/* Quick Certificate Button */}
-            <button
-              type="button"
-              onClick={onOpenCertificate}
-              aria-label="Türkiye Kaşifi Başarı Sertifikamı aç"
-              title="Başarı Sertifikam (İndir / Yazdır)"
-              className="btn-3d-sm flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-2xl bg-amber-100 hover:bg-amber-200 border-2 border-amber-300 text-amber-950 font-black text-xs sm:text-sm cursor-pointer"
-            >
-              <Award className="w-4 h-4 text-amber-600" />
-              <span className="hidden lg:inline">Sertifikam</span>
-            </button>
-
-            {/* Explorer Rank Badge */}
-            <div
-              className="hidden xl:flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-sky-50 border-2 border-sky-200 text-sky-800 font-extrabold text-xs sm:text-sm"
-              title="Kaşif Rütben"
-            >
-              <Shuffle className="w-3.5 h-3.5 text-sky-500" />
-              <span>{profile.explorer_rank}</span>
-            </div>
-
-            {/* Accessibility Quick-Menu Trigger (WCAG 2.1 AA+) */}
-            <button
-              type="button"
-              onClick={onOpenA11yMenu}
-              aria-label="Erişilebilirlik ayarlarını aç"
-              title="Disleksi dostu mod, renk körlüğü paleti ve Türkçe sesli okuma"
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-2xl border-2 font-black text-xs sm:text-sm shadow-xs transition-all cursor-pointer active:scale-95 ${
-                hasActiveA11y
-                  ? 'bg-sky-100 border-sky-400 text-sky-950 ring-2 ring-sky-200/80 hover:bg-sky-200/80'
-                  : 'bg-white border-slate-200 text-slate-700 hover:border-sky-300 hover:bg-sky-50/70'
-              }`}
-            >
-              <span aria-hidden="true">♿</span>
-              <span>Erişilebilirlik</span>
-              {hasActiveA11y && (
-                <span className="px-1.5 py-0.2 rounded-full bg-sky-600 text-white text-[10px] font-black">
-                  {activeA11yCount}
-                </span>
-              )}
-            </button>
-
-            {/* Sound Toggle */}
-            <button
-              type="button"
-              onClick={onToggleSound}
-              aria-label={soundEnabled ? 'Sesi kapat' : 'Sesi aç'}
-              title={soundEnabled ? 'Sesler Açık' : 'Sesler Kapalı'}
-              className="p-2 rounded-2xl bg-white border-2 border-slate-200 text-slate-600 hover:border-amber-300 hover:text-amber-600 transition-colors cursor-pointer"
-            >
-              {soundEnabled ? (
-                <Volume2 className="w-4 h-4" />
-              ) : (
-                <VolumeX className="w-4 h-4 text-slate-400" />
-              )}
-            </button>
-
-            {/* Teacher & Technical Panel Trigger (Subtle, non-distracting for kids) */}
-            <button
-              type="button"
-              onClick={onOpenAiOps}
-              title="Öğretmen Özeti ve Teknik YZ Denetimi"
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-slate-100 hover:bg-slate-200 border-2 border-slate-200 text-slate-700 font-extrabold text-xs sm:text-sm transition-all cursor-pointer active:scale-95"
+              className="flex items-center divide-x divide-amber-200/80 rounded-xl bg-amber-50/90 border-2 border-amber-200 shadow-xs text-xs sm:text-sm font-black tabular-nums"
+              aria-label="Kaşif İstatistikleri"
             >
               <span
-                className={`w-2 h-2 rounded-full ${
-                  connectionStatus.mode === 'live' ? 'bg-emerald-500' : 'bg-amber-400'
+                className="flex items-center gap-1 px-2 py-1 text-amber-800"
+                title="Toplam Kaşif Yıldızın"
+              >
+                <span aria-hidden="true">⭐</span>
+                <span>{profile.stars}</span>
+              </span>
+              <span
+                className={`flex items-center gap-1 px-2 py-1 ${
+                  profile.streak > 0 ? 'text-orange-700' : 'text-slate-400'
                 }`}
-              />
-              <span aria-hidden="true">👩‍🏫</span>
-              <span>Öğretmen</span>
-            </button>
+                title="Doğru Cevap Serisi"
+              >
+                <span aria-hidden="true">🔥</span>
+                <span>{profile.streak}</span>
+              </span>
+              <span
+                className={`flex items-center gap-1 px-2 py-1 ${
+                  (profile.streak_shields ?? 0) > 0 ? 'text-violet-700' : 'text-slate-400'
+                }`}
+                title="Seri Kalkanı: 1 yanlışta serini korur!"
+              >
+                <span aria-hidden="true">🛡️</span>
+                <span>{profile.streak_shields ?? 0}</span>
+              </span>
+            </div>
+
+            {/* Sleek Compact Icon-Only Utility Buttons */}
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={onOpenCertificate}
+                title="Başarı Sertifikam"
+                aria-label="Başarı Sertifikam"
+                className="p-2 rounded-xl bg-amber-100/90 hover:bg-amber-200 border-2 border-amber-300 text-base leading-none transition-all cursor-pointer active:scale-95"
+              >
+                <span aria-hidden="true">🏅</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onOpenA11yMenu}
+                title="Erişilebilirlik"
+                aria-label="Erişilebilirlik"
+                className={`relative p-2 rounded-xl border-2 text-base leading-none transition-all cursor-pointer active:scale-95 ${
+                  hasActiveA11y
+                    ? 'bg-sky-100 border-sky-400 ring-2 ring-sky-200/80 hover:bg-sky-200/80'
+                    : 'bg-white border-slate-200 hover:border-sky-300 hover:bg-sky-50'
+                }`}
+              >
+                <span aria-hidden="true">♿</span>
+                {hasActiveA11y && (
+                  <span
+                    aria-label={`${activeA11yCount} erişilebilirlik özelliği aktif`}
+                    className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-sky-600 text-white text-[9px] font-black flex items-center justify-center shadow-xs"
+                  >
+                    {activeA11yCount}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={onToggleSound}
+                title="Sesler"
+                aria-label={soundEnabled ? 'Sesleri kapat' : 'Sesleri aç'}
+                className={`p-2 rounded-xl border-2 text-base leading-none transition-all cursor-pointer active:scale-95 ${
+                  soundEnabled
+                    ? 'bg-white border-slate-200 hover:border-amber-300 hover:bg-amber-50'
+                    : 'bg-slate-100 border-slate-200 opacity-75 hover:opacity-100'
+                }`}
+              >
+                <span aria-hidden="true">{soundEnabled ? '🔊' : '🔇'}</span>
+              </button>
+
+              {onOpenOnboarding && (
+                <button
+                  type="button"
+                  onClick={onOpenOnboarding}
+                  title="Hoş Geldin Turu"
+                  aria-label="Hoş Geldin Turu"
+                  className="p-2 rounded-xl bg-white hover:bg-violet-50 border-2 border-slate-200 hover:border-violet-300 text-base leading-none transition-all cursor-pointer active:scale-95"
+                >
+                  <span aria-hidden="true">❓</span>
+                </button>
+              )}
+
+              {/* Subtle Teacher Panel Button */}
+              <button
+                type="button"
+                onClick={onOpenAiOps}
+                title="Öğretmen Özeti ve Teknik YZ Denetimi"
+                aria-label="Öğretmen Paneli"
+                className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border-2 border-slate-200 text-slate-700 font-extrabold text-xs leading-none transition-all cursor-pointer active:scale-95"
+              >
+                <span
+                  className={`w-2 h-2 rounded-full shrink-0 ${
+                    connectionStatus.mode === 'live' ? 'bg-emerald-500' : 'bg-amber-400'
+                  }`}
+                />
+                <span className="text-sm leading-none" aria-hidden="true">
+                  👩‍🏫
+                </span>
+                <span className="hidden sm:inline">Öğretmen</span>
+              </button>
+            </div>
           </div>
         </div>
 
-        {/* Mode Selector Pills (7 Modes) */}
-        <nav
-          aria-label="Oyun Modları"
-          className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-0.5 custom-scroll"
-        >
-          {MODE_CONFIG.map((item) => {
-            const isActive = mode === item.id;
-            const isRouteMode = item.id === 'neighbor_route';
-            const isMapHunt = item.id === 'map_hunt';
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onModeChange(item.id)}
-                style={
-                  isActive
-                    ? isRouteMode
-                      ? {
-                          background: 'linear-gradient(135deg, #6366F1 0%, #10B981 100%)',
-                          borderColor: '#4F46E5',
-                        }
-                      : isMapHunt
-                        ? {
-                            background: 'linear-gradient(135deg, #EC4899 0%, #F97316 100%)',
-                            borderColor: '#DB2777',
-                          }
-                        : {
-                            backgroundColor: item.accent,
-                            borderColor: item.accent,
-                          }
-                    : undefined
-                }
-                className={`shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-extrabold border-2 transition-all cursor-pointer ${
-                  isActive
-                    ? 'text-white shadow-md scale-[1.02]'
-                    : isMapHunt
-                      ? 'bg-pink-50/80 text-pink-800 border-pink-200 hover:border-pink-400 hover:bg-pink-50'
-                      : isRouteMode
-                        ? 'bg-indigo-50/70 text-indigo-800 border-indigo-200 hover:border-indigo-400 hover:bg-indigo-50'
-                        : 'bg-white text-slate-700 border-[#EAE3D2] hover:border-slate-300 hover:bg-amber-50/50'
-                }`}
-              >
-                {MODE_ICONS[item.id]}
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
+        {/* Row 2: Progressive Disclosure — ONLY rendered when mode !== 'explore' */}
+        {!isExploreMode && (
+          <nav
+            aria-label="Oyun Modları"
+            className="animate-pop-in flex flex-wrap items-center justify-center sm:justify-start gap-1.5 pt-1.5 border-t border-[#EFE8D8]"
+          >
+            {PLAY_MODE_PILLS.map((pill) => {
+              const isActive = mode === pill.id;
+              return (
+                <button
+                  key={pill.id}
+                  type="button"
+                  onClick={() => onModeChange(pill.id)}
+                  style={isActive ? pill.activeStyle : undefined}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold border-2 transition-all cursor-pointer ${
+                    isActive
+                      ? 'text-white shadow-md scale-[1.03]'
+                      : `${pill.inactiveClass} hover:scale-[1.01]`
+                  }`}
+                >
+                  <span aria-hidden="true">{pill.emoji}</span>
+                  <span>{pill.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        )}
       </div>
     </header>
   );
