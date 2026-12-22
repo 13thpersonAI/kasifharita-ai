@@ -16,7 +16,7 @@ interface RegionPassportProps {
 
 type PassportTab = 'regions' | 'thematic' | 'quests' | 'stamps';
 
-export const RegionPassport: React.FC<RegionPassportProps> = ({
+export const RegionPassport: React.FC<RegionPassportProps> = React.memo(({
   profile,
   selectedRegion,
   onSelectRegion,
@@ -26,7 +26,10 @@ export const RegionPassport: React.FC<RegionPassportProps> = ({
   onSelectProvinceFromStamp,
 }) => {
   const [activeTab, setActiveTab] = useState<PassportTab>('regions');
-  const badgeMap = new Map(profile.badges.map((b) => [b.region_id, b]));
+  const badgeMap = useMemo(
+    () => new Map(profile.badges.map((b) => [b.region_id, b])),
+    [profile.badges]
+  );
   const thematicBadges = profile.thematic_badges ?? [];
   const dailyQuests = profile.daily_quests ?? [];
 
@@ -566,4 +569,6 @@ export const RegionPassport: React.FC<RegionPassportProps> = ({
       )}
     </section>
   );
-};
+});
+
+RegionPassport.displayName = 'RegionPassport';

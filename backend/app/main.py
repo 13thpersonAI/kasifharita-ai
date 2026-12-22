@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 import threading
 import time
@@ -163,7 +164,7 @@ def create_app(
     app.add_middleware(
         CORSMiddleware,
         allow_origins=cfg.cors_origins,
-        allow_credentials=True,
+        allow_credentials=(cfg.cors_origins != ["*"]),
         allow_methods=["*"],
         allow_headers=["*"],
     )
@@ -179,7 +180,7 @@ def create_app(
         except Exception:
             latency_ms = round((time.perf_counter() - start) * 1000.0, 3)
             route = request.scope.get("route")
-            route_path = getattr(route, "path", request.url.path)
+            route_path = getattr(route, "path", "<unmatched>")
             observability.record_request(
                 method=request.method,
                 path=route_path,
@@ -200,7 +201,7 @@ def create_app(
 
         latency_ms = round((time.perf_counter() - start) * 1000.0, 3)
         route = request.scope.get("route")
-        route_path = getattr(route, "path", request.url.path)
+        route_path = getattr(route, "path", "<unmatched>")
         observability.record_request(
             method=request.method,
             path=route_path,
@@ -306,7 +307,7 @@ def create_app(
         tags=["Geography"],
     )
     def get_physical_layers() -> PhysicalLayersResponse:
-        return load_physical_layers(cfg.resolved_physical_layers_path)
+        return physical_layers
 
     @app.post(
         "/api/v1/student/session",
@@ -472,6 +473,8 @@ def create_app(
         tags=["Student"],
     )
     def reset_student(student_id: str) -> StudentProfileResponse:
+        route_engine.clear_student(student_id)
+        map_hunt_engine.clear_student(student_id)
         return engine.reset_student(student_id=student_id)
 
     @app.get(
@@ -533,7 +536,10 @@ def create_app(
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     tts_cache: OrderedDict[tuple[str, str, str, str], bytes] = OrderedDict()
-    tts_lock = threading.Lock()
+    tts_cache_bytes = 0
+    tts_max_cache_bytes = 20 * 1024 * 1024  # 20 MB ceiling
+    tts_in_flight: dict[tuple[str, str, str, str], asyncio.Future[bytes]] = {}
+    tts_async_lock = asyncio.Lock()
 
     tts_voice_profiles: dict[str, tuple[str, int, str]] = {
         "ahmet": ("tr-TR-AhmetNeural", -3, "+0Hz"),
@@ -545,7 +551,10 @@ def create_app(
         "["
         "\U0001F300-\U0001FAFF"
         "\U00002600-\U000027BF"
-        "\uFE0F"
+        "\U00002B00-\U00002BFF"
+        "\U00002300-\U000023FF"
+        "\uFE0E\uFE0F\u200D\u20E3"
+        "\x00-\x1f\x7f"
         "]+",
         flags=re.UNICODE,
     )
@@ -568,8 +577,9 @@ def create_app(
         tags=["AI"],
     )
     async def synthesize_turkish_tts(req: TtsRequest) -> Response:
+        nonlocal tts_cache_bytes
         cleaned = normalize_turkish_tts_text(req.text)
-        if not cleaned:
+        if not cleaned or not any(ch.isalnum() for ch in cleaned):
             raise HTTPException(status_code=400, detail="Seslendirilecek metin boş olamaz.")
 
         safety_violations = check_child_safety(cleaned)
@@ -591,7 +601,9 @@ def create_app(
         rate_str = f"{rate_pct:+d}%"
         cache_key = (cleaned, voice_name, rate_str, pitch_str)
 
-        with tts_lock:
+        is_owner = False
+        future: asyncio.Future[bytes] | None = None
+        async with tts_async_lock:
             cached_audio = tts_cache.get(cache_key)
             if cached_audio is not None:
                 tts_cache.move_to_end(cache_key)
@@ -600,37 +612,95 @@ def create_app(
                     media_type="audio/mpeg",
                     headers={"X-TTS-Voice": voice_name, "X-TTS-Cache": "hit"},
                 )
+            existing_future = tts_in_flight.get(cache_key)
+            if existing_future is not None:
+                future = existing_future
+            else:
+                loop = asyncio.get_running_loop()
+                future = loop.create_future()
+                tts_in_flight[cache_key] = future
+                is_owner = True
 
-        try:
+        if not is_owner and future is not None:
+            try:
+                audio_bytes = await asyncio.wait_for(asyncio.shield(future), timeout=16.0)
+            except Exception as exc:
+                logger.warning("tts_coalesced_wait_failed: %s", exc)
+                raise HTTPException(status_code=503, detail="TTS servisi şu an yanıt veremedi.") from exc
+            return Response(
+                content=audio_bytes,
+                media_type="audio/mpeg",
+                headers={"X-TTS-Voice": voice_name, "X-TTS-Cache": "hit"},
+            )
+
+        async def _stream_edge_tts(v_name: str, r_str: str, p_str: str) -> bytes:
             import edge_tts
 
             communicator = edge_tts.Communicate(
                 cleaned,
-                voice=voice_name,
-                rate=rate_str,
-                pitch=pitch_str,
+                voice=v_name,
+                rate=r_str,
+                pitch=p_str,
             )
             audio_buf = bytearray()
             async for chunk in communicator.stream():
                 if chunk.get("type") == "audio" and chunk.get("data"):
                     audio_buf.extend(chunk["data"])
-            audio_bytes = bytes(audio_buf)
+            return bytes(audio_buf)
+
+        resolved_voice = voice_name
+        try:
+            # Multilingual voices can occasionally stall upstream; use a snappy timeout
+            # and fall back server-side to same-gender native Turkish neural voice!
+            primary_timeout = 7.0 if voice_name == "en-US-AvaMultilingualNeural" else 12.0
+            try:
+                audio_bytes = await asyncio.wait_for(
+                    _stream_edge_tts(voice_name, rate_str, pitch_str),
+                    timeout=primary_timeout,
+                )
+            except Exception as primary_exc:
+                if voice_name == "en-US-AvaMultilingualNeural":
+                    logger.warning(
+                        "tts_multilingual_fallback_to_emel error=%r", primary_exc
+                    )
+                    resolved_voice = "tr-TR-EmelNeural"
+                    fb_rate_pct = max(-45, min(45, int(round((req.rate - 1.0) * 100)) - 2))
+                    audio_bytes = await asyncio.wait_for(
+                        _stream_edge_tts(resolved_voice, f"{fb_rate_pct:+d}%", "+3Hz"),
+                        timeout=12.0,
+                    )
+                else:
+                    raise
+            if not audio_bytes:
+                raise RuntimeError("Empty TTS audio stream")
         except Exception as exc:
-            raise HTTPException(status_code=503, detail=f"TTS servisi şu an yanıt veremedi: {exc}") from exc
+            logger.warning("tts_synthesis_failed voice=%s error=%r", resolved_voice, exc)
+            async with tts_async_lock:
+                tts_in_flight.pop(cache_key, None)
+            if future is not None and not future.done():
+                future.set_exception(exc)
+            raise HTTPException(status_code=503, detail="TTS servisi şu an yanıt veremedi.") from exc
 
-        if not audio_bytes:
-            raise HTTPException(status_code=503, detail="Ses verisi üretilemedi.")
-
-        with tts_lock:
+        async with tts_async_lock:
+            tts_in_flight.pop(cache_key, None)
+            prev = tts_cache.pop(cache_key, None)
+            if prev is not None:
+                tts_cache_bytes -= len(prev)
             tts_cache[cache_key] = audio_bytes
-            tts_cache.move_to_end(cache_key)
-            while len(tts_cache) > 256:
-                tts_cache.popitem(last=False)
+            tts_cache_bytes += len(audio_bytes)
+            while len(tts_cache) > 256 or tts_cache_bytes > tts_max_cache_bytes:
+                if len(tts_cache) <= 1:
+                    break
+                _, evicted = tts_cache.popitem(last=False)
+                tts_cache_bytes -= len(evicted)
+
+        if future is not None and not future.done():
+            future.set_result(audio_bytes)
 
         return Response(
             content=audio_bytes,
             media_type="audio/mpeg",
-            headers={"X-TTS-Voice": voice_name, "X-TTS-Cache": "miss"},
+            headers={"X-TTS-Voice": resolved_voice, "X-TTS-Cache": "miss"},
         )
 
     @app.get(

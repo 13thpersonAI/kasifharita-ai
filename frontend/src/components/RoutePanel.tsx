@@ -17,11 +17,13 @@ import {
   Volume2,
 } from 'lucide-react';
 import {
+  getTtsPhase,
   isCurrentlySpeaking,
   isTtsSupported,
   speakTurkish,
   stopSpeaking,
-  subscribeTtsState,
+  subscribeTtsPhase,
+  type TtsPhase,
 } from '../services/tts';
 import {
   type AccessibilitySettings,
@@ -63,11 +65,13 @@ export const RoutePanel: React.FC<RoutePanelProps> = ({
   onRequestHint,
 }) => {
   const [speakingMission, setSpeakingMission] = useState(false);
+  const [ttsPhase, setTtsPhase] = useState<TtsPhase>(() => getTtsPhase());
   const ttsAvailable = isTtsSupported();
 
   useEffect(() => {
-    const unsub = subscribeTtsState((speaking) => {
-      if (!speaking) setSpeakingMission(false);
+    const unsub = subscribeTtsPhase((phase) => {
+      setTtsPhase(phase);
+      if (phase === 'idle') setSpeakingMission(false);
     });
     return () => {
       unsub();
@@ -99,6 +103,7 @@ export const RoutePanel: React.FC<RoutePanelProps> = ({
     setSpeakingMission(true);
     speakTurkish(parts.join(' '), {
       rate: a11y.ttsRate,
+      voice: a11y.ttsVoice,
       onEnd: () => setSpeakingMission(false),
     });
   };
@@ -166,15 +171,24 @@ export const RoutePanel: React.FC<RoutePanelProps> = ({
               onClick={handleToggleSpeakMission}
               className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-black border transition-colors cursor-pointer ${
                 speakingMission
-                  ? 'bg-rose-500 border-rose-600 text-white'
+                  ? ttsPhase === 'loading'
+                    ? 'bg-amber-100 border-amber-400 text-amber-950'
+                    : 'bg-rose-500 border-rose-600 text-white'
                   : 'bg-sky-50 hover:bg-sky-100 border-sky-300 text-sky-900'
               }`}
             >
               {speakingMission ? (
-                <>
-                  <Square className="w-2.5 h-2.5 fill-white" />
-                  <span>⏹️ Durdur</span>
-                </>
+                ttsPhase === 'loading' ? (
+                  <>
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                    <span>Hazırlanıyor...</span>
+                  </>
+                ) : (
+                  <>
+                    <Square className="w-2.5 h-2.5 fill-white" />
+                    <span>⏹️ Durdur</span>
+                  </>
+                )
               ) : (
                 <>
                   <Volume2 className="w-3.5 h-3.5 text-sky-600" />

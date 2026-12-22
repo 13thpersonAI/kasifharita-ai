@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { cities } from 'turkey-map-react/data';
 import {
   Compass,
+  Loader2,
   MapPin,
   Minus,
   Plus,
@@ -16,11 +17,13 @@ import {
 } from 'lucide-react';
 import { getRegionPalette } from '../services/a11y';
 import {
+  getTtsPhase,
   isCurrentlySpeaking,
   isTtsSupported,
   speakTurkish,
   stopSpeaking,
-  subscribeTtsState,
+  subscribeTtsPhase,
+  type TtsPhase,
 } from '../services/tts';
 import {
   type AccessibilitySettings,
@@ -41,6 +44,12 @@ import {
 } from '../types/game';
 
 type CityType = (typeof cities)[number];
+type EnrichedCity = CityType & { regionId: RegionId };
+
+const ENRICHED_CITIES: EnrichedCity[] = cities.map((c) => ({
+  ...c,
+  regionId: normalizeRegionId(c.region),
+}));
 
 interface ViewBoxRect {
   x: number;
@@ -65,8 +74,8 @@ function clampViewBox(box: ViewBoxRect): ViewBoxRect {
 }
 
 function computeRegionViewBox(regionId: RegionId): ViewBoxRect {
-  const regionCities = cities.filter(
-    (c) => normalizeRegionId(c.region) === regionId && Boolean(c.centroid)
+  const regionCities = ENRICHED_CITIES.filter(
+    (c) => c.regionId === regionId && Boolean(c.centroid)
   );
   if (regionCities.length === 0) return BASE_VIEWBOX;
 
@@ -135,20 +144,16 @@ interface TurkeyMapProps {
   onProvinceClick: (plate: number) => void;
 }
 
-interface TooltipState {
-  city: CityType;
-  x: number;
-  y: number;
-}
-
 type SelectedFeature =
   | { kind: 'mountain'; data: MountainFeature }
   | { kind: 'lake'; data: LakeFeature }
   | { kind: 'river'; data: RiverFeature }
   | { kind: 'climate'; data: ClimateZoneFeature };
 
-const CITY_BY_PLATE = new Map<number, CityType>(cities.map((c) => [c.plateNumber, c]));
-const SORTED_CITIES = [...cities].sort((a, b) => a.plateNumber - b.plateNumber);
+const CITY_BY_PLATE = new Map<number, EnrichedCity>(
+  ENRICHED_CITIES.map((c) => [c.plateNumber, c])
+);
+const SORTED_CITIES = [...ENRICHED_CITIES].sort((a, b) => a.plateNumber - b.plateNumber);
 
 function formatPlate(n: number): string {
   return String(n).padStart(2, '0');
@@ -205,7 +210,7 @@ const COMPACT_REGION_LABELS: Record<RegionId, string> = {
   'guneydogu-anadolu': 'Güneydoğu',
 };
 
-export const TurkeyMap: React.FC<TurkeyMapProps> = ({
+export const TurkeyMap: React.FC<TurkeyMapProps> = React.memo(({
   mode,
   selectedRegion,
   onSelectRegion,
@@ -226,9 +231,12 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const quickSearchRef = useRef<HTMLInputElement>(null);
+  const tooltipRef = useRef<HTMLDivElement>(null);
+  const tooltipPosRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const quickBlurTimerRef = useRef<number | null>(null);
 
   const [hoveredPlate, setHoveredPlate] = useState<number | null>(null);
-  const [tooltip, setTooltip] = useState<TooltipState | null>(null);
+  const [tooltipCity, setTooltipCity] = useState<EnrichedCity | null>(null);
 
   // Dynamic ViewBox Zoom & Pan state (spring-like smooth rAF animation)
   const [viewBox, setViewBox] = useState<ViewBoxRect>(BASE_VIEWBOX);
@@ -236,14 +244,17 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
   const targetBoxRef = useRef<ViewBoxRect>(BASE_VIEWBOX);
   const rafIdRef = useRef<number | null>(null);
 
-  // Mouse-drag panning refs (distinguish drag > 6px vs tap/click)
+  // Mouse & touch pointer-drag panning refs (distinguish drag > 6px vs tap/click)
   const [isDragging, setIsDragging] = useState(false);
+  const isDraggingRef = useRef(false);
   const dragOriginRef = useRef<{
+    pointerId: number;
     clientX: number;
     clientY: number;
     startBox: ViewBoxRect;
   } | null>(null);
   const didDragRef = useRef(false);
+  const suppressClickUntilRef = useRef(0);
 
   const stopAnimation = useCallback(() => {
     if (rafIdRef.current !== null) {
@@ -327,6 +338,11 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
   );
 
   const handleResetZoom = useCallback(() => {
+    didDragRef.current = false;
+    suppressClickUntilRef.current = 0;
+    dragOriginRef.current = null;
+    isDraggingRef.current = false;
+    setIsDragging(false);
     animateToViewBox(BASE_VIEWBOX);
   }, [animateToViewBox]);
 
@@ -339,30 +355,38 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
     }
   }, [selectedRegion, mode, animateToViewBox]);
 
-  const handleStageMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (e.button !== 0 || zoomFactor <= 1.05) return;
+  const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.pointerType === 'mouse' && e.button !== 0) || zoomFactor <= 1.05) return;
     // Don't start map drag when clicking floating UI buttons inside the stage
     const targetEl = e.target as HTMLElement | null;
     if (targetEl?.closest('button')) return;
     stopAnimation();
     didDragRef.current = false;
     dragOriginRef.current = {
+      pointerId: e.pointerId,
       clientX: e.clientX,
       clientY: e.clientY,
       startBox: { ...currentBoxRef.current },
     };
   };
 
-  const handleStageMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+  const handleStagePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const origin = dragOriginRef.current;
-    if (!origin) return;
+    if (!origin || origin.pointerId !== e.pointerId) return;
     const dxPx = e.clientX - origin.clientX;
     const dyPx = e.clientY - origin.clientY;
 
     if (!didDragRef.current && Math.hypot(dxPx, dyPx) > 6) {
       didDragRef.current = true;
+      isDraggingRef.current = true;
       setIsDragging(true);
-      setTooltip(null);
+      setTooltipCity(null);
+      setHoveredPlate(null);
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if pointer capture is unsupported
+      }
     }
 
     if (didDragRef.current && svgRef.current) {
@@ -383,15 +407,47 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
     }
   };
 
-  const handleStageMouseUp = () => {
+  const handleStagePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const origin = dragOriginRef.current;
+    if (origin && origin.pointerId === e.pointerId) {
+      try {
+        if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // Ignore capture release errors
+      }
+    }
+    if (didDragRef.current) {
+      suppressClickUntilRef.current = performance.now() + 80;
+    }
+    didDragRef.current = false;
     dragOriginRef.current = null;
-    if (isDragging) {
+    if (isDraggingRef.current) {
+      isDraggingRef.current = false;
+      setIsDragging(false);
+    }
+  };
+
+  const handleStagePointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
+    try {
+      if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore
+    }
+    didDragRef.current = false;
+    suppressClickUntilRef.current = 0;
+    dragOriginRef.current = null;
+    if (isDraggingRef.current) {
+      isDraggingRef.current = false;
       setIsDragging(false);
     }
   };
 
   const handleProvinceTap = (plate: number) => {
-    if (didDragRef.current) {
+    if (didDragRef.current || performance.now() < suppressClickUntilRef.current) {
       didDragRef.current = false;
       return;
     }
@@ -404,21 +460,54 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
   const [showRivers, setShowRivers] = useState(true);
   const [selectedFeature, setSelectedFeature] = useState<SelectedFeature | null>(null);
   const [speakingFeatureId, setSpeakingFeatureId] = useState<string | null>(null);
+  const [ttsPhase, setTtsPhase] = useState<TtsPhase>(() => getTtsPhase());
 
   // Keyboard quick province finder state
   const [quickQuery, setQuickQuery] = useState('');
   const [quickFocused, setQuickFocused] = useState(false);
+  const [quickActiveIdx, setQuickActiveIdx] = useState(0);
 
   const ttsAvailable = isTtsSupported();
 
   useEffect(() => {
-    const unsub = subscribeTtsState((isSpeaking) => {
-      if (!isSpeaking) {
+    const unsub = subscribeTtsPhase((phase) => {
+      setTtsPhase(phase);
+      if (phase === 'idle') {
         setSpeakingFeatureId(null);
       }
     });
-    return unsub;
+    return () => {
+      unsub();
+      if (quickBlurTimerRef.current !== null) {
+        window.clearTimeout(quickBlurTimerRef.current);
+        quickBlurTimerRef.current = null;
+      }
+    };
   }, []);
+
+  // Clear tooltip & selected feature on mode change
+  useEffect(() => {
+    setHoveredPlate(null);
+    setTooltipCity(null);
+    setSelectedFeature(null);
+  }, [mode]);
+
+  // Allow Escape key to dismiss selected physical/climate feature card
+  useEffect(() => {
+    if (!selectedFeature) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (speakingFeatureId) {
+          stopSpeaking();
+          setSpeakingFeatureId(null);
+        }
+        setSelectedFeature(null);
+      }
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [selectedFeature, speakingFeatureId]);
 
   // Reset inline feature card when switching layers
   useEffect(() => {
@@ -428,6 +517,10 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
       setSpeakingFeatureId(null);
     }
   }, [mapLayer]);
+
+  useEffect(() => {
+    setQuickActiveIdx(0);
+  }, [quickQuery]);
 
   const exploredSet = useMemo(() => new Set(exploredPlates), [exploredPlates]);
 
@@ -492,10 +585,11 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
     }).slice(0, 6);
   }, [quickQuery]);
 
-  const handleQuickSelectCity = (city: CityType) => {
+  const handleQuickSelectCity = (city: EnrichedCity) => {
     onProvinceClick(city.plateNumber);
     setQuickQuery('');
     setQuickFocused(false);
+    setQuickActiveIdx(0);
     quickSearchRef.current?.blur();
   };
 
@@ -537,26 +631,35 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
     return CITY_BY_PLATE.get(routeHintPlate) ?? null;
   }, [isRouteMode, routeHintPlate, routeState?.completed]);
 
-  const handleMouseMove = (city: CityType, e: React.MouseEvent<SVGPathElement>) => {
-    if (isDragging) return;
-    setHoveredPlate(city.plateNumber);
+  const handleMouseMove = (city: EnrichedCity, e: React.MouseEvent<SVGPathElement>) => {
+    if (isDraggingRef.current) return;
     const rect = containerRef.current?.getBoundingClientRect();
     if (!rect) return;
     const rawX = e.clientX - rect.left;
     const rawY = e.clientY - rect.top;
     const x = Math.min(Math.max(rawX, 90), rect.width - 90);
     const y = Math.max(rawY - 14, 52);
-    setTooltip({ city, x, y });
+    tooltipPosRef.current = { x, y };
+    if (tooltipRef.current) {
+      tooltipRef.current.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -100%)`;
+    }
+    setHoveredPlate((prev) => (prev === city.plateNumber ? prev : city.plateNumber));
+    setTooltipCity((prev) => (prev?.plateNumber === city.plateNumber ? prev : city));
   };
 
   const handleMouseLeave = () => {
     setHoveredPlate(null);
-    setTooltip(null);
+    setTooltipCity(null);
+    didDragRef.current = false;
+    suppressClickUntilRef.current = 0;
     dragOriginRef.current = null;
-    if (isDragging) setIsDragging(false);
+    if (isDraggingRef.current) {
+      isDraggingRef.current = false;
+      setIsDragging(false);
+    }
   };
 
-  const getCityFill = (city: CityType, regionId: RegionId): string => {
+  const getCityFill = (city: EnrichedCity, regionId: RegionId): string => {
     const palette = getRegionPalette(regionId, a11y.colorblindMode);
     const plate = city.plateNumber;
     const isHovered = hoveredPlate === plate;
@@ -674,6 +777,7 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
     setSpeakingFeatureId(featureKey);
     speakTurkish(getFeatureSpeechText(feature), {
       rate: a11y.ttsRate,
+      voice: a11y.ttsVoice,
       onEnd: () => {
         setSpeakingFeatureId((prev) => (prev === featureKey ? null : prev));
       },
@@ -782,13 +886,35 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
                 id="quick-province-search"
                 type="text"
                 value={quickQuery}
-                onFocus={() => setQuickFocused(true)}
-                onBlur={() => window.setTimeout(() => setQuickFocused(false), 160)}
+                onFocus={() => {
+                  if (quickBlurTimerRef.current !== null) {
+                    window.clearTimeout(quickBlurTimerRef.current);
+                    quickBlurTimerRef.current = null;
+                  }
+                  setQuickFocused(true);
+                }}
+                onBlur={() => {
+                  if (quickBlurTimerRef.current !== null) {
+                    window.clearTimeout(quickBlurTimerRef.current);
+                  }
+                  quickBlurTimerRef.current = window.setTimeout(() => {
+                    quickBlurTimerRef.current = null;
+                    setQuickFocused(false);
+                  }, 160);
+                }}
                 onChange={(e) => setQuickQuery(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && quickMatches.length > 0) {
+                  if (e.key === 'ArrowDown' && quickMatches.length > 0) {
                     e.preventDefault();
-                    handleQuickSelectCity(quickMatches[0]);
+                    setQuickActiveIdx((prev) => (prev + 1) % quickMatches.length);
+                  } else if (e.key === 'ArrowUp' && quickMatches.length > 0) {
+                    e.preventDefault();
+                    setQuickActiveIdx(
+                      (prev) => (prev - 1 + quickMatches.length) % quickMatches.length
+                    );
+                  } else if (e.key === 'Enter' && quickMatches.length > 0) {
+                    e.preventDefault();
+                    handleQuickSelectCity(quickMatches[quickActiveIdx] ?? quickMatches[0]);
                   } else if (e.key === 'Escape') {
                     setQuickQuery('');
                     quickSearchRef.current?.blur();
@@ -817,20 +943,22 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
               >
                 {quickMatches.length > 0 ? (
                   quickMatches.map((city, idx) => {
-                    const rid = normalizeRegionId(city.region);
+                    const rid = city.regionId;
                     const pal = getRegionPalette(rid, a11y.colorblindMode);
+                    const isActiveItem = idx === quickActiveIdx;
                     return (
                       <button
                         key={city.plateNumber}
                         type="button"
                         role="option"
-                        aria-selected={idx === 0}
+                        aria-selected={isActiveItem}
+                        onMouseEnter={() => setQuickActiveIdx(idx)}
                         onMouseDown={(e) => {
                           e.preventDefault();
                           handleQuickSelectCity(city);
                         }}
                         className={`w-full px-3 py-2 text-left text-xs font-extrabold flex items-center justify-between gap-2 cursor-pointer transition-colors ${
-                          idx === 0
+                          isActiveItem
                             ? 'bg-sky-50 text-slate-900'
                             : 'bg-white hover:bg-slate-50 text-slate-700'
                         }`}
@@ -845,7 +973,7 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
                           <span className="truncate">{city.name}</span>
                         </span>
                         <span className="text-[10px] font-bold text-slate-400 shrink-0">
-                          {idx === 0 ? 'Enter ↵' : REGION_MAP[rid].shortName}
+                          {isActiveItem ? 'Enter ↵' : REGION_MAP[rid].shortName}
                         </span>
                       </button>
                     );
@@ -977,12 +1105,13 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
       {/* Interactive SVG Map Stage */}
       <div
         ref={containerRef}
-        onMouseDown={handleStageMouseDown}
-        onMouseMove={handleStageMouseMove}
-        onMouseUp={handleStageMouseUp}
+        onPointerDown={handleStagePointerDown}
+        onPointerMove={handleStagePointerMove}
+        onPointerUp={handleStagePointerUp}
+        onPointerCancel={handleStagePointerCancel}
         onMouseLeave={handleMouseLeave}
         className={`relative w-full rounded-2xl overflow-hidden border-2 border-sky-100 bg-gradient-to-b from-[#EAF6FF] via-[#F2FAFF] to-[#E6F4FE] select-none ${
-          isZoomed ? (isDragging ? 'cursor-grabbing' : 'cursor-grab') : ''
+          isZoomed ? (isDragging ? 'cursor-grabbing touch-none' : 'cursor-grab touch-none') : ''
         }`}
       >
         {/* Floating Zoom & Reset Controls (Top-Right Corner) */}
@@ -1122,8 +1251,8 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
 
           {/* 81 Province SVG Paths */}
           <g>
-            {cities.map((city) => {
-              const regionId = normalizeRegionId(city.region);
+            {ENRICHED_CITIES.map((city) => {
+              const regionId = city.regionId;
               const meta = REGION_MAP[regionId];
               const plate = city.plateNumber;
               const isDimmed =
@@ -1176,7 +1305,7 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
                   strokeLinejoin="round"
                   opacity={isDimmed && !isQuizTarget ? 0.28 : 1}
                   filter={pathFilter}
-                  className={`transition-all duration-200 cursor-pointer ${
+                  className={`transition-[fill,opacity] duration-150 cursor-pointer ${
                     isRouteHint ? 'animate-route-hint-pulse' : ''
                   }`}
                   tabIndex={0}
@@ -1205,10 +1334,9 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
           {/* Explored Golden Star Dots (in Explore Mode & Political Layer) */}
           {mode === 'explore' && mapLayer === 'political' && (
             <g className="pointer-events-none">
-              {cities.map((city) => {
+              {ENRICHED_CITIES.map((city) => {
                 if (!exploredSet.has(city.plateNumber) || !city.centroid) return null;
-                const regionId = normalizeRegionId(city.region);
-                if (selectedRegion !== 'all' && selectedRegion !== regionId) return null;
+                if (selectedRegion !== 'all' && selectedRegion !== city.regionId) return null;
                 return (
                   <g
                     key={`star-${city.plateNumber}`}
@@ -1925,15 +2053,24 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
                       onClick={() => speakFeature(selectedFeature, selectedFeatureKey)}
                       className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-black border-2 transition-colors cursor-pointer ${
                         speakingFeatureId === selectedFeatureKey
-                          ? 'bg-rose-500 border-rose-600 text-white'
+                          ? ttsPhase === 'loading'
+                            ? 'bg-amber-100 border-amber-400 text-amber-950'
+                            : 'bg-rose-500 border-rose-600 text-white'
                           : 'bg-sky-50 hover:bg-sky-100 border-sky-300 text-sky-900'
                       }`}
                     >
                       {speakingFeatureId === selectedFeatureKey ? (
-                        <>
-                          <Square className="w-3 h-3 fill-white" />
-                          <span>Durdur</span>
-                        </>
+                        ttsPhase === 'loading' ? (
+                          <>
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            <span>Hazırlanıyor...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Square className="w-3 h-3 fill-white" />
+                            <span>Durdur</span>
+                          </>
+                        )
                       ) : (
                         <>
                           <Volume2 className="w-3.5 h-3.5" />
@@ -1980,25 +2117,27 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
           </div>
         )}
 
-        {/* Floating Hover Tooltip */}
-        {tooltip && (
+        {/* Floating Hover Tooltip (positioned via direct DOM transform ref for 60fps zero-re-render hover) */}
+        {tooltipCity && (
           <div
+            ref={tooltipRef}
             style={{
-              left: `${tooltip.x}px`,
-              top: `${tooltip.y}px`,
+              left: 0,
+              top: 0,
+              transform: `translate3d(${tooltipPosRef.current.x}px, ${tooltipPosRef.current.y}px, 0) translate(-50%, -100%)`,
             }}
-            className="pointer-events-none absolute -translate-x-1/2 -translate-y-full z-20 transition-all duration-75"
+            className="pointer-events-none absolute z-20 will-change-transform"
           >
             <div className="bg-slate-900/95 text-white rounded-2xl px-3.5 py-2 shadow-xl border border-white/15 backdrop-blur-sm whitespace-nowrap">
               {(() => {
-                const regionId = normalizeRegionId(tooltip.city.region);
+                const regionId = tooltipCity.regionId;
                 const meta = REGION_MAP[regionId];
                 const palette = getRegionPalette(regionId, a11y.colorblindMode);
-                const isExplored = exploredSet.has(tooltip.city.plateNumber);
+                const isExplored = exploredSet.has(tooltipCity.plateNumber);
 
                 if (isSpoilerHidden) {
                   if (isMapHuntActive) {
-                    const prevGuess = mapHuntGuessByPlate.get(tooltip.city.plateNumber);
+                    const prevGuess = mapHuntGuessByPlate.get(tooltipCity.plateNumber);
                     if (prevGuess) {
                       const wEmoji =
                         prevGuess.warmth === 'very_hot'
@@ -2059,11 +2198,11 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
                       style={{ backgroundColor: palette.color, color: palette.contrastText }}
                       className="inline-flex items-center justify-center w-7 h-7 rounded-xl font-black text-xs shadow-inner"
                     >
-                      {formatPlate(tooltip.city.plateNumber)}
+                      {formatPlate(tooltipCity.plateNumber)}
                     </span>
                     <div>
                       <div className="text-sm font-extrabold leading-tight flex items-center gap-1.5">
-                        <span>{tooltip.city.name}</span>
+                        <span>{tooltipCity.name}</span>
                         {isExplored && (
                           <span className="text-amber-300 text-xs" title="Keşfedildi">
                             ★
@@ -2107,4 +2246,6 @@ export const TurkeyMap: React.FC<TurkeyMapProps> = ({
       </div>
     </section>
   );
-};
+});
+
+TurkeyMap.displayName = 'TurkeyMap';

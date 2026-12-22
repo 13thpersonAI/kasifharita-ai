@@ -43,7 +43,7 @@ class Settings(BaseSettings):
 
     # Faz 3: LLMOps, PromptOps, Semantic Cache, Circuit Breaker & Grounded RAG
     PROMPT_AB_MODE: str = "ab_test"
-    CACHE_MAX_ENTRIES: int = 256
+    CACHE_MAX_ENTRIES: int = 1024
     CACHE_TTL_SECONDS: int = 900
     DAILY_TOKEN_BUDGET: int = 100000
     RATE_LIMIT_PER_MIN: int = 60

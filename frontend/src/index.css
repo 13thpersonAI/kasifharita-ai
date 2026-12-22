@@ -123,6 +123,17 @@
   }
 }
 
+@keyframes slide-in-right {
+  0% {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
 .animate-beacon-ring {
   transform-box: fill-box;
   transform-origin: center;
@@ -159,38 +170,50 @@
   animation: radar-dash 0.9s linear infinite;
 }
 
+.animate-slide-in-right {
+  animation: slide-in-right 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 /* Duolingo & Khan Academy Kids Tactile 3D Chunky Button Utilities */
 .btn-3d {
   border-bottom-width: 4px;
+  box-shadow: 0 2px 0 0 rgba(15, 23, 42, 0.08);
   transition: transform 0.1s cubic-bezier(0.22, 1, 0.36, 1),
-    border-bottom-width 0.1s cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 0.15s ease,
+    box-shadow 0.1s ease,
     background-color 0.15s ease,
     border-color 0.15s ease;
 }
 
 .btn-3d:not(:disabled):active {
-  border-bottom-width: 0px;
-  transform: translateY(3px);
+  transform: translateY(2px);
+  box-shadow: 0 0 0 0 rgba(15, 23, 42, 0);
 }
 
 .btn-3d-sm {
   border-bottom-width: 3px;
+  box-shadow: 0 1px 0 0 rgba(15, 23, 42, 0.07);
   transition: transform 0.1s cubic-bezier(0.22, 1, 0.36, 1),
-    border-bottom-width 0.1s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.1s ease,
     background-color 0.15s ease,
     border-color 0.15s ease;
 }
 
 .btn-3d-sm:not(:disabled):active {
-  border-bottom-width: 0px;
   transform: translateY(2px);
+  box-shadow: 0 0 0 0 rgba(15, 23, 42, 0);
+}
+
+@page {
+  size: landscape;
+  margin: 8mm;
 }
 
 @media print {
   body {
     background: #FFFFFF !important;
     background-image: none !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
   .certificate-print-root {
     position: fixed !important;
@@ -200,6 +223,37 @@
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
+  }
+  .teacher-print-root {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    background: #FFFFFF !important;
+    backdrop-filter: none !important;
+  }
+  .teacher-print-root > aside {
+    width: 100% !important;
+    max-width: none !important;
+    height: auto !important;
+    overflow: visible !important;
+    box-shadow: none !important;
+    border: none !important;
+    animation: none !important;
+  }
+  .teacher-print-root .overflow-y-auto {
+    overflow: visible !important;
+    max-height: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 

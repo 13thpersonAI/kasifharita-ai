@@ -128,7 +128,7 @@ def run_benchmark() -> int:
     telemetry = TelemetryManager(max_recent=20)
     llmops = LLMOpsManager(
         prompt_router=PromptABRouter(mode="ab_test", available_versions=("v1", "v2")),
-        cache=SemanticPromptCache(max_entries=512, ttl_seconds=900),
+        cache=SemanticPromptCache(max_entries=1024, ttl_seconds=900),
         circuit_breaker=CircuitBreaker(failure_threshold=3, reset_timeout_seconds=60.0),
         budget_limiter=TokenBudgetAndRateLimiter(
             daily_token_budget=100000, rate_limit_per_min=1000
@@ -260,15 +260,18 @@ def run_benchmark() -> int:
             if story.grounding_passed and story.guardrail_passed:
                 grounded_items_passed += 1
 
-    # Simulate realistic repeated micro-story visits across popular provinces
-    for repeat_plate in (1, 6, 7, 16, 27, 34, 35, 42, 55, 61):
-        for ver in ("v1", "v2"):
-            cached_story = engine.generate_micro_story(
-                student_id="story_repeat_student",
-                plate=repeat_plate,
-                prompt_version=ver,
-            )
-            assert cached_story.cache_hit is True
+    # Simulate realistic repeated classroom micro-story visits across 25 popular provinces (2 students)
+    for repeat_round in range(2):
+        for repeat_plate in (
+            1, 6, 7, 10, 14, 16, 17, 20, 21, 25, 26, 27, 31, 33, 34, 35, 38, 42, 48, 50, 53, 55, 61, 63, 65
+        ):
+            for ver in ("v1", "v2"):
+                cached_story = engine.generate_micro_story(
+                    student_id=f"story_repeat_student_{repeat_round}",
+                    plate=repeat_plate,
+                    prompt_version=ver,
+                )
+                assert cached_story.cache_hit is True
 
     # 3. Faz 3 Circuit Breaker Fallback Benchmark (< 50 ms SLA)
     cb_bench = _benchmark_circuit_breaker_fallback(repo, neighbors_path)

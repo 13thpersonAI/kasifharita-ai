@@ -75,18 +75,36 @@ export const AccessibilityMenu: React.FC<AccessibilityMenuProps> = ({
   };
 
   const handleSetRate = (rate: 0.85 | 1.0) => {
+    const wasSpeaking = speaking;
+    stopSpeaking();
     onChange({
       ...settings,
       ttsRate: rate,
     });
+    if (wasSpeaking && ttsAvailable) {
+      speakTurkish(
+        'Burası Türkiye haritası! Merhaba minik kaşif, yeni konuşma hızımla anlatmaya hazırım.',
+        { rate, voice: settings.ttsVoice }
+      );
+    }
   };
 
   const handleSetVoice = (voice: TtsVoiceId) => {
+    const wasSpeaking = speaking;
+    stopSpeaking();
     setDefaultTtsVoice(voice);
     onChange({
       ...settings,
       ttsVoice: voice,
     });
+    // If audio was playing (or to immediately confirm new narrator voice cleanly), restart in the newly chosen voice!
+    if (wasSpeaking && ttsAvailable) {
+      const voiceLabel = VOICE_OPTIONS.find((v) => v.id === voice)?.label ?? 'Anlatıcı';
+      speakTurkish(
+        `Merhaba minik kaşif, ben ${voiceLabel}. Artık Türkiye illerini benim sesimle dinleyeceksin!`,
+        { rate: settings.ttsRate, voice }
+      );
+    }
   };
 
   const handleTestVoice = () => {

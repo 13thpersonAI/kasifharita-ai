@@ -83,7 +83,7 @@ class SemanticPromptCache:
     def __init__(
         self,
         *,
-        max_entries: int = 256,
+        max_entries: int = 1024,
         ttl_seconds: int = 900,
         similarity_threshold: float = 0.88,
         clock: Any = time.monotonic,
@@ -126,7 +126,7 @@ class SemanticPromptCache:
     ) -> tuple[Optional[Any], bool, Optional[str]]:
         """Retrieve cached item via exact key or semantic cosine similarity (>= 0.88) within bucket."""
         exact_key = self.make_key(operation, plate, mode, prompt_version, variant_key)
-        bucket = (operation, int(plate), prompt_version)
+        bucket = (operation, int(plate), mode, prompt_version)
         now = float(self._clock())
 
         with self._lock:
@@ -176,7 +176,7 @@ class SemanticPromptCache:
     ) -> None:
         """Store an item with LRU eviction and TTL expiration."""
         exact_key = self.make_key(operation, plate, mode, prompt_version, variant_key)
-        bucket = (operation, int(plate), prompt_version)
+        bucket = (operation, int(plate), mode, prompt_version)
         sem_text = (semantic_query or "").strip()
         sem_vec = _build_turkish_semantic_vector(sem_text) if sem_text else {}
         now = float(self._clock())
@@ -251,6 +251,7 @@ class CircuitBreaker:
         self._clock = clock
 
         self._state: CircuitState = "CLOSED"
+        self._half_open_probe_in_flight: bool = False
         self._consecutive_failures: int = 0
         self._total_failures: int = 0
         self._total_trips: int = 0
@@ -265,6 +266,7 @@ class CircuitBreaker:
             elapsed = float(self._clock()) - self._opened_at
             if elapsed >= self._reset_timeout_seconds:
                 self._state = "HALF_OPEN"
+                self._half_open_probe_in_flight = False
 
     @property
     def state(self) -> CircuitState:
@@ -278,6 +280,10 @@ class CircuitBreaker:
             self._maybe_half_open_locked()
             if self._state == "OPEN":
                 return False
+            if self._state == "HALF_OPEN":
+                if self._half_open_probe_in_flight:
+                    return False
+                self._half_open_probe_in_flight = True
             return True
 
     def record_success(self) -> None:
@@ -286,12 +292,14 @@ class CircuitBreaker:
             self._consecutive_failures = 0
             self._state = "CLOSED"
             self._opened_at = None
+            self._half_open_probe_in_flight = False
 
     def record_failure(self) -> None:
         """Record an upstream transport/timeout failure and trip to OPEN when threshold reached."""
         with self._lock:
             self._total_failures += 1
             self._consecutive_failures += 1
+            self._half_open_probe_in_flight = False
             if (
                 self._state == "HALF_OPEN"
                 or self._consecutive_failures >= self._failure_threshold

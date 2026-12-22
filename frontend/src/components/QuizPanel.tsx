@@ -19,11 +19,13 @@ import {
 } from 'lucide-react';
 import { getRegionPalette } from '../services/a11y';
 import {
+  getTtsPhase,
   isCurrentlySpeaking,
   isTtsSupported,
   speakTurkish,
   stopSpeaking,
-  subscribeTtsState,
+  subscribeTtsPhase,
+  type TtsPhase,
 } from '../services/tts';
 import {
   type AccessibilitySettings,
@@ -110,11 +112,13 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
   onPracticeMistake,
 }) => {
   const [speakingKey, setSpeakingKey] = useState<string | null>(null);
+  const [ttsPhase, setTtsPhase] = useState<TtsPhase>(() => getTtsPhase());
   const ttsAvailable = isTtsSupported();
 
   useEffect(() => {
-    const unsub = subscribeTtsState((speaking) => {
-      if (!speaking) {
+    const unsub = subscribeTtsPhase((phase) => {
+      setTtsPhase(phase);
+      if (phase === 'idle') {
         setSpeakingKey(null);
       }
     });
@@ -132,6 +136,7 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
       setSpeakingKey('question');
       speakTurkish(question.prompt, {
         rate: a11y.ttsRate,
+        voice: a11y.ttsVoice,
         onEnd: () => setSpeakingKey((prev) => (prev === 'question' ? null : prev)),
       });
     }
@@ -147,6 +152,7 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
     setSpeakingKey(key);
     speakTurkish(text, {
       rate: a11y.ttsRate,
+      voice: a11y.ttsVoice,
       onEnd: () => setSpeakingKey((prev) => (prev === key ? null : prev)),
     });
   };
@@ -290,15 +296,24 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
                 onClick={() => toggleSpeak('question', questionSpeechText)}
                 className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-black border transition-colors cursor-pointer ${
                   speakingKey === 'question'
-                    ? 'bg-rose-500 border-rose-600 text-white'
+                    ? ttsPhase === 'loading'
+                      ? 'bg-amber-100 border-amber-400 text-amber-950'
+                      : 'bg-rose-500 border-rose-600 text-white'
                     : 'bg-white hover:bg-sky-50 border-sky-300 text-sky-900'
                 }`}
               >
                 {speakingKey === 'question' ? (
-                  <>
-                    <Square className="w-2.5 h-2.5 fill-white" />
-                    <span>⏹️ Durdur</span>
-                  </>
+                  ttsPhase === 'loading' ? (
+                    <>
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                      <span>Hazırlanıyor...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Square className="w-2.5 h-2.5 fill-white" />
+                      <span>⏹️ Durdur</span>
+                    </>
+                  )
                 ) : (
                   <>
                     <Volume2 className="w-3 h-3 text-sky-600" />
@@ -387,11 +402,24 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
                       onClick={() => toggleSpeak(`hint-${h.hint_level}`, h.hint_text)}
                       className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black border transition-colors cursor-pointer ${
                         speakingKey === `hint-${h.hint_level}`
-                          ? 'bg-rose-500 border-rose-600 text-white'
+                          ? ttsPhase === 'loading'
+                            ? 'bg-amber-100 border-amber-400 text-amber-950'
+                            : 'bg-rose-500 border-rose-600 text-white'
                           : 'bg-white hover:bg-sky-100 border-sky-300 text-sky-900'
                       }`}
                     >
-                      {speakingKey === `hint-${h.hint_level}` ? '⏹️ Durdur' : '🔊 Dinle'}
+                      {speakingKey === `hint-${h.hint_level}` ? (
+                        ttsPhase === 'loading' ? (
+                          <>
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                            <span>Hazırlanıyor...</span>
+                          </>
+                        ) : (
+                          '⏹️ Durdur'
+                        )
+                      ) : (
+                        '🔊 Dinle'
+                      )}
                     </button>
                   )}
                   <span className="text-[10px] font-bold text-sky-600">Kaşif Baykuş</span>
@@ -445,11 +473,24 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
                   }
                   className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black border transition-colors cursor-pointer ${
                     speakingKey === 'feedback'
-                      ? 'bg-rose-500 border-rose-600 text-white'
+                      ? ttsPhase === 'loading'
+                        ? 'bg-amber-100 border-amber-400 text-amber-950'
+                        : 'bg-rose-500 border-rose-600 text-white'
                       : 'bg-white hover:bg-sky-50 border-sky-300 text-sky-900'
                   }`}
                 >
-                  {speakingKey === 'feedback' ? '⏹️ Durdur' : '🔊 Dinle'}
+                  {speakingKey === 'feedback' ? (
+                    ttsPhase === 'loading' ? (
+                      <>
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                        <span>Hazırlanıyor...</span>
+                      </>
+                    ) : (
+                      '⏹️ Durdur'
+                    )
+                  ) : (
+                    '🔊 Dinle'
+                  )}
                 </button>
               )}
               {answerResult.stars_earned > 0 && (
@@ -502,11 +543,24 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
                         }
                         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black border transition-colors cursor-pointer ${
                           speakingKey === 'socratic'
-                            ? 'bg-rose-500 border-rose-600 text-white'
+                            ? ttsPhase === 'loading'
+                              ? 'bg-amber-100 border-amber-400 text-amber-950'
+                              : 'bg-rose-500 border-rose-600 text-white'
                             : 'bg-white hover:bg-sky-50 border-sky-300 text-sky-900'
                         }`}
                       >
-                        {speakingKey === 'socratic' ? '⏹️ Durdur' : '🔊 Dinle'}
+                        {speakingKey === 'socratic' ? (
+                          ttsPhase === 'loading' ? (
+                            <>
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                              <span>Hazırlanıyor...</span>
+                            </>
+                          ) : (
+                            '⏹️ Durdur'
+                          )
+                        ) : (
+                          '🔊 Dinle'
+                        )}
                       </button>
                     )}
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-800 text-[10px] font-black">

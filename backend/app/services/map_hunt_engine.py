@@ -172,6 +172,8 @@ class MapHuntEngine:
                 recent_plates,
                 explored_plates,
             ) = self._game_engine.get_student_zpd_snapshot(student_id)
+            with self._lock:
+                local_rng = random.Random(self._rng.getrandbits(64))
             province = select_zpd_province(
                 provinces=self._repo.provinces,
                 region_mastery=region_mastery,
@@ -179,10 +181,11 @@ class MapHuntEngine:
                 recent_plates=recent_plates,
                 explored_plates=explored_plates,
                 region_id=norm_region,
-                rng=self._rng,
+                rng=local_rng,
             )
 
-        clue_text = self._build_clue(province)
+        with self._lock:
+            clue_text = self._build_clue(province)
         meb_outcome = (
             province.meb_outcomes[0]
             if province.meb_outcomes
@@ -203,6 +206,8 @@ class MapHuntEngine:
         )
         with self._lock:
             self._active_hunts[hunt_id] = record
+            while len(self._active_hunts) > 2000:
+                self._active_hunts.pop(next(iter(self._active_hunts)), None)
 
         return MapHuntStateResponse(
             hunt_id=record.hunt_id,
@@ -267,7 +272,7 @@ class MapHuntEngine:
                     completed=True,
                     found=record.found,
                     guesses=list(record.guesses),
-                    points_earned=record.points_earned,
+                    points_earned=0,
                     clicked_plate=clicked_plate,
                     clicked_name=clicked_prov.name,
                     warmth=warmth,
@@ -414,3 +419,13 @@ class MapHuntEngine:
                 feedback_message=feedback_message,
                 profile=profile,
             )
+
+    def clear_student(self, student_id: str) -> int:
+        """Purge all active map hunts for a student (called on student session reset)."""
+        with self._lock:
+            to_remove = [
+                hid for hid, rec in self._active_hunts.items() if rec.student_id == student_id
+            ]
+            for hid in to_remove:
+                self._active_hunts.pop(hid, None)
+            return len(to_remove)

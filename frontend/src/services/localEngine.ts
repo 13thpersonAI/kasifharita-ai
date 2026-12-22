@@ -375,6 +375,47 @@ function shuffle<T>(arr: T[]): T[] {
   return copy;
 }
 
+const MAX_BOUNDED_MAP_ENTRIES = 128;
+
+function setBoundedMapEntry<K, V>(
+  map: Map<K, V>,
+  key: K,
+  value: V,
+  maxEntries = MAX_BOUNDED_MAP_ENTRIES
+): void {
+  if (map.has(key)) {
+    map.delete(key);
+  } else if (map.size >= maxEntries) {
+    const oldestKey = map.keys().next().value;
+    if (oldestKey !== undefined) {
+      map.delete(oldestKey);
+    }
+  }
+  map.set(key, value);
+}
+
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function buildTurkishCaseInsensitiveRegex(needle: string): RegExp {
+  const escaped = escapeRegExp(needle);
+  const turkishAware = escaped
+    .replace(/[iİ]/g, '[iİ]')
+    .replace(/[Iı]/g, '[Iı]')
+    .replace(/[çÇ]/g, '[çÇ]')
+    .replace(/[ğĞ]/g, '[ğĞ]')
+    .replace(/[öÖ]/g, '[öÖ]')
+    .replace(/[şŞ]/g, '[şŞ]')
+    .replace(/[üÜ]/g, '[üÜ]');
+  return new RegExp(turkishAware, 'gi');
+}
+
+function sanitizeProvinceName(text: string, provinceName: string, replacement: string): string {
+  if (!text || !provinceName) return text;
+  return text.replace(buildTurkishCaseInsensitiveRegex(provinceName), replacement);
+}
+
 // ==================== FAZ 5: ATEŞMAN (1997) TURKISH READABILITY ====================
 
 const TURKISH_VOWELS_RE = /[aeıioöuüAEIİOÖUÜâîûÂÎÛ]/g;
@@ -1103,8 +1144,9 @@ class LocalOfflineEngine {
       ).slice(0, 3 - sameRegionOthers.length);
       const distractors = [...sameRegionOthers, ...otherRegion].slice(0, 3);
 
-      const safeClue =
+      const rawSafeClue =
         province.hints[1] || province.hints[0] || `Bu il ${province.region_name} içindedir.`;
+      const safeClue = sanitizeProvinceName(rawSafeClue, province.name, 'bu ilimiz');
       prompt =
         promptVersion === 'v2'
           ? `Haritada altın ışıkla parlayan bu ilimiz hangisi? Kaşif ipucu: ${safeClue}`
@@ -1136,15 +1178,18 @@ class LocalOfflineEngine {
       const trueFacts = this.getProvinceFacts(province);
       const chosenTrue =
         trueFacts[Math.floor(Math.random() * trueFacts.length)] || province.fun_fact;
-      const otherProvs = shuffle(this.provinces.filter((p) => p.plate !== province.plate)).slice(
-        0,
-        12
-      );
+      const seenOptionTexts = new Set<string>([chosenTrue.trim().toLocaleLowerCase('tr-TR')]);
+      const otherProvs = shuffle(this.provinces.filter((p) => p.plate !== province.plate));
       const falseFacts: { text: string; prov: ProvinceRecord }[] = [];
       for (const op of otherProvs) {
         const fList = this.getProvinceFacts(op);
-        if (fList.length > 0) {
-          falseFacts.push({ text: fList[0], prov: op });
+        const uniqueFact = fList.find((fact) => {
+          const norm = fact.trim().toLocaleLowerCase('tr-TR');
+          return norm.length > 0 && !seenOptionTexts.has(norm);
+        });
+        if (uniqueFact) {
+          seenOptionTexts.add(uniqueFact.trim().toLocaleLowerCase('tr-TR'));
+          falseFacts.push({ text: uniqueFact, prov: op });
         }
         if (falseFacts.length >= 3) break;
       }
@@ -1259,7 +1304,7 @@ class LocalOfflineEngine {
       source_citations: citations,
     };
 
-    this.activeQuestions.set(questionId, {
+    setBoundedMapEntry(this.activeQuestions, questionId, {
       question,
       correctOptionId,
       correctOptionText,
@@ -1471,7 +1516,7 @@ class LocalOfflineEngine {
       completed: false,
       starsEarned: 0,
     };
-    this.activeHunts.set(huntId, stored);
+    setBoundedMapEntry(this.activeHunts, huntId, stored);
     this.recordTelemetry('map_hunt_start', target.region_id);
 
     return {
@@ -1735,9 +1780,10 @@ class LocalOfflineEngine {
         province.geographical[0] ||
         province.regional[0] ||
         province.fun_fact;
-      const sanitizedClue = rawClue
-        .replace(new RegExp(province.name, 'gi'), 'bu şehrimiz')
-        .replace(new RegExp(province.plate_code, 'g'), '??');
+      const sanitizedClue = sanitizeProvinceName(rawClue, province.name, 'bu şehrimiz').replace(
+        new RegExp(escapeRegExp(province.plate_code), 'g'),
+        '??'
+      );
       answerText = `🦉 Bil bakalım ben hangi ilim? ${province.region_name} sınırlarında yaşarım. İpucum şu: ${sanitizedClue} Sence adım ne?`;
       followUpHint = `🎉 Cevap: ${province.name} (${province.plate_code})! ${province.fun_fact || province.short_intro}`;
       citations = [`plate_${province.plate}_historical_1`, `plate_${province.plate}_hint_1`];
@@ -1770,7 +1816,7 @@ class LocalOfflineEngine {
       latency_ms: latencyMs,
     };
 
-    this.owlCache.set(cacheKey, response);
+    setBoundedMapEntry(this.owlCache, cacheKey, response);
     return response;
   }
 
@@ -1806,7 +1852,10 @@ class LocalOfflineEngine {
 
     const safeHint =
       question.mode === 'identify_province'
-        ? rawHint.replace(new RegExp(province.name, 'gi'), 'bu ilimiz')
+        ? sanitizeProvinceName(rawHint, province.name, 'bu ilimiz').replace(
+            new RegExp(`\\b${escapeRegExp(province.plate_code)}\\b`, 'g'),
+            '??'
+          )
         : rawHint;
 
     const citations = [`plate_${province.plate}_hint_${tier}`];
@@ -1832,7 +1881,7 @@ class LocalOfflineEngine {
       grounding_score: 1.0,
       source_citations: citations,
     };
-    this.hintCache.set(cacheKey, response);
+    setBoundedMapEntry(this.hintCache, cacheKey, response);
     return response;
   }
 
@@ -2075,7 +2124,7 @@ class LocalOfflineEngine {
       completed: false,
       starsEarned: 0,
     };
-    this.activeRoutes.set(routeId, stored);
+    setBoundedMapEntry(this.activeRoutes, routeId, stored);
 
     const startProv = this.byPlate.get(chosenStart)!;
     const targetProv = this.byPlate.get(chosenTarget)!;

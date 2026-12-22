@@ -1,8 +1,8 @@
-// Dual-engine natural Turkish TTS service for KaşifHarita AI:
+// Bulletproof dual-engine natural Turkish TTS service for KaşifHarita AI:
 // 1) Primary: Live FastAPI Neural Turkish Voices (Ahmet, Defne, Emel MP3 via HTML5 Audio)
-//    with smart sentence-chunk parallel prefetch so rich full-province narrations start fast
-//    and flow seamlessly without gaps!
-// 2) Fallback: Fixed Chromium-safe Web Speech API (window.speechSynthesis) for offline / GitHub Pages.
+//    with sliding-window 1-ahead prefetch, strict utterance-epoch cancellation (ZERO overlap
+//    and ZERO mid-speech gender/voice flips!), and settled Promise cleanup.
+// 2) Fallback: Gender-aware, GC-safe Chromium Web Speech API for offline / GitHub Pages.
 
 import type { TtsVoiceId } from '../types/game';
 
@@ -23,15 +23,35 @@ const API_BASE_URL: string =
   (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/+$/, '') ||
   'http://localhost:8000/api/v1';
 
+const A11Y_STORAGE_KEY = 'kasifharita_a11y_v4';
+
+function readInitialStoredVoice(): TtsVoiceId {
+  if (typeof window === 'undefined') return 'ahmet';
+  try {
+    const raw = window.localStorage.getItem(A11Y_STORAGE_KEY);
+    if (!raw) return 'ahmet';
+    const parsed = JSON.parse(raw) as { ttsVoice?: string };
+    if (parsed.ttsVoice === 'defne' || parsed.ttsVoice === 'emel' || parsed.ttsVoice === 'ahmet') {
+      return parsed.ttsVoice;
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return 'ahmet';
+}
+
 let activePhase: TtsPhase = 'idle';
 let activeUtteranceId = 0;
 let activeAudio: HTMLAudioElement | null = null;
+let activeAudioAbortSettle: (() => void) | null = null;
 let activeObjectUrl: string | null = null;
 let activeFetchControllers: AbortController[] = [];
 let activeFallbackTimer: number | null = null;
-let cachedTurkishVoice: SpeechSynthesisVoice | null = null;
+let activeKeepaliveTimer: number | null = null;
+let activeBrowserUtterance: SpeechSynthesisUtterance | null = null;
 let lastUsedEngine: TtsEngineKind = 'neural';
-let defaultTtsVoice: TtsVoiceId = 'ahmet';
+let defaultTtsVoice: TtsVoiceId = readInitialStoredVoice();
+let neuralBackoffUntil = 0;
 
 const audioBlobCache = new Map<string, Blob>();
 const listeners = new Set<TtsListener>();
@@ -96,41 +116,42 @@ export function getActiveTtsEngine(): TtsEngineKind {
   return lastUsedEngine;
 }
 
-function pickBestTurkishVoice(): SpeechSynthesisVoice | null {
+function pickBestTurkishVoice(preferredVoice: TtsVoiceId): SpeechSynthesisVoice | null {
   if (!isBrowserSpeechSupported()) return null;
   try {
     const voices = window.speechSynthesis.getVoices();
-    if (!voices || voices.length === 0) return cachedTurkishVoice;
+    if (!voices || voices.length === 0) return null;
 
-    const exactTr = voices.find((v) => v.lang.toLowerCase() === 'tr-tr');
-    if (exactTr) {
-      cachedTurkishVoice = exactTr;
-      return exactTr;
-    }
+    const turkishVoices = voices.filter(
+      (v) =>
+        v.lang.toLowerCase().startsWith('tr') || v.name.toLowerCase().includes('turkish')
+    );
+    if (turkishVoices.length === 0) return null;
 
-    const prefixTr = voices.find((v) => v.lang.toLowerCase().startsWith('tr'));
-    if (prefixTr) {
-      cachedTurkishVoice = prefixTr;
-      return prefixTr;
-    }
+    const wantFemale = preferredVoice === 'defne' || preferredVoice === 'emel';
+    const femaleHints = ['emel', 'yelda', 'filiz', 'seda', 'female', 'woman', 'kadın'];
+    const maleHints = ['ahmet', 'tolga', 'cem', 'male', 'man', 'erkek'];
 
-    const nameTr = voices.find((v) => v.name.toLowerCase().includes('turkish'));
-    if (nameTr) {
-      cachedTurkishVoice = nameTr;
-      return nameTr;
-    }
+    const preferredHints = wantFemale ? femaleHints : maleHints;
+    const genderMatched = turkishVoices.find((v) => {
+      const lower = v.name.toLowerCase();
+      return preferredHints.some((hint) => lower.includes(hint));
+    });
+    if (genderMatched) return genderMatched;
+
+    const exactTr = turkishVoices.find((v) => v.lang.toLowerCase() === 'tr-tr');
+    return exactTr ?? turkishVoices[0];
   } catch {
-    // Safe fallback
+    return null;
   }
-  return null;
 }
 
 if (isBrowserSpeechSupported()) {
   try {
-    pickBestTurkishVoice();
+    window.speechSynthesis.getVoices();
     if (typeof window.speechSynthesis.addEventListener === 'function') {
       window.speechSynthesis.addEventListener('voiceschanged', () => {
-        pickBestTurkishVoice();
+        window.speechSynthesis.getVoices();
       });
     }
   } catch {
@@ -167,6 +188,17 @@ export function isCurrentlySpeaking(): boolean {
   return false;
 }
 
+function clearTimers(): void {
+  if (activeFallbackTimer !== null) {
+    window.clearTimeout(activeFallbackTimer);
+    activeFallbackTimer = null;
+  }
+  if (activeKeepaliveTimer !== null) {
+    window.clearInterval(activeKeepaliveTimer);
+    activeKeepaliveTimer = null;
+  }
+}
+
 function cleanupAudio(): void {
   if (activeFetchControllers.length > 0) {
     for (const ctrl of activeFetchControllers) {
@@ -178,30 +210,45 @@ function cleanupAudio(): void {
     }
     activeFetchControllers = [];
   }
-  if (activeFallbackTimer !== null) {
-    window.clearTimeout(activeFallbackTimer);
-    activeFallbackTimer = null;
+
+  clearTimers();
+  activeBrowserUtterance = null;
+
+  // Resolve any suspended playSingleAudioBlob() Promise immediately so zero closures leak!
+  if (activeAudioAbortSettle) {
+    const settleFn = activeAudioAbortSettle;
+    activeAudioAbortSettle = null;
+    try {
+      settleFn();
+    } catch {
+      // Ignore
+    }
   }
+
   if (activeAudio) {
-    try {
-      activeAudio.onplay = null;
-      activeAudio.onended = null;
-      activeAudio.onerror = null;
-      activeAudio.pause();
-      activeAudio.currentTime = 0;
-      activeAudio.src = '';
-    } catch {
-      // Ignore
-    }
+    const audioToStop = activeAudio;
     activeAudio = null;
-  }
-  if (activeObjectUrl) {
     try {
-      URL.revokeObjectURL(activeObjectUrl);
+      audioToStop.onplay = null;
+      audioToStop.onended = null;
+      audioToStop.onerror = null;
+      audioToStop.pause();
+      audioToStop.currentTime = 0;
+      audioToStop.removeAttribute('src');
+      audioToStop.load();
     } catch {
       // Ignore
     }
+  }
+
+  if (activeObjectUrl) {
+    const urlToRevoke = activeObjectUrl;
     activeObjectUrl = null;
+    try {
+      URL.revokeObjectURL(urlToRevoke);
+    } catch {
+      // Ignore
+    }
   }
 }
 
@@ -222,8 +269,8 @@ export function stopSpeaking(): void {
 
 /**
  * Splits long narrations on natural Turkish sentence boundaries so the first
- * chunk (~220-280 chars) begins speaking quickly while subsequent chunks prefetch
- * in parallel for seamless, gap-free full-province storytelling.
+ * chunk (~220-270 chars) begins speaking quickly while the next chunk prefetches
+ * cleanly in a 1-ahead sliding window.
  */
 function splitIntoSpeechChunks(text: string): string[] {
   if (text.length <= 320) return [text];
@@ -235,7 +282,7 @@ function splitIntoSpeechChunks(text: string): string[] {
   for (const rawSentence of sentences) {
     const sentence = rawSentence.trim();
     if (!sentence) continue;
-    const maxForThisChunk = chunks.length === 0 ? 270 : 440;
+    const maxForThisChunk = chunks.length === 0 ? 270 : 420;
     if (current && current.length + 1 + sentence.length > maxForThisChunk) {
       chunks.push(current.trim());
       current = sentence;
@@ -247,7 +294,6 @@ function splitIntoSpeechChunks(text: string): string[] {
     chunks.push(current.trim());
   }
 
-  // Merge a tiny trailing tail into the previous chunk for natural closing cadence
   if (chunks.length >= 2 && chunks[chunks.length - 1].length < 85) {
     const tail = chunks.pop()!;
     chunks[chunks.length - 1] = `${chunks[chunks.length - 1]} ${tail}`;
@@ -259,6 +305,7 @@ function splitIntoSpeechChunks(text: string): string[] {
 function speakWithBrowserFallback(
   cleaned: string,
   currentId: number,
+  voiceId: TtsVoiceId,
   opts?: SpeakOptions
 ): void {
   lastUsedEngine = 'browser';
@@ -279,11 +326,14 @@ function speakWithBrowserFallback(
       if (currentId !== activeUtteranceId) return;
 
       const utterance = new window.SpeechSynthesisUtterance(cleaned);
+      activeBrowserUtterance = utterance; // Keep strong module ref so Chromium never GCs mid-speech
       utterance.lang = 'tr-TR';
       utterance.rate = opts?.rate ?? 1.0;
-      utterance.pitch = opts?.pitch ?? 1.02;
+      // Subtle pitch hint when OS has only one Turkish voice
+      utterance.pitch =
+        opts?.pitch ?? (voiceId === 'defne' || voiceId === 'emel' ? 1.12 : 0.96);
 
-      const voice = pickBestTurkishVoice();
+      const voice = pickBestTurkishVoice(voiceId);
       if (voice) {
         utterance.voice = voice;
       }
@@ -292,6 +342,10 @@ function speakWithBrowserFallback(
       const finish = () => {
         if (finished) return;
         finished = true;
+        clearTimers();
+        if (activeBrowserUtterance === utterance) {
+          activeBrowserUtterance = null;
+        }
         if (currentId === activeUtteranceId) {
           notifyPhase('idle');
         }
@@ -299,9 +353,31 @@ function speakWithBrowserFallback(
       };
 
       utterance.onstart = () => {
-        if (currentId !== activeUtteranceId) return;
+        if (currentId !== activeUtteranceId) {
+          try {
+            window.speechSynthesis.cancel();
+          } catch {
+            // Ignore
+          }
+          return;
+        }
         notifyPhase('speaking');
         opts?.onStart?.();
+        // Work around Chromium's ~15s Web Speech silent stall on long narrations
+        activeKeepaliveTimer = window.setInterval(() => {
+          if (currentId !== activeUtteranceId) {
+            clearTimers();
+            return;
+          }
+          try {
+            if (window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
+              window.speechSynthesis.pause();
+              window.speechSynthesis.resume();
+            }
+          } catch {
+            // Ignore
+          }
+        }, 10000);
       };
       utterance.onend = finish;
       utterance.onerror = finish;
@@ -331,11 +407,16 @@ async function fetchNeuralTtsBlob(
   const cached = audioBlobCache.get(cacheKey);
   if (cached) return cached;
 
+  // Short-circuit if live neural backend recently proved unreachable (e.g., offline / GitHub Pages)
+  if (Date.now() < neuralBackoffUntil) {
+    return null;
+  }
+
   const timeoutId = window.setTimeout(() => {
     if (!controller.signal.aborted) {
       controller.abort();
     }
-  }, 15000);
+  }, 16000);
 
   try {
     const res = await fetch(`${API_BASE_URL}/ai/tts`, {
@@ -347,13 +428,18 @@ async function fetchNeuralTtsBlob(
     if (!res.ok) return null;
     const blob = await res.blob();
     if (!blob || blob.size < 256) return null;
-    if (audioBlobCache.size >= 96) {
+    neuralBackoffUntil = 0;
+    if (audioBlobCache.size >= 120) {
       const oldestKey = audioBlobCache.keys().next().value;
       if (oldestKey) audioBlobCache.delete(oldestKey);
     }
     audioBlobCache.set(cacheKey, blob);
     return blob;
-  } catch {
+  } catch (err) {
+    // Only back off on genuine network failure (not intentional cancellation abort)
+    if (!controller.signal.aborted && err instanceof TypeError) {
+      neuralBackoffUntil = Date.now() + 25000;
+    }
     return null;
   } finally {
     window.clearTimeout(timeoutId);
@@ -389,9 +475,21 @@ function playSingleAudioBlob(
     const settle = (outcome: 'ended' | 'aborted' | 'error') => {
       if (settled) return;
       settled = true;
+      if (activeAudioAbortSettle === abortNow) {
+        activeAudioAbortSettle = null;
+      }
       audio.onplay = null;
       audio.onended = null;
       audio.onerror = null;
+      if (outcome !== 'ended') {
+        try {
+          audio.pause();
+          audio.currentTime = 0;
+          audio.removeAttribute('src');
+        } catch {
+          // Ignore
+        }
+      }
       if (activeObjectUrl === url) {
         try {
           URL.revokeObjectURL(url);
@@ -406,8 +504,12 @@ function playSingleAudioBlob(
       resolve(outcome);
     };
 
+    const abortNow = () => settle('aborted');
+    activeAudioAbortSettle = abortNow;
+
     audio.onplay = () => {
       if (currentId !== activeUtteranceId) {
+        // Immediately silence any late-starting audio from an invalidated utterance!
         settle('aborted');
         return;
       }
@@ -429,7 +531,7 @@ export function speakTurkish(text: string, opts?: SpeakOptions): void {
     return;
   }
 
-  // Stop any current playback cleanly
+  // Stop any active playback & abort in-flight fetches atomically
   activeUtteranceId += 1;
   const currentId = activeUtteranceId;
   cleanupAudio();
@@ -447,39 +549,51 @@ export function speakTurkish(text: string, opts?: SpeakOptions): void {
 
   notifyPhase('loading');
 
-  // Launch parallel fetch promises for all chunks so chunk 2+ is ready while chunk 1 plays!
-  const controllers = chunks.map(() => new AbortController());
-  activeFetchControllers = controllers;
-  const blobPromises = chunks.map((chunk, idx) =>
-    fetchNeuralTtsBlob(chunk, rate, voice, controllers[idx])
-  );
+  // Helper to start a single chunk fetch on demand (sliding window of 1 ahead!)
+  const pendingBlobs = new Map<number, Promise<Blob | null>>();
+  const ensureChunkFetch = (idx: number): Promise<Blob | null> => {
+    const existing = pendingBlobs.get(idx);
+    if (existing) return existing;
+    const ctrl = new AbortController();
+    activeFetchControllers.push(ctrl);
+    const promise = fetchNeuralTtsBlob(chunks[idx], rate, voice, ctrl);
+    pendingBlobs.set(idx, promise);
+    return promise;
+  };
+
+  // Start chunk 0 immediately
+  ensureChunkFetch(0);
 
   void (async () => {
     const canPlayHtmlAudio = typeof window !== 'undefined' && typeof window.Audio !== 'undefined';
     if (!canPlayHtmlAudio) {
       if (currentId !== activeUtteranceId) return;
-      speakWithBrowserFallback(cleaned, currentId, opts);
+      speakWithBrowserFallback(cleaned, currentId, voice, opts);
       return;
     }
 
     let started = false;
 
-    for (let i = 0; i < blobPromises.length; i += 1) {
-      const blob = await blobPromises[i];
+    for (let i = 0; i < chunks.length; i += 1) {
+      if (currentId !== activeUtteranceId) return;
+
+      const blob = await ensureChunkFetch(i);
       if (currentId !== activeUtteranceId) return;
 
       if (!blob) {
-        // If chunk 0 failed (e.g., offline / GitHub Pages), gracefully fall back to browser voice
+        // Only fall back to browser voice on chunk 0 (offline/unreachable).
+        // Never flip voices mid-story if a later chunk drops — just stop cleanly!
         if (i === 0) {
           cleanupAudio();
-          speakWithBrowserFallback(cleaned, currentId, opts);
+          speakWithBrowserFallback(cleaned, currentId, voice, opts);
           return;
         }
-        // If a later chunk failed mid-story, finish remaining chunks with browser fallback
-        const remainingText = chunks.slice(i).join(' ');
-        cleanupAudio();
-        speakWithBrowserFallback(remainingText, currentId, opts);
-        return;
+        break;
+      }
+
+      // Sliding-window prefetch: start fetching chunk i+1 while chunk i plays!
+      if (i + 1 < chunks.length) {
+        ensureChunkFetch(i + 1);
       }
 
       lastUsedEngine = 'neural';
@@ -496,10 +610,12 @@ export function speakTurkish(text: string, opts?: SpeakOptions): void {
       }
 
       if (outcome === 'error') {
-        const remainingText = chunks.slice(i).join(' ');
-        cleanupAudio();
-        speakWithBrowserFallback(remainingText, currentId, opts);
-        return;
+        if (i === 0) {
+          cleanupAudio();
+          speakWithBrowserFallback(cleaned, currentId, voice, opts);
+          return;
+        }
+        break;
       }
     }
 

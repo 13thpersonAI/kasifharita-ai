@@ -1,5 +1,5 @@
-import React, { useRef } from 'react';
-import { Award, Download, Printer, ShieldCheck, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Award, Download, Image as ImageIcon, PencilLine, Printer, ShieldCheck, X } from 'lucide-react';
 import { REGIONS, type StudentProfile } from '../types/game';
 
 interface CertificateModalProps {
@@ -8,16 +8,7 @@ interface CertificateModalProps {
   profile: StudentProfile;
 }
 
-function escapeXml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
-}
-
-function slugifyNickname(name: string): string {
+function slugifyName(name: string): string {
   return (
     name
       .toLowerCase()
@@ -38,15 +29,39 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
   profile,
 }) => {
   const svgRef = useRef<SVGSVGElement>(null);
+  const [customName, setCustomName] = useState<string>(profile.nickname?.trim() || 'Minik Kaşif');
+  const [customSubtitle, setCustomSubtitle] = useState<string>(profile.classroom_code || '');
+  const [exportingPng, setExportingPng] = useState(false);
+
+  // Sync default display name when modal opens if user hasn't typed a custom name yet
+  useEffect(() => {
+    if (!open) return;
+    setCustomName((prev) => (prev.trim() ? prev : profile.nickname?.trim() || 'Minik Kaşif'));
+    setCustomSubtitle((prev) => (prev.trim() ? prev : profile.classroom_code || ''));
+  }, [open, profile.nickname, profile.classroom_code]);
+
+  // Escape key closes modal cleanly
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [open, onClose]);
 
   if (!open) return null;
 
-  const nickname = profile.nickname?.trim() || 'Minik Kaşif';
+  const displayName = customName.trim() || profile.nickname?.trim() || 'Minik Kaşif';
+  const displaySubtitle = customSubtitle.trim();
   const exploredCount = profile.explored_plates.length;
-  const accuracyPct =
+  const accuracyDisplay =
     profile.answered_count > 0
-      ? Math.round((profile.correct_count / profile.answered_count) * 100)
-      : 100;
+      ? `%${Math.round((profile.correct_count / profile.answered_count) * 100)}`
+      : '—';
 
   const unlockedRegions = REGIONS.filter(
     (r) =>
@@ -60,41 +75,88 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
     ...unlockedThematic.map((t) => `${t.emoji} ${t.title}`),
   ];
 
+  // Auto-scale name font size so long student names never overflow the 500px pill banner
+  const nameFontSize =
+    displayName.length > 34 ? 19 : displayName.length > 26 ? 22 : displayName.length > 18 ? 26 : 30;
+
+  const firstBadgeLine = allUnlockedLabels.slice(0, 3).join('  •  ');
+  const secondBadgeLine =
+    allUnlockedLabels.length > 3
+      ? `${allUnlockedLabels.slice(3, 6).join('  •  ')}${
+          allUnlockedLabels.length > 6 ? `  +${allUnlockedLabels.length - 6} rozet daha` : ''
+        }`
+      : '';
+
   const todayFormatted = new Intl.DateTimeFormat('tr-TR', {
     day: 'numeric',
     month: 'long',
     year: 'numeric',
   }).format(new Date());
 
-  const handleDownloadSvg = () => {
-    if (!svgRef.current) return;
+  const serializeCertificateSvg = (): string | null => {
+    if (!svgRef.current) return null;
     const serializer = new XMLSerializer();
     let source = serializer.serializeToString(svgRef.current);
     if (!source.includes('xmlns="http://www.w3.org/2000/svg"')) {
       source = source.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
     }
-    const blob = new Blob([`<?xml version="1.0" encoding="UTF-8"?>\n${source}`], {
-      type: 'image/svg+xml;charset=utf-8',
-    });
+    return `<?xml version="1.0" encoding="UTF-8"?>\n${source}`;
+  };
+
+  const handleDownloadSvg = () => {
+    const svgText = serializeCertificateSvg();
+    if (!svgText) return;
+    const blob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `kasifharita-basari-sertifikasi-${slugifyNickname(nickname)}.svg`;
+    a.download = `kasifharita-basari-sertifikasi-${slugifyName(displayName)}.svg`;
     document.body.appendChild(a);
     a.click();
     a.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
+  const handleDownloadPng = () => {
+    const svgText = serializeCertificateSvg();
+    if (!svgText || exportingPng) return;
+    setExportingPng(true);
+    const blob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const img = new window.Image();
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 1920;
+        canvas.height = 1320;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.fillStyle = '#FFFDF5';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const pngUrl = canvas.toDataURL('image/png');
+          const a = document.createElement('a');
+          a.href = pngUrl;
+          a.download = `kasifharita-basari-sertifikasi-${slugifyName(displayName)}.png`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+        }
+      } finally {
+        URL.revokeObjectURL(url);
+        setExportingPng(false);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      setExportingPng(false);
+    };
+    img.src = url;
+  };
+
   const handlePrint = () => {
     window.print();
   };
-
-  // Safe XML-ready values for SVG text
-  const safeNick = escapeXml(nickname);
-  const safeRank = escapeXml(profile.explorer_rank);
-  const safeDate = escapeXml(todayFormatted);
-  const safeClass = profile.classroom_code ? escapeXml(profile.classroom_code) : null;
 
   return (
     <div
@@ -119,7 +181,7 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
                 🏅 Türkiye Kaşifi Başarı Sertifikası
               </h2>
               <p className="text-xs font-extrabold text-slate-800/85">
-                SVG olarak indir veya PDF / yazıcıdan çıkart!
+                İsmini yaz, PNG/SVG olarak indir veya PDF / yazıcıdan çıkart!
               </p>
             </div>
           </div>
@@ -134,6 +196,46 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
           </button>
         </div>
 
+        {/* Local-Only Printable Name & Class Editor (hidden on print, NEVER sent to server) */}
+        <div className="px-5 py-3 bg-white border-b border-amber-200/80 flex flex-col sm:flex-row items-stretch sm:items-end gap-2.5 print:hidden">
+          <div className="flex-1 min-w-0">
+            <label
+              htmlFor="certificate-name-input"
+              className="flex items-center gap-1.5 text-[11px] font-black text-slate-700 mb-1"
+            >
+              <PencilLine className="w-3.5 h-3.5 text-amber-600" />
+              <span>Sertifikada Görünecek İsim (Sadece yazdırma / indirme içindir)</span>
+            </label>
+            <input
+              id="certificate-name-input"
+              type="text"
+              value={customName}
+              onChange={(e) => setCustomName(e.target.value)}
+              maxLength={42}
+              placeholder="Örn: Minik Kaşif veya öğrenci adı"
+              className="w-full px-3 py-2 rounded-xl bg-[#FFFDF7] border-2 border-amber-200 focus:border-amber-500 focus:outline-none text-sm font-extrabold text-slate-900"
+            />
+          </div>
+
+          <div className="sm:w-52 shrink-0">
+            <label
+              htmlFor="certificate-class-input"
+              className="block text-[11px] font-black text-slate-600 mb-1"
+            >
+              Sınıf / Okul Notu (İsteğe bağlı)
+            </label>
+            <input
+              id="certificate-class-input"
+              type="text"
+              value={customSubtitle}
+              onChange={(e) => setCustomSubtitle(e.target.value)}
+              maxLength={28}
+              placeholder="Örn: 4-A Sınıfı"
+              className="w-full px-3 py-2 rounded-xl bg-[#FFFDF7] border-2 border-slate-200 focus:border-teal-500 focus:outline-none text-sm font-bold text-slate-800"
+            />
+          </div>
+        </div>
+
         {/* Certificate SVG Stage */}
         <div className="p-4 sm:p-6 bg-gradient-to-b from-amber-50/60 to-sky-50/40 print:p-0 print:bg-white">
           <div className="rounded-2xl overflow-hidden shadow-xl border-2 border-amber-200 bg-white print:shadow-none print:border-0 print:rounded-none">
@@ -143,7 +245,7 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
               xmlns="http://www.w3.org/2000/svg"
               className="w-full h-auto block"
               role="img"
-              aria-label={`${nickname} için Türkiye Kaşifi Başarı Sertifikası`}
+              aria-label={`${displayName} için Türkiye Kaşifi Başarı Sertifikası`}
             >
               <defs>
                 <linearGradient id="cert-bg" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -216,7 +318,6 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
               <g transform="translate(480, 96)">
                 <circle r="44" fill="url(#cert-seal)" stroke="#FFFFFF" strokeWidth="4" />
                 <circle r="38" fill="#FEF3C7" stroke="#D97706" strokeWidth="2" />
-                {/* Mini Owl SVG Crest */}
                 <ellipse cx="0" cy="8" rx="22" ry="20" fill="#D97706" />
                 <ellipse cx="0" cy="12" rx="14" ry="13" fill="#FEF3C7" />
                 <polygon points="-16,-8 -22,-22 -6,-13" fill="#B45309" />
@@ -228,7 +329,6 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
                 <circle cx="-7.2" cy="-3.5" r="1.2" fill="#FFFFFF" />
                 <circle cx="10.8" cy="-3.5" r="1.2" fill="#FFFFFF" />
                 <polygon points="0,3 -4.5,9 4.5,9" fill="#F59E0B" />
-                {/* Explorer Hat Brim */}
                 <ellipse cx="0" cy="-16" rx="18" ry="4" fill="#0D9488" />
                 <path d="M-11,-16 Q0,-28 11,-16 Z" fill="#14B8A6" />
               </g>
@@ -272,11 +372,11 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
                 Bu belge, Türkiye&apos;nin 7 bölgesi ve 81 ilini merakla keşfeden değerli kaşifimize sunulmuştur:
               </text>
 
-              {/* Anonymous Explorer Nickname Banner */}
+              {/* Student / Explorer Name Banner */}
               <rect
-                x="230"
+                x="210"
                 y="256"
-                width="500"
+                width="540"
                 height="62"
                 rx="31"
                 fill="#FFFFFF"
@@ -289,24 +389,24 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
                 textAnchor="middle"
                 fill="#0F172A"
                 fontFamily="Nunito, Arial, sans-serif"
-                fontSize="30"
+                fontSize={nameFontSize}
                 fontWeight="900"
               >
-                {safeNick}
+                {displayName}
               </text>
 
               {/* Rank Ribbon Pill */}
-              <rect x="330" y="330" width="300" height="32" rx="16" fill="url(#cert-ribbon)" />
+              <rect x="290" y="330" width="380" height="32" rx="16" fill="url(#cert-ribbon)" />
               <text
                 x="480"
                 y="351"
                 textAnchor="middle"
                 fill="#FFFFFF"
                 fontFamily="Nunito, Arial, sans-serif"
-                fontSize="15"
+                fontSize="14.5"
                 fontWeight="900"
               >
-                ★ {safeRank} {safeClass ? `• ${safeClass}` : ''} ★
+                {`★ ${profile.explorer_rank}${displaySubtitle ? ` • ${displaySubtitle}` : ''} ★`}
               </text>
 
               {/* 4 Key Stat Cards */}
@@ -338,7 +438,7 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
                 {
                   x: 694,
                   label: 'BAŞARI ORANI',
-                  value: `%${accuracyPct}`,
+                  value: accuracyDisplay,
                   bg: '#D1FAE5',
                   border: '#10B981',
                   color: '#065F46',
@@ -392,7 +492,7 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
               />
               <text
                 x="480"
-                y="500"
+                y="499"
                 textAnchor="middle"
                 fill="#64748B"
                 fontFamily="Nunito, Arial, sans-serif"
@@ -400,23 +500,25 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
                 fontWeight="900"
                 letterSpacing="1.2"
               >
-                KAZANILAN BÖLGE DAMGALARI &amp; TEMATİK ROZETLER ({allUnlockedLabels.length})
+                {`KAZANILAN BÖLGE DAMGALARI & TEMATİK ROZETLER (${allUnlockedLabels.length})`}
               </text>
 
               {allUnlockedLabels.length > 0 ? (
                 <text
                   x="480"
-                  y="534"
+                  y={secondBadgeLine ? 525 : 534}
                   textAnchor="middle"
                   fill="#0F172A"
                   fontFamily="Nunito, Arial, sans-serif"
-                  fontSize="14.5"
+                  fontSize="14"
                   fontWeight="800"
                 >
-                  {escapeXml(allUnlockedLabels.slice(0, 5).join('  •  '))}
-                  {allUnlockedLabels.length > 5
-                    ? `  +${allUnlockedLabels.length - 5} rozet daha!`
-                    : ''}
+                  <tspan x="480">{firstBadgeLine}</tspan>
+                  {secondBadgeLine && (
+                    <tspan x="480" dy="22">
+                      {secondBadgeLine}
+                    </tspan>
+                  )}
                 </text>
               ) : (
                 <text
@@ -432,7 +534,7 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
                 </text>
               )}
 
-              {/* Footer Row: Date + Zero-PII Assurance + Official Owl Stamp */}
+              {/* Footer Row */}
               <text
                 x="84"
                 y="598"
@@ -441,7 +543,7 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
                 fontSize="13"
                 fontWeight="800"
               >
-                Tarih: {safeDate}
+                {`Tarih: ${todayFormatted}`}
               </text>
 
               <text
@@ -453,7 +555,7 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
                 fontSize="12.5"
                 fontWeight="800"
               >
-                🛡️ Anonim Kaşif Sertifikası — kişisel bilgi içermez
+                🛡️ Yerel Sertifika — yazılan isim sunucuya gönderilmez
               </text>
 
               <text
@@ -475,17 +577,27 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
         <div className="px-5 py-4 bg-white border-t-2 border-[#EFE8D8] flex flex-wrap items-center justify-between gap-3 print:hidden">
           <div className="inline-flex items-center gap-2 text-xs font-extrabold text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl">
             <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span>Anonim Kaşif Sertifikası — kişisel bilgi içermez</span>
+            <span>Gizlilik Korumalı: Sertifika ismi yalnızca bu cihazda kalır</span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleDownloadPng}
+              disabled={exportingPng}
+              className="btn-3d px-4 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 border-emerald-700 text-white font-black text-xs sm:text-sm cursor-pointer flex items-center gap-2 shadow-sm disabled:opacity-60"
+            >
+              <ImageIcon className="w-4 h-4" />
+              <span>{exportingPng ? 'Hazırlanıyor...' : 'PNG İndir'}</span>
+            </button>
+
             <button
               type="button"
               onClick={handleDownloadSvg}
               className="btn-3d px-4 py-2.5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 border-amber-700 text-white font-black text-xs sm:text-sm cursor-pointer flex items-center gap-2 shadow-sm"
             >
               <Download className="w-4 h-4" />
-              <span>🖼️ Sertifikayı İndir (SVG)</span>
+              <span>SVG İndir</span>
             </button>
 
             <button
@@ -494,7 +606,7 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
               className="btn-3d px-4 py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-900 border-slate-950 text-white font-black text-xs sm:text-sm cursor-pointer flex items-center gap-2 shadow-sm"
             >
               <Printer className="w-4 h-4" />
-              <span>🖨️ Yazdır / PDF</span>
+              <span>Yazdır / PDF</span>
             </button>
           </div>
         </div>

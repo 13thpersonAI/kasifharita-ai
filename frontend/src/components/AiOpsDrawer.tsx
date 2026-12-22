@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Download,
   Loader2,
@@ -109,11 +109,39 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
   const [exportingCsv, setExportingCsv] = useState(false);
 
   const [resetting, setResetting] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [switchingMode, setSwitchingMode] = useState<PromptABMode | null>(null);
   const [clearingCache, setClearingCache] = useState(false);
   const [cacheNotice, setCacheNotice] = useState<string | null>(null);
   const [refreshingQuality, setRefreshingQuality] = useState(false);
+
+  const analyticsReqIdRef = useRef(0);
+  const cacheNoticeTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (cacheNoticeTimerRef.current !== null) {
+        window.clearTimeout(cacheNoticeTimerRef.current);
+        cacheNoticeTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!open) {
+      setConfirmReset(false);
+      return;
+    }
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [open, onClose]);
 
   useEffect(() => {
     if (profile.classroom_code) {
@@ -122,33 +150,42 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
   }, [profile.classroom_code]);
 
   const loadAnalytics = useCallback(async (code: string) => {
+    const reqId = ++analyticsReqIdRef.current;
     setLoadingAnalytics(true);
     try {
       const normalized = code.trim().toUpperCase() || 'ALL';
       const data = await getClassroomAnalytics(normalized);
+      if (reqId !== analyticsReqIdRef.current) return;
       setAnalytics(data);
+    } catch {
+      // Gracefully ignore transient analytics errors
     } finally {
-      setLoadingAnalytics(false);
+      if (reqId === analyticsReqIdRef.current) {
+        setLoadingAnalytics(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    if (open && adultUnlocked) {
+    if (!open || !adultUnlocked) return;
+    const timerId = window.setTimeout(() => {
       void loadAnalytics(classroomFilter);
-      if (activeView === 'technical') {
-        void onRefreshLLMOps();
-        void onRefreshObservability();
-        if (!qualityReport) {
-          void onRefreshQualityReport(false);
-        }
+    }, 300);
+    return () => window.clearTimeout(timerId);
+  }, [open, adultUnlocked, classroomFilter, loadAnalytics]);
+
+  useEffect(() => {
+    if (open && adultUnlocked && activeView === 'technical') {
+      void onRefreshLLMOps();
+      void onRefreshObservability();
+      if (!qualityReport) {
+        void onRefreshQualityReport(false);
       }
     }
   }, [
     open,
     adultUnlocked,
     activeView,
-    classroomFilter,
-    loadAnalytics,
     onRefreshLLMOps,
     onRefreshObservability,
     onRefreshQualityReport,
@@ -214,6 +251,7 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
     try {
       await onResetSession();
       await loadAnalytics(classroomFilter);
+      setConfirmReset(false);
     } finally {
       setResetting(false);
     }
@@ -244,7 +282,13 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
       const res = await clearSemanticCache();
       onLLMOpsChange(res.llmops);
       setCacheNotice(`${res.cleared_entries} kayıt temizlendi`);
-      window.setTimeout(() => setCacheNotice(null), 2800);
+      if (cacheNoticeTimerRef.current !== null) {
+        window.clearTimeout(cacheNoticeTimerRef.current);
+      }
+      cacheNoticeTimerRef.current = window.setTimeout(() => {
+        cacheNoticeTimerRef.current = null;
+        setCacheNotice(null);
+      }, 2800);
     } finally {
       setClearingCache(false);
     }
@@ -261,7 +305,7 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-slate-950/35 backdrop-blur-xs"
+      className="teacher-print-root fixed inset-0 z-50 flex justify-end bg-slate-950/35 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-label="Öğretmen ve Sistem Paneli"
@@ -339,11 +383,13 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
                   setGateAnswer(e.target.value);
                   setGateError(false);
                 }}
-                placeholder="42"
+                placeholder="Cevap"
                 className="w-full px-3.5 py-2 rounded-xl bg-white border border-slate-300 focus:border-slate-900 focus:outline-none text-center text-base font-bold text-slate-900"
               />
               {gateError && (
-                <p className="text-xs font-medium text-rose-600">İpucu: 6 × 7 = 42</p>
+                <p className="text-xs font-medium text-rose-600">
+                  Yanlış cevap, lütfen 6 × 7 işlemini tekrar kontrol edin.
+                </p>
               )}
               <button
                 type="submit"
@@ -908,14 +954,36 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
                   {profile.correct_count}/{profile.answered_count}
                 </strong>
               </span>
-              <button
-                type="button"
-                disabled={resetting}
-                onClick={() => void handleReset()}
-                className="text-rose-600 hover:text-rose-700 font-semibold cursor-pointer disabled:opacity-50"
-              >
-                {resetting ? 'Sıfırlanıyor...' : 'Oturumu Sıfırla'}
-              </button>
+              {confirmReset ? (
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] font-semibold text-rose-700">Emin misin?</span>
+                  <button
+                    type="button"
+                    disabled={resetting}
+                    onClick={() => void handleReset()}
+                    className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold cursor-pointer disabled:opacity-50"
+                  >
+                    {resetting ? 'Sıfırlanıyor...' : 'Evet, Sıfırla'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={resetting}
+                    onClick={() => setConfirmReset(false)}
+                    className="px-2 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 font-semibold cursor-pointer disabled:opacity-50"
+                  >
+                    Vazgeç
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={resetting}
+                  onClick={() => setConfirmReset(true)}
+                  className="text-rose-600 hover:text-rose-700 font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  Oturumu Sıfırla
+                </button>
+              )}
             </footer>
           </>
         )}

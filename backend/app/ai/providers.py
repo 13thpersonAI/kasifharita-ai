@@ -864,7 +864,11 @@ class GeminiProvider(BaseAIProvider):
             },
         }
         with httpx.Client(timeout=self._timeout) as client:
-            resp = client.post(url, params={"key": self._api_key}, json=body)
+            resp = client.post(
+                url,
+                headers={"x-goog-api-key": self._api_key},
+                json=body,
+            )
             resp.raise_for_status()
             data = resp.json()
 
@@ -877,7 +881,10 @@ class GeminiProvider(BaseAIProvider):
             text = text.strip("`")
             if text.startswith("json"):
                 text = text[4:].strip()
-        return json.loads(text)
+        parsed = json.loads(text)
+        if not isinstance(parsed, dict):
+            raise ValueError("Gemini JSON payload must be an object")
+        return parsed
 
     def _pre_flight_check(self, student_id: str) -> Optional[str]:
         """Check API key, circuit breaker, daily token budget & rate limit before HTTP call."""

@@ -209,6 +209,8 @@ class RouteEngine:
                 completed=False,
             )
             self._active_routes[route_id] = record
+            while len(self._active_routes) > 2000:
+                self._active_routes.pop(next(iter(self._active_routes)), None)
 
         start_name = self._province_name(start_plate)
         target_name = self._province_name(target_plate)
@@ -306,6 +308,32 @@ class RouteEngine:
                     feedback_message=(
                         f"Çok yaklaştın! Şu an {current_name} ilindesin; ona sınır "
                         "komşusu olan bir ile tıklamayı dene!"
+                    ),
+                    points_earned=0,
+                    profile=profile,
+                )
+
+            # Cap steps to avoid unbounded route bouncing
+            if record.steps_taken >= 40:
+                profile = self._game_engine.get_profile(student_id)
+                return RouteStateResponse(
+                    route_id=record.route_id,
+                    start_plate=record.start_plate,
+                    start_name=start_name,
+                    target_plate=record.target_plate,
+                    target_name=target_name,
+                    current_plate=record.current_plate,
+                    current_name=current_name,
+                    visited_plates=list(record.visited_plates),
+                    optimal_hops=record.optimal_hops,
+                    steps_taken=record.steps_taken,
+                    completed=False,
+                    is_valid_step=False,
+                    meb_outcome="SB.4.3.1",
+                    feedback_title="Yeni Rota Başlat!",
+                    feedback_message=(
+                        f"Bu rotada 40 adım sınırına ulaştın! Yeni bir Komşu İl Rotası başlatarak "
+                        f"{target_name} hedefine daha kısa yoldan ulaşabilirsin."
                     ),
                     points_earned=0,
                     profile=profile,
@@ -456,3 +484,13 @@ class RouteEngine:
                 hint_text=hint_text,
                 remaining_hops=remaining_hops,
             )
+
+    def clear_student(self, student_id: str) -> int:
+        """Purge all active routes for a student (called on student session reset)."""
+        with self._lock:
+            to_remove = [
+                rid for rid, rec in self._active_routes.items() if rec.student_id == student_id
+            ]
+            for rid in to_remove:
+                self._active_routes.pop(rid, None)
+            return len(to_remove)

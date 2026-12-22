@@ -210,6 +210,7 @@ class ActiveQuestionRecord:
     requested_mode: GameMode
     payload: GeneratedQuestionPayload
     answered: bool = False
+    cached_answer: Optional[AnswerResponse] = None
 
 
 @dataclass
@@ -279,6 +280,9 @@ class GameEngine:
         self._lock = threading.Lock()
         self._students: dict[str, StudentState] = {}
         self._active_questions: dict[str, ActiveQuestionRecord] = {}
+        self._province_by_name: dict[str, ProvinceInfo] = {
+            turkish_lower(prov.name): prov for prov in self._repo.provinces
+        }
         if llmops is not None:
             self._llmops = llmops
         else:
@@ -302,10 +306,7 @@ class GameEngine:
         norm = turkish_lower((name or "").strip())
         if not norm:
             return None
-        for prov in self._repo.provinces:
-            if turkish_lower(prov.name) == norm:
-                return prov
-        return None
+        return self._province_by_name.get(norm)
 
     def _new_empty_state(self, student_id: str) -> StudentState:
         initial_mastery = {r.id: DEFAULT_BKT_PARAMS.p_init for r in self._repo.regions}
@@ -1091,6 +1092,22 @@ class GameEngine:
             selected_opt_text = selected_opt.text if selected_opt else ""
             category = correct_opt.category if correct_opt else None
 
+            # Return idempotent cached answer on duplicate submit (zero duplicate AI/RAG calls)
+            if record.answered and record.cached_answer is not None:
+                profile, _ = self._build_profile(state)
+                return record.cached_answer.model_copy(
+                    update={
+                        "stars_earned": 0,
+                        "shield_used": False,
+                        "total_stars": profile.stars,
+                        "streak": profile.streak,
+                        "explorer_rank": profile.rank,
+                        "region_mastery": profile.region_mastery,
+                        "newly_unlocked_badges": [],
+                        "profile": profile,
+                    }
+                )
+
             # Prevent double-scoring if submitted twice; update state only on first submission
             stars_earned = 0
             shield_used = False
@@ -1248,7 +1265,7 @@ class GameEngine:
 
             profile, newly_unlocked = self._build_profile(state)
 
-            return AnswerResponse(
+            answer_resp = AnswerResponse(
                 question_id=question_id,
                 is_correct=is_correct,
                 correct=is_correct,
@@ -1277,6 +1294,11 @@ class GameEngine:
                 prompt_version=payload.prompt_version,
                 profile=profile,
             )
+            record.cached_answer = answer_resp
+            # Bound active questions memory to 2,000 entries (FIFO eviction)
+            while len(self._active_questions) > 2000:
+                self._active_questions.pop(next(iter(self._active_questions)), None)
+            return answer_resp
 
     def get_hint(
         self,
@@ -1863,43 +1885,39 @@ class GameEngine:
                     explored_by_student[s.student_id] = set()
 
                 if student_ids:
-                    reg_rows = (
-                        session.execute(
-                            select(StudentRegionMasteryORM).where(
-                                StudentRegionMasteryORM.student_id.in_(student_ids)
-                            )
+                    if norm_code == "ALL":
+                        reg_stmt = select(StudentRegionMasteryORM)
+                        exp_stmt = select(StudentExploredORM)
+                        pstat_stmt = select(StudentProvinceStatORM)
+                    else:
+                        subq = select(StudentORM.student_id).where(
+                            StudentORM.classroom_code == norm_code
                         )
-                        .scalars()
-                        .all()
-                    )
+                        reg_stmt = select(StudentRegionMasteryORM).where(
+                            StudentRegionMasteryORM.student_id.in_(subq)
+                        )
+                        exp_stmt = select(StudentExploredORM).where(
+                            StudentExploredORM.student_id.in_(subq)
+                        )
+                        pstat_stmt = select(StudentProvinceStatORM).where(
+                            StudentProvinceStatORM.student_id.in_(subq)
+                        )
+
+                    reg_rows = session.execute(reg_stmt).scalars().all()
                     for r in reg_rows:
-                        region_by_student[r.student_id][r.region_id] = (
-                            float(r.mastery),
-                            int(r.attempts),
-                            int(r.correct_count),
-                        )
-
-                    exp_rows = (
-                        session.execute(
-                            select(StudentExploredORM).where(
-                                StudentExploredORM.student_id.in_(student_ids)
+                        if r.student_id in region_by_student:
+                            region_by_student[r.student_id][r.region_id] = (
+                                float(r.mastery),
+                                int(r.attempts),
+                                int(r.correct_count),
                             )
-                        )
-                        .scalars()
-                        .all()
-                    )
+
+                    exp_rows = session.execute(exp_stmt).scalars().all()
                     for e in exp_rows:
-                        explored_by_student[e.student_id].add(int(e.plate))
+                        if e.student_id in explored_by_student:
+                            explored_by_student[e.student_id].add(int(e.plate))
 
-                    pstat_rows = (
-                        session.execute(
-                            select(StudentProvinceStatORM).where(
-                                StudentProvinceStatORM.student_id.in_(student_ids)
-                            )
-                        )
-                        .scalars()
-                        .all()
-                    )
+                    pstat_rows = session.execute(pstat_stmt).scalars().all()
                     for p in pstat_rows:
                         bucket = province_agg.setdefault(int(p.plate), [0, 0])
                         bucket[0] += int(p.attempts)
@@ -2121,6 +2139,13 @@ class GameEngine:
                 "En İyi Seri",
             ]
         )
+        def _safe_csv_cell(val: object) -> str:
+            text_val = str(val).replace("\r", " ").replace("\n", " ")
+            stripped = text_val.lstrip(" \t")
+            if stripped and stripped[0] in ("=", "+", "-", "@", "\t", "\r"):
+                return f"'{text_val}"
+            return text_val
+
         for s in students_data:
             sid = str(s["student_id"])
             stars = int(s["stars"])
@@ -2129,9 +2154,9 @@ class GameEngine:
             acc_pct = round((q_cor / q_ans) * 100.0, 1) if q_ans > 0 else 0.0
             writer.writerow(
                 [
-                    sid,
-                    str(s["nickname"]),
-                    str(s["classroom_code"]),
+                    _safe_csv_cell(sid),
+                    _safe_csv_cell(s["nickname"]),
+                    _safe_csv_cell(s["classroom_code"]),
                     stars,
                     compute_rank(stars),
                     len(explored_by_student.get(sid, set())),

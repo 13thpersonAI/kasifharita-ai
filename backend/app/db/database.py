@@ -6,7 +6,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-from sqlalchemy import create_engine, delete, text
+from sqlalchemy import create_engine, delete, event, text
 from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -29,15 +29,28 @@ class DatabaseManager:
         url = make_url(database_url)
         is_sqlite = url.drivername.startswith("sqlite")
 
+        is_memory_sqlite = is_sqlite and url.database in (None, "", ":memory:")
         engine_kwargs: dict = {"future": True}
         if is_sqlite:
-            engine_kwargs["connect_args"] = {"check_same_thread": False}
-            if url.database in (None, "", ":memory:"):
+            engine_kwargs["connect_args"] = {"check_same_thread": False, "timeout": 15.0}
+            if is_memory_sqlite:
                 engine_kwargs["poolclass"] = StaticPool
             elif not url.database.startswith("file:"):
                 Path(url.database).parent.mkdir(parents=True, exist_ok=True)
 
         self._engine: Engine = create_engine(database_url, **engine_kwargs)
+        if is_sqlite:
+            @event.listens_for(self._engine, "connect")
+            def _configure_sqlite_pragmas(dbapi_conn, _connection_record) -> None:
+                cursor = dbapi_conn.cursor()
+                try:
+                    cursor.execute("PRAGMA foreign_keys=ON")
+                    if not is_memory_sqlite:
+                        cursor.execute("PRAGMA journal_mode=WAL")
+                        cursor.execute("PRAGMA synchronous=NORMAL")
+                        cursor.execute("PRAGMA busy_timeout=5000")
+                finally:
+                    cursor.close()
         self._session_factory = sessionmaker(
             bind=self._engine,
             autoflush=False,

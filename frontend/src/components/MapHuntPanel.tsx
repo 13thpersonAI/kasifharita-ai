@@ -17,11 +17,13 @@ import {
   Volume2,
 } from 'lucide-react';
 import {
+  getTtsPhase,
   isCurrentlySpeaking,
   isTtsSupported,
   speakTurkish,
   stopSpeaking,
-  subscribeTtsState,
+  subscribeTtsPhase,
+  type TtsPhase,
 } from '../services/tts';
 import {
   type AccessibilitySettings,
@@ -97,11 +99,13 @@ export const MapHuntPanel: React.FC<MapHuntPanelProps> = ({
   onStartNewHunt,
 }) => {
   const [speaking, setSpeaking] = useState(false);
+  const [ttsPhase, setTtsPhase] = useState<TtsPhase>(() => getTtsPhase());
   const ttsAvailable = isTtsSupported();
 
   useEffect(() => {
-    const unsub = subscribeTtsState((isSpk) => {
-      if (!isSpk) setSpeaking(false);
+    const unsub = subscribeTtsPhase((phase) => {
+      setTtsPhase(phase);
+      if (phase === 'idle') setSpeaking(false);
     });
     return () => {
       unsub();
@@ -118,6 +122,7 @@ export const MapHuntPanel: React.FC<MapHuntPanelProps> = ({
         `Haritada ${huntState.target_name} ilini bul ve tıkla! İpucu: ${huntState.clue}`,
         {
           rate: a11y.ttsRate,
+          voice: a11y.ttsVoice,
           onEnd: () => setSpeaking(false),
         }
       );
@@ -142,6 +147,7 @@ export const MapHuntPanel: React.FC<MapHuntPanelProps> = ({
     setSpeaking(true);
     speakTurkish(parts.join(' '), {
       rate: a11y.ttsRate,
+      voice: a11y.ttsVoice,
       onEnd: () => setSpeaking(false),
     });
   };
@@ -220,15 +226,24 @@ export const MapHuntPanel: React.FC<MapHuntPanelProps> = ({
               onClick={handleToggleSpeak}
               className={`btn-3d-sm inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-black border cursor-pointer ${
                 speaking
-                  ? 'bg-rose-500 border-rose-700 text-white'
+                  ? ttsPhase === 'loading'
+                    ? 'bg-amber-100 border-amber-400 text-amber-950'
+                    : 'bg-rose-500 border-rose-700 text-white'
                   : 'bg-sky-50 hover:bg-sky-100 border-sky-300 text-sky-900'
               }`}
             >
               {speaking ? (
-                <>
-                  <Square className="w-2.5 h-2.5 fill-white" />
-                  <span>⏹️ Durdur</span>
-                </>
+                ttsPhase === 'loading' ? (
+                  <>
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                    <span>Hazırlanıyor...</span>
+                  </>
+                ) : (
+                  <>
+                    <Square className="w-2.5 h-2.5 fill-white" />
+                    <span>⏹️ Durdur</span>
+                  </>
+                )
               ) : (
                 <>
                   <Volume2 className="w-3.5 h-3.5 text-sky-600" />

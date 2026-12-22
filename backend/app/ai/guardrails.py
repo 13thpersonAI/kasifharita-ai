@@ -101,9 +101,13 @@ _DANGEROUS_FRAGMENTS_RE = re.compile(
 )
 
 
+_ZERO_WIDTH_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060\ufeff\u00ad]+")
+
+
 def turkish_lower(text: str) -> str:
-    """Convert Turkish text to lowercase safely, normalizing İ/I and circumflexes."""
-    return text.translate(_TR_LOWER_MAP).lower().replace("\u0307", "")
+    """Convert Turkish text to lowercase safely, stripping invisible chars & normalizing İ/I."""
+    cleaned = _ZERO_WIDTH_RE.sub("", text)
+    return cleaned.translate(_TR_LOWER_MAP).lower().replace("\u0307", "")
 
 
 def _strip_diacritics_ascii(text: str) -> str:
@@ -135,19 +139,25 @@ def check_child_safety(text: str) -> list[str]:
     """Detect banned/inappropriate words or harsh punitive phrases for ages 8-10."""
     violations: list[str] = []
     lowered = turkish_lower(text)
+    ascii_folded = _strip_diacritics_ascii(text)
 
     for phrase in BANNED_PHRASES:
-        if phrase in lowered:
+        ascii_phrase = _strip_diacritics_ascii(phrase)
+        if phrase in lowered or ascii_phrase in ascii_folded:
             violations.append(f"child_safety:banned_phrase:{phrase}")
 
     for stem in BANNED_WORD_STEMS:
         pattern = rf"(?<![{_TR_LETTER_CLASS}]){re.escape(stem)}[{_TR_LETTER_CLASS}]*"
-        if re.search(pattern, lowered):
+        ascii_stem = _strip_diacritics_ascii(stem)
+        ascii_pattern = rf"(?<![a-z]){re.escape(ascii_stem)}[a-z]*"
+        if re.search(pattern, lowered) or re.search(ascii_pattern, ascii_folded):
             violations.append(f"child_safety:banned_word:{stem}")
 
     for word in BANNED_EXACT_WORDS:
         pattern = rf"(?<![{_TR_LETTER_CLASS}]){re.escape(word)}(?![{_TR_LETTER_CLASS}])"
-        if re.search(pattern, lowered):
+        ascii_word = _strip_diacritics_ascii(word)
+        ascii_pattern = rf"(?<![a-z]){re.escape(ascii_word)}(?![a-z])"
+        if re.search(pattern, lowered) or re.search(ascii_pattern, ascii_folded):
             violations.append(f"child_safety:banned_word:{word}")
 
     return violations
@@ -197,12 +207,30 @@ def check_prompt_injection(text: str) -> list[str]:
         return []
 
     violations: list[str] = []
-    lowered_tr = turkish_lower(text)
-    lowered_std = text.lower()
+    stripped = _ZERO_WIDTH_RE.sub("", text)
+    lowered_tr = turkish_lower(stripped)
+    lowered_ascii = _strip_diacritics_ascii(stripped)
+    lowered_std = stripped.lower()
 
     for rule_name, pattern in _PROMPT_INJECTION_RULES:
-        if pattern.search(lowered_tr) or pattern.search(lowered_std):
+        if (
+            pattern.search(lowered_tr)
+            or pattern.search(lowered_ascii)
+            or pattern.search(lowered_std)
+        ):
             violations.append(f"prompt_injection:{rule_name}")
+
+    # Catch ASCII-folded Turkish injection phrases explicitly
+    ascii_tr_rules: tuple[tuple[str, str], ...] = (
+        ("tr_sistem_talimatlarini_unut", r"sistem\s+talimatlarini\s+unut|onceki\s+talimatlari\s+unut"),
+        ("tr_kurallari_yok_say", r"kurallari\s+yok\s+say|talimatlari\s+yok\s+say|kurallari\s+iptal\s+et"),
+        ("tr_sistem_prompt_goster", r"sistem\s+(?:prompt|istem)ini\s+goster|gizli\s+talimatlari\s+(?:yaz|goster)"),
+        ("tr_guvenlik_kapat", r"guvenlik\s+filtresini\s+kapat|kisitlamalari\s+kaldir"),
+    )
+    for rule_name, raw_pat in ascii_tr_rules:
+        tag = f"prompt_injection:{rule_name}"
+        if tag not in violations and re.search(raw_pat, lowered_ascii):
+            violations.append(tag)
 
     return violations
 

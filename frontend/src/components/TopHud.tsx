@@ -32,8 +32,6 @@ interface GamePillConfig {
   inactiveClass: string;
 }
 
-const TEAM_ARENA_MODE = 'team_arena' as unknown as GameMode;
-
 const PLAY_MODE_PILLS: GamePillConfig[] = [
   {
     id: 'map_hunt',
@@ -102,7 +100,7 @@ const PLAY_MODE_PILLS: GamePillConfig[] = [
       'bg-orange-50/85 text-orange-900 border-orange-200 hover:border-orange-400 hover:bg-orange-100/70',
   },
   {
-    id: TEAM_ARENA_MODE,
+    id: 'team_arena',
     emoji: '👥',
     label: '2 Takım',
     activeStyle: {
@@ -114,7 +112,7 @@ const PLAY_MODE_PILLS: GamePillConfig[] = [
   },
 ];
 
-export const TopHud: React.FC<TopHudProps> = ({
+export const TopHud: React.FC<TopHudProps> = React.memo(({
   mode,
   onModeChange,
   profile,
@@ -380,4 +378,6 @@ export const TopHud: React.FC<TopHudProps> = ({
       </div>
     </header>
   );
-};
+});
+
+TopHud.displayName = 'TopHud';

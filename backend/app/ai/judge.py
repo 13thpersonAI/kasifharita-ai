@@ -545,7 +545,11 @@ class GeminiJudgeAdapter:
             },
         }
         with httpx.Client(timeout=self._timeout) as client:
-            resp = client.post(url, params={"key": self._api_key}, json=payload)
+            resp = client.post(
+                url,
+                headers={"x-goog-api-key": self._api_key},
+                json=payload,
+            )
             resp.raise_for_status()
             data = resp.json()
         raw_text = data["candidates"][0]["content"]["parts"][0]["text"]

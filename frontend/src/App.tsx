@@ -1,23 +1,40 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
-import { Trophy } from 'lucide-react';
-import { AccessibilityMenu } from './components/AccessibilityMenu';
-import { AiOpsDrawer } from './components/AiOpsDrawer';
-import { CertificateModal } from './components/CertificateModal';
+import { Loader2, Trophy } from 'lucide-react';
 import { ExploreCard } from './components/ExploreCard';
-import { MapHuntPanel } from './components/MapHuntPanel';
-import {
-  OnboardingModal,
-  type OnboardingLaunchAction,
-} from './components/OnboardingModal';
-import { QuizPanel } from './components/QuizPanel';
+import type { OnboardingLaunchAction } from './components/OnboardingModal';
 import { RegionPassport } from './components/RegionPassport';
-import { RoutePanel } from './components/RoutePanel';
 import { StampToast } from './components/StampToast';
-import { StudentBadgeModal } from './components/StudentBadgeModal';
-import { TeamArenaPanel } from './components/TeamArenaPanel';
 import { TopHud } from './components/TopHud';
 import { TurkeyMap } from './components/TurkeyMap';
+
+const AccessibilityMenu = lazy(() =>
+  import('./components/AccessibilityMenu').then((m) => ({ default: m.AccessibilityMenu }))
+);
+const AiOpsDrawer = lazy(() =>
+  import('./components/AiOpsDrawer').then((m) => ({ default: m.AiOpsDrawer }))
+);
+const CertificateModal = lazy(() =>
+  import('./components/CertificateModal').then((m) => ({ default: m.CertificateModal }))
+);
+const MapHuntPanel = lazy(() =>
+  import('./components/MapHuntPanel').then((m) => ({ default: m.MapHuntPanel }))
+);
+const OnboardingModal = lazy(() =>
+  import('./components/OnboardingModal').then((m) => ({ default: m.OnboardingModal }))
+);
+const QuizPanel = lazy(() =>
+  import('./components/QuizPanel').then((m) => ({ default: m.QuizPanel }))
+);
+const RoutePanel = lazy(() =>
+  import('./components/RoutePanel').then((m) => ({ default: m.RoutePanel }))
+);
+const StudentBadgeModal = lazy(() =>
+  import('./components/StudentBadgeModal').then((m) => ({ default: m.StudentBadgeModal }))
+);
+const TeamArenaPanel = lazy(() =>
+  import('./components/TeamArenaPanel').then((m) => ({ default: m.TeamArenaPanel }))
+);
 import { getStampByPlate, type SouvenirStamp } from './data/stamps';
 import {
   applyA11yToDocument,
@@ -187,6 +204,26 @@ export const App: React.FC = () => {
     getLocalPhysicalLayers()
   );
 
+  // Refs for concurrency guards, gated AI Ops refresh, mission tracking, and toast cleanup
+  const aiOpsOpenRef = useRef(false);
+  const missionStepRef = useRef(0);
+  const modeEpochRef = useRef(0);
+  const exploreReqRef = useRef(0);
+  const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    aiOpsOpenRef.current = aiOpsOpen;
+  }, [aiOpsOpen]);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = null;
+      }
+    };
+  }, []);
+
   // Sync Dyslexia / Colorblind attributes to <html>, persist settings, and keep TTS voice synced
   useEffect(() => {
     applyA11yToDocument(a11y);
@@ -217,9 +254,13 @@ export const App: React.FC = () => {
   }, [profile.explored_plates, provinceByPlate]);
 
   const showToast = useCallback((msg: string) => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
     setToastMessage(msg);
-    window.setTimeout(() => {
-      setToastMessage((prev) => (prev === msg ? null : prev));
+    toastTimerRef.current = window.setTimeout(() => {
+      toastTimerRef.current = null;
+      setToastMessage(null);
     }, 3600);
   }, []);
 
@@ -270,70 +311,78 @@ export const App: React.FC = () => {
     setQualityReport(report);
   }, []);
 
-  const refreshAiOpsAll = useCallback(() => {
-    void refreshTelemetry();
-    void refreshLLMOps();
-    void refreshObservability();
-  }, [refreshTelemetry, refreshLLMOps, refreshObservability]);
+  const refreshAiOpsAll = useCallback(
+    (force = false) => {
+      if (!force && !aiOpsOpenRef.current) return;
+      void refreshTelemetry();
+      void refreshLLMOps();
+      void refreshObservability();
+    },
+    [refreshTelemetry, refreshLLMOps, refreshObservability]
+  );
 
-  // Boot & probe FastAPI backend
+  // Boot & probe FastAPI backend (skip eager AI Ops/observability calls until Teacher Drawer opens)
   useEffect(() => {
     let active = true;
     (async () => {
-      const status = await initializeBackend();
-      if (!active) return;
-      setConnectionStatus(status);
-      const [provList, prof, tele, llm, obs, phys] = await Promise.all([
-        fetchProvinces(),
-        fetchStudentProfile(),
-        fetchAiOpsTelemetry(),
-        fetchLLMOpsStatus(),
-        fetchObservabilityStatus(),
-        fetchPhysicalLayers(),
-      ]);
-      if (!active) return;
-      setProvinces(provList);
-      knownExploredPlatesRef.current = new Set(prof.explored_plates);
-      setProfile(prof);
-      if (prof.explored_plates.length > 0 || prof.answered_count > 0 || prof.stars > 0) {
-        setOnboardingOpen(false);
+      try {
+        const status = await initializeBackend();
+        if (!active) return;
+        setConnectionStatus(status);
+        const [provList, prof, phys] = await Promise.all([
+          fetchProvinces(),
+          fetchStudentProfile(),
+          fetchPhysicalLayers(),
+        ]);
+        if (!active) return;
+        setProvinces(provList);
+        knownExploredPlatesRef.current = new Set(prof.explored_plates);
+        setProfile(prof);
+        if (prof.explored_plates.length > 0 || prof.answered_count > 0 || prof.stars > 0) {
+          setOnboardingOpen(false);
+        }
+        setPhysicalLayers(phys);
+        setConnectionStatus(getConnectionStatus());
+      } catch {
+        if (!active) return;
+        setConnectionStatus(getConnectionStatus());
       }
-      setTelemetry(tele);
-      setLlmops(llm);
-      setObservability(obs);
-      setPhysicalLayers(phys);
-      setConnectionStatus(getConnectionStatus());
     })();
     return () => {
       active = false;
     };
   }, []);
 
+  const resetMissionTour = useCallback(() => {
+    missionStepRef.current = 0;
+    setMissionStep(0);
+    setJustCompletedTour(false);
+  }, []);
+
   const advanceMissionStep = useCallback(() => {
-    setMissionStep((prev) => {
-      const next = prev >= 5 ? 1 : prev + 1;
-      if (next === 5) {
-        setJustCompletedTour(true);
-        sound.playBadge();
-        showToast("🏆 5'li Kaşif Turu Tamamlandı! Süpersin Kaşif!");
-        void confetti({
-          particleCount: 110,
-          spread: 100,
-          origin: { y: 0.55 },
-          colors: ['#F59E0B', '#10B981', '#EC4899', '#0EA5E9', '#8B5CF6'],
-        });
-      } else {
-        setJustCompletedTour(false);
-      }
-      return next;
-    });
+    const next = missionStepRef.current >= 5 ? 1 : missionStepRef.current + 1;
+    missionStepRef.current = next;
+    setMissionStep(next);
+    if (next === 5) {
+      setJustCompletedTour(true);
+      sound.playBadge();
+      showToast("🏆 5'li Kaşif Turu Tamamlandı! Süpersin Kaşif!");
+      void confetti({
+        particleCount: 110,
+        spread: 100,
+        origin: { y: 0.55 },
+        colors: ['#F59E0B', '#10B981', '#EC4899', '#0EA5E9', '#8B5CF6'],
+      });
+    } else {
+      setJustCompletedTour(false);
+    }
   }, [showToast]);
 
   const loadNextQuestion = useCallback(
     async (quizMode: QuizMode, plate?: number | null, regionOverride?: RegionId | 'all') => {
-      if (missionStep >= 5) {
-        setMissionStep(0);
-        setJustCompletedTour(false);
+      const epoch = ++modeEpochRef.current;
+      if (missionStepRef.current >= 5) {
+        resetMissionTour();
       }
       setLoadingQuestion(true);
       setAnswerResult(null);
@@ -345,22 +394,28 @@ export const App: React.FC = () => {
           plate: plate ?? null,
           regionId: plate ? null : effectiveRegion === 'all' ? null : effectiveRegion,
         });
+        if (epoch !== modeEpochRef.current) return;
         setActiveQuestion(q);
         setSelectedPlate(q.plate);
         setConnectionStatus(getConnectionStatus());
         refreshAiOpsAll();
+      } catch {
+        if (epoch !== modeEpochRef.current) return;
+        showToast('Bağlantı yenilendi, lütfen tekrar dene!');
       } finally {
-        setLoadingQuestion(false);
+        if (epoch === modeEpochRef.current) {
+          setLoadingQuestion(false);
+        }
       }
     },
-    [missionStep, selectedRegion, refreshAiOpsAll]
+    [selectedRegion, refreshAiOpsAll, resetMissionTour, showToast]
   );
 
   const handleStartNewMapHunt = useCallback(
     async (regionOverride?: RegionId | 'all') => {
-      if (missionStep >= 5) {
-        setMissionStep(0);
-        setJustCompletedTour(false);
+      const epoch = ++modeEpochRef.current;
+      if (missionStepRef.current >= 5) {
+        resetMissionTour();
       }
       setLoadingMapHunt(true);
       try {
@@ -368,32 +423,45 @@ export const App: React.FC = () => {
         const nextHunt = await startMapHunt(
           effectiveRegion === 'all' ? null : effectiveRegion
         );
+        if (epoch !== modeEpochRef.current) return;
         setMapHuntState(nextHunt);
         setConnectionStatus(getConnectionStatus());
         refreshAiOpsAll();
+      } catch {
+        if (epoch !== modeEpochRef.current) return;
+        showToast('Bağlantı yenilendi, lütfen tekrar dene!');
       } finally {
-        setLoadingMapHunt(false);
+        if (epoch === modeEpochRef.current) {
+          setLoadingMapHunt(false);
+        }
       }
     },
-    [missionStep, selectedRegion, refreshAiOpsAll]
+    [selectedRegion, refreshAiOpsAll, resetMissionTour, showToast]
   );
 
   const handleStartNewRoute = useCallback(
     async (difficultyOverride?: RouteDifficulty) => {
+      const epoch = ++modeEpochRef.current;
       const diff = difficultyOverride ?? routeDifficulty;
       setLoadingRoute(true);
       setRouteHint(null);
       try {
         const nextRoute = await startRoute(diff);
+        if (epoch !== modeEpochRef.current) return;
         setRouteState(nextRoute);
         setSelectedPlate(nextRoute.start_plate);
         setConnectionStatus(getConnectionStatus());
         refreshAiOpsAll();
+      } catch {
+        if (epoch !== modeEpochRef.current) return;
+        showToast('Bağlantı yenilendi, lütfen tekrar dene!');
       } finally {
-        setLoadingRoute(false);
+        if (epoch === modeEpochRef.current) {
+          setLoadingRoute(false);
+        }
       }
     },
-    [routeDifficulty, refreshAiOpsAll]
+    [routeDifficulty, refreshAiOpsAll, showToast]
   );
 
   const handleChangeRouteDifficulty = (nextDiff: RouteDifficulty) => {
@@ -402,72 +470,102 @@ export const App: React.FC = () => {
     void handleStartNewRoute(nextDiff);
   };
 
-  const handleModeChange = (nextMode: GameMode) => {
-    sound.playPop();
-    stopSpeaking();
-    setMode(nextMode);
-    setLastExploreBonus(0);
-    setArenaHighlight(null);
+  const clearPendingLoaders = useCallback(() => {
+    setLoadingQuestion(false);
+    setLoadingAnswer(false);
+    setLoadingHint(false);
+    setLoadingMapHunt(false);
+    setLoadingMapHuntGuess(false);
+    setLoadingRoute(false);
+    setLoadingRouteStep(false);
+    setLoadingRouteHint(false);
+  }, []);
 
-    if (nextMode === 'explore') {
-      setActiveQuestion(null);
-      setAnswerResult(null);
-      setHints([]);
-      return;
-    }
+  const handleModeChange = useCallback(
+    (nextMode: GameMode) => {
+      modeEpochRef.current += 1;
+      clearPendingLoaders();
+      sound.playPop();
+      stopSpeaking();
+      setMode(nextMode);
+      setLastExploreBonus(0);
+      setArenaHighlight(null);
 
-    if (nextMode === 'map_hunt') {
-      setActiveQuestion(null);
-      setAnswerResult(null);
-      setHints([]);
-      if (!mapHuntState || mapHuntState.completed) {
-        void handleStartNewMapHunt();
+      if (nextMode === 'explore') {
+        setActiveQuestion(null);
+        setAnswerResult(null);
+        setHints([]);
+        return;
       }
-      return;
-    }
 
-    if (nextMode === 'neighbor_route') {
-      setActiveQuestion(null);
-      setAnswerResult(null);
-      setHints([]);
-      if (!routeState || routeState.completed) {
-        void handleStartNewRoute(routeDifficulty);
+      if (nextMode === 'map_hunt') {
+        setActiveQuestion(null);
+        setAnswerResult(null);
+        setHints([]);
+        if (!mapHuntState || mapHuntState.completed) {
+          void handleStartNewMapHunt();
+        }
+        return;
       }
-      return;
-    }
 
-    if (nextMode === 'team_arena') {
-      setActiveQuestion(null);
-      setAnswerResult(null);
-      setHints([]);
-      return;
-    }
-
-    void loadNextQuestion(nextMode);
-  };
-
-  const handleSelectRegion = (region: RegionId | 'all') => {
-    sound.playPop();
-    setSelectedRegion(region);
-    if (mode === 'map_hunt') {
-      // If current hunt is already finished (or none started), launch a fresh hunt in this region;
-      // otherwise keep the active hunt alive so Region Auto-Focus helps zoom into tiny provinces!
-      if (!mapHuntState || mapHuntState.completed) {
-        void handleStartNewMapHunt(region);
+      if (nextMode === 'neighbor_route') {
+        setActiveQuestion(null);
+        setAnswerResult(null);
+        setHints([]);
+        if (!routeState || routeState.completed) {
+          void handleStartNewRoute(routeDifficulty);
+        }
+        return;
       }
-      return;
-    }
-    if (mode !== 'explore' && mode !== 'neighbor_route' && mode !== 'team_arena') {
-      void loadNextQuestion(mode, null, region);
-    }
-  };
+
+      if (nextMode === 'team_arena') {
+        setActiveQuestion(null);
+        setAnswerResult(null);
+        setHints([]);
+        return;
+      }
+
+      void loadNextQuestion(nextMode);
+    },
+    [
+      clearPendingLoaders,
+      mapHuntState,
+      routeState,
+      routeDifficulty,
+      handleStartNewMapHunt,
+      handleStartNewRoute,
+      loadNextQuestion,
+    ]
+  );
+
+  const handleSelectRegion = useCallback(
+    (region: RegionId | 'all') => {
+      sound.playPop();
+      stopSpeaking();
+      setSelectedRegion(region);
+      if (mode === 'map_hunt') {
+        // If current hunt is already finished (or none started), launch a fresh hunt in this region;
+        // otherwise keep the active hunt alive so Region Auto-Focus helps zoom into tiny provinces!
+        if (!mapHuntState || mapHuntState.completed) {
+          void handleStartNewMapHunt(region);
+        }
+        return;
+      }
+      if (mode !== 'explore' && mode !== 'neighbor_route' && mode !== 'team_arena') {
+        void loadNextQuestion(mode, null, region);
+      }
+    },
+    [mode, mapHuntState, handleStartNewMapHunt, loadNextQuestion]
+  );
 
   const handleSelectOption = useCallback(
     async (optionId: OptionId) => {
       if (!activeQuestion || answerResult || loadingAnswer) return;
+      const epoch = modeEpochRef.current;
       setLoadingAnswer(true);
       try {
         const res = await submitQuizAnswer(activeQuestion.question_id, optionId);
+        if (epoch !== modeEpochRef.current) return;
         setAnswerResult(res);
         applyProfileUpdate(res.profile);
         setConnectionStatus(getConnectionStatus());
@@ -496,8 +594,13 @@ export const App: React.FC = () => {
             origin: { y: 0.55 },
           });
         }
+      } catch {
+        if (epoch !== modeEpochRef.current) return;
+        showToast('Bağlantı yenilendi, lütfen tekrar dene!');
       } finally {
-        setLoadingAnswer(false);
+        if (epoch === modeEpochRef.current) {
+          setLoadingAnswer(false);
+        }
       }
     },
     [
@@ -511,56 +614,75 @@ export const App: React.FC = () => {
     ]
   );
 
-  const handleMapHuntProvinceClick = async (plate: number) => {
-    if (!mapHuntState || mapHuntState.completed || loadingMapHuntGuess) return;
-    // Ignore clicking an already-guessed province
-    if (mapHuntState.guesses.some((g) => g.plate === plate)) {
-      sound.playPop();
-      return;
-    }
-    setLoadingMapHuntGuess(true);
-    try {
-      const res = await submitMapHuntGuess(mapHuntState.hunt_id, plate);
-      setMapHuntState(res.hunt);
-      setConnectionStatus(getConnectionStatus());
-      refreshAiOpsAll();
-
-      if (res.found) {
-        sound.playCorrect();
-        void confetti({
-          particleCount: 80,
-          spread: 85,
-          origin: { y: 0.6 },
-          colors: ['#EC4899', '#10B981', '#F59E0B', '#0EA5E9'],
-        });
-      } else if (res.guess.warmth === 'very_hot') {
-        sound.playHint();
-      } else {
-        sound.playEncouragingRetry();
+  const handleMapHuntProvinceClick = useCallback(
+    async (plate: number) => {
+      if (!mapHuntState || mapHuntState.completed || loadingMapHuntGuess) return;
+      // Ignore clicking an already-guessed province
+      if (mapHuntState.guesses.some((g) => g.plate === plate)) {
+        sound.playPop();
+        return;
       }
+      const epoch = modeEpochRef.current;
+      setLoadingMapHuntGuess(true);
+      try {
+        const res = await submitMapHuntGuess(mapHuntState.hunt_id, plate);
+        if (epoch !== modeEpochRef.current) return;
+        setMapHuntState(res.hunt);
+        setConnectionStatus(getConnectionStatus());
+        refreshAiOpsAll();
 
-      if (res.completed) {
-        advanceMissionStep();
-        if (res.profile) {
-          applyProfileUpdate(res.profile);
+        if (res.found) {
+          sound.playCorrect();
+          void confetti({
+            particleCount: 80,
+            spread: 85,
+            origin: { y: 0.6 },
+            colors: ['#EC4899', '#10B981', '#F59E0B', '#0EA5E9'],
+          });
+        } else if (res.guess.warmth === 'very_hot') {
+          sound.playHint();
         } else {
-          const refreshed = await fetchStudentProfile();
-          applyProfileUpdate(refreshed);
+          sound.playEncouragingRetry();
         }
-        if (res.newly_unlocked_badges.length > 0) {
-          sound.playBadge();
-          showToast(`Yeni Rozet Açıldı: ${res.newly_unlocked_badges.join(', ')}!`);
+
+        if (res.completed) {
+          advanceMissionStep();
+          if (res.profile) {
+            applyProfileUpdate(res.profile);
+          } else {
+            const refreshed = await fetchStudentProfile();
+            if (epoch !== modeEpochRef.current) return;
+            applyProfileUpdate(refreshed);
+          }
+          if (res.newly_unlocked_badges.length > 0) {
+            sound.playBadge();
+            showToast(`Yeni Rozet Açıldı: ${res.newly_unlocked_badges.join(', ')}!`);
+          }
+        }
+      } catch {
+        if (epoch !== modeEpochRef.current) return;
+        showToast('Bağlantı yenilendi, lütfen tekrar dene!');
+      } finally {
+        if (epoch === modeEpochRef.current) {
+          setLoadingMapHuntGuess(false);
         }
       }
-    } finally {
-      setLoadingMapHuntGuess(false);
-    }
-  };
+    },
+    [
+      mapHuntState,
+      loadingMapHuntGuess,
+      refreshAiOpsAll,
+      advanceMissionStep,
+      applyProfileUpdate,
+      showToast,
+    ]
+  );
 
   const handlePracticeMistake = () => {
     const plates = profile.review_plates ?? [];
     if (plates.length === 0) return;
     sound.playPop();
+    stopSpeaking();
     const chosenPlate = plates[Math.floor(Math.random() * plates.length)];
     const quizMode: QuizMode =
       mode === 'identify_province' ||
@@ -572,71 +694,97 @@ export const App: React.FC = () => {
     void loadNextQuestion(quizMode, chosenPlate);
   };
 
-  const handleRouteProvinceClick = async (plate: number) => {
-    if (!routeState || routeState.completed || loadingRouteStep) return;
-    setLoadingRouteStep(true);
-    try {
-      const updated = await stepRoute(routeState.route_id, plate);
-      setRouteState(updated);
-      setConnectionStatus(getConnectionStatus());
+  const handleRouteProvinceClick = useCallback(
+    async (plate: number) => {
+      if (!routeState || routeState.completed || loadingRouteStep) return;
+      const epoch = modeEpochRef.current;
+      setLoadingRouteStep(true);
+      try {
+        const updated = await stepRoute(routeState.route_id, plate);
+        if (epoch !== modeEpochRef.current) return;
+        setRouteState(updated);
+        setConnectionStatus(getConnectionStatus());
 
-      if (updated.last_step_valid === false) {
-        sound.playEncouragingRetry();
-      } else {
-        setRouteHint(null);
-        if (updated.completed) {
-          sound.playCorrect();
-          void confetti({
-            particleCount: 85,
-            spread: 85,
-            origin: { y: 0.6 },
-            colors: ['#6366F1', '#10B981', '#F59E0B', '#0EA5E9'],
-          });
-          if (updated.profile) {
-            applyProfileUpdate(updated.profile);
-          } else {
-            const refreshed = await fetchStudentProfile();
-            applyProfileUpdate(refreshed);
-          }
-          refreshAiOpsAll();
-          if (updated.newly_unlocked_badges && updated.newly_unlocked_badges.length > 0) {
-            sound.playBadge();
-            showToast(`Yeni Rozet Açıldı: ${updated.newly_unlocked_badges.join(', ')}!`);
-          }
+        if (updated.last_step_valid === false) {
+          sound.playEncouragingRetry();
         } else {
-          sound.playPop();
+          setRouteHint(null);
+          if (updated.completed) {
+            sound.playCorrect();
+            void confetti({
+              particleCount: 85,
+              spread: 85,
+              origin: { y: 0.6 },
+              colors: ['#6366F1', '#10B981', '#F59E0B', '#0EA5E9'],
+            });
+            if (updated.profile) {
+              applyProfileUpdate(updated.profile);
+            } else {
+              const refreshed = await fetchStudentProfile();
+              if (epoch !== modeEpochRef.current) return;
+              applyProfileUpdate(refreshed);
+            }
+            refreshAiOpsAll();
+            if (updated.newly_unlocked_badges && updated.newly_unlocked_badges.length > 0) {
+              sound.playBadge();
+              showToast(`Yeni Rozet Açıldı: ${updated.newly_unlocked_badges.join(', ')}!`);
+            }
+          } else {
+            sound.playPop();
+          }
+        }
+      } catch {
+        if (epoch !== modeEpochRef.current) return;
+        showToast('Bağlantı yenilendi, lütfen tekrar dene!');
+      } finally {
+        if (epoch === modeEpochRef.current) {
+          setLoadingRouteStep(false);
         }
       }
-    } finally {
-      setLoadingRouteStep(false);
-    }
-  };
+    },
+    [routeState, loadingRouteStep, applyProfileUpdate, refreshAiOpsAll, showToast]
+  );
 
   const handleRequestRouteHint = async () => {
     if (!routeState || routeState.completed || loadingRouteHint) return;
+    const epoch = modeEpochRef.current;
     setLoadingRouteHint(true);
     try {
       const hint = await getRouteHint(routeState.route_id);
+      if (epoch !== modeEpochRef.current) return;
       sound.playHint();
       setRouteHint(hint);
       refreshAiOpsAll();
+    } catch {
+      if (epoch !== modeEpochRef.current) return;
+      showToast('Bağlantı yenilendi, lütfen tekrar dene!');
     } finally {
-      setLoadingRouteHint(false);
+      if (epoch === modeEpochRef.current) {
+        setLoadingRouteHint(false);
+      }
     }
   };
 
   const exploreProvinceAndSelect = useCallback(
     async (plate: number) => {
+      const reqId = ++exploreReqRef.current;
+      const epoch = modeEpochRef.current;
       sound.playPop();
       setSelectedPlate(plate);
-      const res = await exploreProvince(plate);
-      applyProfileUpdate(res.profile);
-      setLastExploreBonus(res.stars_earned);
-      setConnectionStatus(getConnectionStatus());
-      if (res.newly_unlocked_badges.length > 0) {
-        sound.playBadge();
-        showToast(`Yeni Rozet / Damga Açıldı: ${res.newly_unlocked_badges.join(', ')}!`);
-        void confetti({ particleCount: 80, spread: 80, origin: { y: 0.6 } });
+      try {
+        const res = await exploreProvince(plate);
+        if (reqId !== exploreReqRef.current || epoch !== modeEpochRef.current) return;
+        applyProfileUpdate(res.profile);
+        setLastExploreBonus(res.stars_earned);
+        setConnectionStatus(getConnectionStatus());
+        if (res.newly_unlocked_badges.length > 0) {
+          sound.playBadge();
+          showToast(`Yeni Rozet / Damga Açıldı: ${res.newly_unlocked_badges.join(', ')}!`);
+          void confetti({ particleCount: 80, spread: 80, origin: { y: 0.6 } });
+        }
+      } catch {
+        if (reqId !== exploreReqRef.current || epoch !== modeEpochRef.current) return;
+        showToast('Bağlantı yenilendi, lütfen tekrar dene!');
       }
     },
     [applyProfileUpdate, showToast]
@@ -644,6 +792,8 @@ export const App: React.FC = () => {
 
   const handleSelectProvinceFromStamp = useCallback(
     async (plate: number) => {
+      modeEpochRef.current += 1;
+      clearPendingLoaders();
       stopSpeaking();
       setMode('explore');
       setSelectedRegion('all');
@@ -656,7 +806,7 @@ export const App: React.FC = () => {
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
     },
-    [exploreProvinceAndSelect]
+    [clearPendingLoaders, exploreProvinceAndSelect]
   );
 
   const handleHighlightArenaProvince = useCallback(
@@ -704,6 +854,8 @@ export const App: React.FC = () => {
     nickname: string;
     action: OnboardingLaunchAction;
   }) => {
+    modeEpochRef.current += 1;
+    clearPendingLoaders();
     markOnboarded();
     setAvatarEmoji(chosenAvatar);
     if (typeof window !== 'undefined') {
@@ -713,8 +865,12 @@ export const App: React.FC = () => {
         // Ignore storage errors
       }
     }
-    const updatedProfile = await saveStudentSession(chosenNickname, profile.classroom_code);
-    setProfile(updatedProfile);
+    try {
+      const updatedProfile = await saveStudentSession(chosenNickname, profile.classroom_code);
+      setProfile(updatedProfile);
+    } catch {
+      showToast('Bağlantı yenilendi, lütfen tekrar dene!');
+    }
     setOnboardingOpen(false);
 
     stopSpeaking();
@@ -733,65 +889,94 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleProvinceClick = async (plate: number) => {
-    if (mode === 'team_arena') {
-      sound.playPop();
-      return;
-    }
-
-    if (mode === 'neighbor_route') {
-      await handleRouteProvinceClick(plate);
-      return;
-    }
-
-    if (mode === 'map_hunt') {
-      await handleMapHuntProvinceClick(plate);
-      return;
-    }
-
-    if (mode === 'explore') {
-      await exploreProvinceAndSelect(plate);
-      return;
-    }
-
-    // During unanswered identify_province: clicking a province that matches one of the 4 options answers it!
-    if (activeQuestion?.mode === 'identify_province' && !answerResult) {
-      const clickedProv = provinceByPlate.get(plate);
-      if (clickedProv) {
-        const matchedOpt = activeQuestion.options.find(
-          (opt) => opt.text.trim().toLowerCase() === clickedProv.name.trim().toLowerCase()
-        );
-        if (matchedOpt) {
-          await handleSelectOption(matchedOpt.id);
-          return;
-        }
+  const handleProvinceClick = useCallback(
+    async (plate: number) => {
+      if (mode === 'team_arena') {
+        sound.playPop();
+        return;
       }
-      sound.playPop();
-      return;
-    }
 
-    // In select_true_feature, select_false_feature, or adaptive_mix: clicking ANY province generates a tailored question ABOUT THAT PROVINCE!
-    sound.playPop();
-    await loadNextQuestion(mode, plate);
-  };
+      if (mode === 'neighbor_route') {
+        await handleRouteProvinceClick(plate);
+        return;
+      }
+
+      if (mode === 'map_hunt') {
+        await handleMapHuntProvinceClick(plate);
+        return;
+      }
+
+      if (mode === 'explore') {
+        await exploreProvinceAndSelect(plate);
+        return;
+      }
+
+      // During unanswered identify_province: clicking a province that matches one of the 4 options answers it!
+      if (activeQuestion?.mode === 'identify_province' && !answerResult) {
+        const clickedProv = provinceByPlate.get(plate);
+        if (clickedProv) {
+          const matchedOpt = activeQuestion.options.find(
+            (opt) => opt.text.trim().toLowerCase() === clickedProv.name.trim().toLowerCase()
+          );
+          if (matchedOpt) {
+            await handleSelectOption(matchedOpt.id);
+            return;
+          }
+        }
+        sound.playPop();
+        return;
+      }
+
+      // In select_true_feature, select_false_feature, or adaptive_mix: clicking ANY province generates a tailored question ABOUT THAT PROVINCE!
+      sound.playPop();
+      await loadNextQuestion(mode, plate);
+    },
+    [
+      mode,
+      activeQuestion,
+      answerResult,
+      provinceByPlate,
+      handleRouteProvinceClick,
+      handleMapHuntProvinceClick,
+      exploreProvinceAndSelect,
+      handleSelectOption,
+      loadNextQuestion,
+    ]
+  );
+
+  const handleMapProvinceClick = useCallback(
+    (plate: number) => {
+      void handleProvinceClick(plate);
+    },
+    [handleProvinceClick]
+  );
 
   const handleRequestHint = async () => {
     if (!activeQuestion || answerResult || loadingHint) return;
     const nextTier = (hints.length + 1) as 1 | 2 | 3;
     if (nextTier > 3) return;
+    const epoch = modeEpochRef.current;
     setLoadingHint(true);
     try {
       const hint = await requestSocraticHint(activeQuestion.question_id, nextTier);
+      if (epoch !== modeEpochRef.current) return;
       sound.playHint();
       setHints((prev) => [...prev, hint]);
       refreshAiOpsAll();
+    } catch {
+      if (epoch !== modeEpochRef.current) return;
+      showToast('Bağlantı yenilendi, lütfen tekrar dene!');
     } finally {
-      setLoadingHint(false);
+      if (epoch === modeEpochRef.current) {
+        setLoadingHint(false);
+      }
     }
   };
 
   const handleStartQuizForProvince = (plate: number) => {
+    modeEpochRef.current += 1;
     sound.playPop();
+    stopSpeaking();
     setMode('select_true_feature');
     setLastExploreBonus(0);
     void loadNextQuestion('select_true_feature', plate);
@@ -807,48 +992,66 @@ export const App: React.FC = () => {
   };
 
   const handleSaveStudentBadge = async (nickname: string, classroomCode: string | null) => {
-    const updatedProfile = await saveStudentSession(nickname, classroomCode);
-    setProfile(updatedProfile);
-    sound.playPop();
-    showToast(
-      classroomCode
-        ? `Hoş geldin ${updatedProfile.nickname}! (${classroomCode} sınıfına bağlandın)`
-        : `Hoş geldin ${updatedProfile.nickname}!`
-    );
+    try {
+      const updatedProfile = await saveStudentSession(nickname, classroomCode);
+      setProfile(updatedProfile);
+      sound.playPop();
+      showToast(
+        classroomCode
+          ? `Hoş geldin ${updatedProfile.nickname}! (${classroomCode} sınıfına bağlandın)`
+          : `Hoş geldin ${updatedProfile.nickname}!`
+      );
+    } catch {
+      showToast('Bağlantı yenilendi, lütfen tekrar dene!');
+    }
   };
 
-  const handleToggleSound = () => {
-    const next = !soundEnabled;
-    setSoundEnabled(next);
-    sound.setEnabled(next);
-    if (next) sound.playPop();
-  };
+  const handleToggleSound = useCallback(() => {
+    setSoundEnabled((prev) => {
+      const next = !prev;
+      sound.setEnabled(next);
+      if (next) {
+        sound.playPop();
+      } else {
+        stopSpeaking();
+      }
+      return next;
+    });
+  }, []);
 
-  const handleChangeMapLayer = (nextLayer: MapLayerMode) => {
+  const handleChangeMapLayer = useCallback((nextLayer: MapLayerMode) => {
     sound.playPop();
     setMapLayer(nextLayer);
-  };
+  }, []);
 
   const handleResetSession = async () => {
+    modeEpochRef.current += 1;
+    exploreReqRef.current += 1;
+    clearPendingLoaders();
     stopSpeaking();
-    const freshProfile = await resetStudentSession();
-    knownExploredPlatesRef.current = new Set(freshProfile.explored_plates);
-    setProfile(freshProfile);
-    setSelectedPlate(null);
-    setActiveQuestion(null);
-    setAnswerResult(null);
-    setHints([]);
-    setRouteState(null);
-    setRouteHint(null);
-    setMapHuntState(null);
-    setArenaHighlight(null);
-    setActiveStampToast(null);
-    setMissionStep(0);
-    setJustCompletedTour(false);
-    setLastExploreBonus(0);
-    setSelectedRegion('all');
-    setMode('explore');
-    await Promise.all([refreshTelemetry(), refreshLLMOps(), refreshObservability()]);
+    try {
+      const freshProfile = await resetStudentSession();
+      knownExploredPlatesRef.current = new Set(freshProfile.explored_plates);
+      setProfile(freshProfile);
+      setSelectedPlate(null);
+      setActiveQuestion(null);
+      setAnswerResult(null);
+      setHints([]);
+      setRouteState(null);
+      setRouteHint(null);
+      setMapHuntState(null);
+      setArenaHighlight(null);
+      setActiveStampToast(null);
+      resetMissionTour();
+      setLastExploreBonus(0);
+      setSelectedRegion('all');
+      setMode('explore');
+      if (aiOpsOpenRef.current) {
+        await Promise.all([refreshTelemetry(), refreshLLMOps(), refreshObservability()]);
+      }
+    } catch {
+      showToast('Bağlantı yenilendi, lütfen tekrar dene!');
+    }
   };
 
   const selectedProvince = selectedPlate ? (provinceByPlate.get(selectedPlate) ?? null) : null;
@@ -863,6 +1066,44 @@ export const App: React.FC = () => {
   const mapQuestionAnswered =
     mode === 'team_arena' ? Boolean(arenaHighlight?.answered) : Boolean(answerResult);
 
+  const handleOpenA11yMenu = useCallback(() => {
+    sound.playPop();
+    setA11yMenuOpen(true);
+  }, []);
+
+  const handleOpenAiOps = useCallback(() => {
+    aiOpsOpenRef.current = true;
+    setAiOpsOpen(true);
+    refreshAiOpsAll(true);
+    void refreshQualityReport(false);
+  }, [refreshAiOpsAll, refreshQualityReport]);
+
+  const handleOpenBadgeModal = useCallback(() => {
+    sound.playPop();
+    setBadgeModalOpen(true);
+  }, []);
+
+  const handleOpenCertificate = useCallback(() => {
+    sound.playPop();
+    setCertificateOpen(true);
+  }, []);
+
+  const handleOpenOnboarding = useCallback(() => {
+    sound.playPop();
+    setOnboardingOpen(true);
+  }, []);
+
+  const handleStoryGenerated = useCallback(() => {
+    refreshAiOpsAll();
+  }, [refreshAiOpsAll]);
+
+  const panelFallback = (
+    <aside className="atlas-card rounded-3xl p-6 flex flex-col items-center justify-center text-center gap-3 min-h-[420px]">
+      <Loader2 className="w-7 h-7 animate-spin text-amber-500" />
+      <span className="text-sm font-extrabold text-slate-600">Panel hazırlanıyor...</span>
+    </aside>
+  );
+
   return (
     <div className="min-h-screen flex flex-col">
       {/* Top HUD */}
@@ -873,29 +1114,13 @@ export const App: React.FC = () => {
         soundEnabled={soundEnabled}
         onToggleSound={handleToggleSound}
         a11y={a11y}
-        onOpenA11yMenu={() => {
-          sound.playPop();
-          setA11yMenuOpen(true);
-        }}
-        onOpenAiOps={() => {
-          refreshAiOpsAll();
-          void refreshQualityReport(false);
-          setAiOpsOpen(true);
-        }}
-        onOpenBadgeModal={() => {
-          sound.playPop();
-          setBadgeModalOpen(true);
-        }}
-        onOpenCertificate={() => {
-          sound.playPop();
-          setCertificateOpen(true);
-        }}
+        onOpenA11yMenu={handleOpenA11yMenu}
+        onOpenAiOps={handleOpenAiOps}
+        onOpenBadgeModal={handleOpenBadgeModal}
+        onOpenCertificate={handleOpenCertificate}
         connectionStatus={connectionStatus}
         avatarEmoji={avatarEmoji}
-        onOpenOnboarding={() => {
-          sound.playPop();
-          setOnboardingOpen(true);
-        }}
+        onOpenOnboarding={handleOpenOnboarding}
       />
 
       {/* Badge / Celebration Toast */}
@@ -932,7 +1157,7 @@ export const App: React.FC = () => {
               onChangeMapLayer={handleChangeMapLayer}
               physicalLayers={physicalLayers}
               a11y={a11y}
-              onProvinceClick={(plate) => void handleProvinceClick(plate)}
+              onProvinceClick={handleMapProvinceClick}
             />
           </div>
 
@@ -944,60 +1169,64 @@ export const App: React.FC = () => {
                 lastExploreBonus={lastExploreBonus}
                 exploredCount={profile.explored_plates.length}
                 a11y={a11y}
-                onSelectProvince={(plate) => void handleProvinceClick(plate)}
+                onSelectProvince={handleMapProvinceClick}
                 onStartQuizForProvince={handleStartQuizForProvince}
                 onRandomExplore={handleRandomExplore}
-                onStoryGenerated={refreshAiOpsAll}
-              />
-            ) : mode === 'map_hunt' ? (
-              <MapHuntPanel
-                huntState={mapHuntState}
-                loadingHunt={loadingMapHunt}
-                loadingGuess={loadingMapHuntGuess}
-                missionStep={missionStep}
-                justCompletedTour={justCompletedTour}
-                a11y={a11y}
-                onStartNewHunt={() => void handleStartNewMapHunt()}
-              />
-            ) : mode === 'neighbor_route' ? (
-              <RoutePanel
-                routeState={routeState}
-                difficulty={routeDifficulty}
-                routeHint={routeHint}
-                loadingRoute={loadingRoute}
-                loadingStep={loadingRouteStep}
-                loadingHint={loadingRouteHint}
-                a11y={a11y}
-                onChangeDifficulty={handleChangeRouteDifficulty}
-                onStartNewRoute={(diff) => void handleStartNewRoute(diff)}
-                onRequestHint={() => void handleRequestRouteHint()}
-              />
-            ) : mode === 'team_arena' ? (
-              <TeamArenaPanel
-                a11y={a11y}
-                selectedRegion={selectedRegion}
-                onHighlightProvince={handleHighlightArenaProvince}
-                onProfileUpdated={applyProfileUpdate}
-                onAiOpsRefresh={refreshAiOpsAll}
+                onStoryGenerated={handleStoryGenerated}
               />
             ) : (
-              <QuizPanel
-                mode={mode}
-                question={activeQuestion}
-                answerResult={answerResult}
-                hints={hints}
-                loadingQuestion={loadingQuestion}
-                loadingAnswer={loadingAnswer}
-                loadingHint={loadingHint}
-                missionStep={missionStep}
-                justCompletedTour={justCompletedTour}
-                reviewPlates={profile.review_plates ?? []}
-                a11y={a11y}
-                onSelectOption={(optId) => void handleSelectOption(optId)}
-                onRequestHint={() => void handleRequestHint()}
-                onNextAdaptiveQuestion={() => void loadNextQuestion(mode)}
-                onPracticeMistake={handlePracticeMistake}
-              />
+              <Suspense fallback={panelFallback}>
+                {mode === 'map_hunt' ? (
+                  <MapHuntPanel
+                    huntState={mapHuntState}
+                    loadingHunt={loadingMapHunt}
+                    loadingGuess={loadingMapHuntGuess}
+                    missionStep={missionStep}
+                    justCompletedTour={justCompletedTour}
+                    a11y={a11y}
+                    onStartNewHunt={() => void handleStartNewMapHunt()}
+                  />
+                ) : mode === 'neighbor_route' ? (
+                  <RoutePanel
+                    routeState={routeState}
+                    difficulty={routeDifficulty}
+                    routeHint={routeHint}
+                    loadingRoute={loadingRoute}
+                    loadingStep={loadingRouteStep}
+                    loadingHint={loadingRouteHint}
+                    a11y={a11y}
+                    onChangeDifficulty={handleChangeRouteDifficulty}
+                    onStartNewRoute={(diff) => void handleStartNewRoute(diff)}
+                    onRequestHint={() => void handleRequestRouteHint()}
+                  />
+                ) : mode === 'team_arena' ? (
+                  <TeamArenaPanel
+                    a11y={a11y}
+                    selectedRegion={selectedRegion}
+                    onHighlightProvince={handleHighlightArenaProvince}
+                    onProfileUpdated={applyProfileUpdate}
+                    onAiOpsRefresh={handleStoryGenerated}
+                  />
+                ) : (
+                  <QuizPanel
+                    mode={mode}
+                    question={activeQuestion}
+                    answerResult={answerResult}
+                    hints={hints}
+                    loadingQuestion={loadingQuestion}
+                    loadingAnswer={loadingAnswer}
+                    loadingHint={loadingHint}
+                    missionStep={missionStep}
+                    justCompletedTour={justCompletedTour}
+                    reviewPlates={profile.review_plates ?? []}
+                    a11y={a11y}
+                    onSelectOption={(optId) => void handleSelectOption(optId)}
+                    onRequestHint={() => void handleRequestHint()}
+                    onNextAdaptiveQuestion={() => void loadNextQuestion(mode)}
+                    onPracticeMistake={handlePracticeMistake}
+                  />
+                )}
+              </Suspense>
             )}
           </div>
         </div>
@@ -1009,64 +1238,81 @@ export const App: React.FC = () => {
           onSelectRegion={handleSelectRegion}
           exploredByRegion={exploredByRegion}
           colorblindMode={a11y.colorblindMode}
-          onOpenCertificate={() => {
-            sound.playPop();
-            setCertificateOpen(true);
-          }}
-          onSelectProvinceFromStamp={(plate) => void handleSelectProvinceFromStamp(plate)}
+          onOpenCertificate={handleOpenCertificate}
+          onSelectProvinceFromStamp={handleSelectProvinceFromStamp}
         />
       </main>
 
       {/* v1.2.0: BBC Bitesize First-5-Seconds Onboarding Modal */}
-      <OnboardingModal
-        open={onboardingOpen}
-        initialAvatar={avatarEmoji}
-        initialNickname={profile.nickname}
-        onComplete={handleOnboardingComplete}
-        onSkip={handleOnboardingSkip}
-      />
+      {onboardingOpen && (
+        <Suspense fallback={null}>
+          <OnboardingModal
+            open={onboardingOpen}
+            initialAvatar={avatarEmoji}
+            initialNickname={profile.nickname}
+            onComplete={handleOnboardingComplete}
+            onSkip={handleOnboardingSkip}
+          />
+        </Suspense>
+      )}
 
       {/* v1.1.0: Zero-PII Printable / Downloadable Explorer Certificate Modal */}
-      <CertificateModal
-        open={certificateOpen}
-        onClose={() => setCertificateOpen(false)}
-        profile={profile}
-      />
+      {certificateOpen && (
+        <Suspense fallback={null}>
+          <CertificateModal
+            open={certificateOpen}
+            onClose={() => setCertificateOpen(false)}
+            profile={profile}
+          />
+        </Suspense>
+      )}
 
       {/* Faz 4: WCAG 2.1 AA+ Accessibility Quick-Menu Modal */}
-      <AccessibilityMenu
-        open={a11yMenuOpen}
-        onClose={() => setA11yMenuOpen(false)}
-        settings={a11y}
-        onChange={setA11y}
-      />
+      {a11yMenuOpen && (
+        <Suspense fallback={null}>
+          <AccessibilityMenu
+            open={a11yMenuOpen}
+            onClose={() => setA11yMenuOpen(false)}
+            settings={a11y}
+            onChange={setA11y}
+          />
+        </Suspense>
+      )}
 
       {/* Anonymous Explorer Nickname & Classroom Code Modal */}
-      <StudentBadgeModal
-        open={badgeModalOpen}
-        onClose={() => setBadgeModalOpen(false)}
-        currentNickname={profile.nickname}
-        currentClassroomCode={profile.classroom_code}
-        onSave={handleSaveStudentBadge}
-      />
+      {badgeModalOpen && (
+        <Suspense fallback={null}>
+          <StudentBadgeModal
+            open={badgeModalOpen}
+            onClose={() => setBadgeModalOpen(false)}
+            currentNickname={profile.nickname}
+            currentClassroomCode={profile.classroom_code}
+            onSave={handleSaveStudentBadge}
+          />
+        </Suspense>
+      )}
 
       {/* Teacher & Operational AI Telemetry Drawer */}
-      <AiOpsDrawer
-        open={aiOpsOpen}
-        onClose={() => setAiOpsOpen(false)}
-        connectionStatus={connectionStatus}
-        profile={profile}
-        telemetry={telemetry}
-        llmops={llmops}
-        observability={observability}
-        qualityReport={qualityReport}
-        onLLMOpsChange={setLlmops}
-        onResetSession={handleResetSession}
-        onRefreshTelemetry={refreshTelemetry}
-        onRefreshLLMOps={refreshLLMOps}
-        onRefreshObservability={refreshObservability}
-        onRefreshQualityReport={refreshQualityReport}
-      />
+      {aiOpsOpen && (
+        <Suspense fallback={null}>
+          <AiOpsDrawer
+            open={aiOpsOpen}
+            onClose={() => setAiOpsOpen(false)}
+            connectionStatus={connectionStatus}
+            profile={profile}
+            telemetry={telemetry}
+            llmops={llmops}
+            observability={observability}
+            qualityReport={qualityReport}
+            onLLMOpsChange={setLlmops}
+            onResetSession={handleResetSession}
+            onRefreshTelemetry={refreshTelemetry}
+            onRefreshLLMOps={refreshLLMOps}
+            onRefreshObservability={refreshObservability}
+            onRefreshQualityReport={refreshQualityReport}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

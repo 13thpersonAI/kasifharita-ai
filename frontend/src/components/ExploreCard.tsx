@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
   BookOpenText,
@@ -218,6 +218,9 @@ export const ExploreCard: React.FC<ExploreCardProps> = ({
   const [activeTtsTarget, setActiveTtsTarget] = useState<'province' | 'story' | 'owl' | null>(null);
   const [ttsPhase, setTtsPhase] = useState<TtsPhase>(() => getTtsPhase());
   const ttsAvailable = isTtsSupported();
+  const activePlateRef = useRef<number | null>(province?.plate ?? null);
+  const storyReqIdRef = useRef(0);
+  const owlReqIdRef = useRef(0);
 
   useEffect(() => {
     const unsub = subscribeTtsPhase((phase) => {
@@ -227,6 +230,7 @@ export const ExploreCard: React.FC<ExploreCardProps> = ({
       }
     });
     return () => {
+      activePlateRef.current = null;
       unsub();
       stopSpeaking();
     };
@@ -234,6 +238,9 @@ export const ExploreCard: React.FC<ExploreCardProps> = ({
 
   // Cleanly reset micro-story & owl Q&A whenever the selected province changes & auto-read FULL info if enabled
   useEffect(() => {
+    activePlateRef.current = province?.plate ?? null;
+    storyReqIdRef.current += 1;
+    owlReqIdRef.current += 1;
     setStory(null);
     setLoadingStory(false);
     setOwlReply(null);
@@ -287,26 +294,40 @@ export const ExploreCard: React.FC<ExploreCardProps> = ({
 
   const handleReadMicroStory = async (promptVersionOverride?: string) => {
     if (!province || loadingStory) return;
+    const requestedPlate = province.plate;
+    const reqId = ++storyReqIdRef.current;
     setLoadingStory(true);
     try {
-      const result = await fetchMicroStory(province.plate, promptVersionOverride);
+      const result = await fetchMicroStory(requestedPlate, promptVersionOverride);
+      if (activePlateRef.current !== requestedPlate || storyReqIdRef.current !== reqId) return;
       setStory(result);
       onStoryGenerated?.();
+    } catch {
+      // Gracefully recover without unhandled rejection
     } finally {
-      setLoadingStory(false);
+      if (activePlateRef.current === requestedPlate && storyReqIdRef.current === reqId) {
+        setLoadingStory(false);
+      }
     }
   };
 
   const handleAskOwl = async (topic: AskOwlTopic) => {
     if (!province || loadingOwlTopic) return;
+    const requestedPlate = province.plate;
+    const reqId = ++owlReqIdRef.current;
     setLoadingOwlTopic(topic);
     setRiddleRevealed(false);
     try {
-      const result = await askOwl(province.plate, topic);
+      const result = await askOwl(requestedPlate, topic);
+      if (activePlateRef.current !== requestedPlate || owlReqIdRef.current !== reqId) return;
       setOwlReply(result);
       onStoryGenerated?.();
+    } catch {
+      // Gracefully recover without unhandled rejection
     } finally {
-      setLoadingOwlTopic(null);
+      if (activePlateRef.current === requestedPlate && owlReqIdRef.current === reqId) {
+        setLoadingOwlTopic(null);
+      }
     }
   };
 
@@ -650,15 +671,24 @@ export const ExploreCard: React.FC<ExploreCardProps> = ({
                     onClick={handleToggleSpeakStory}
                     className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-black transition-colors cursor-pointer ${
                       activeTtsTarget === 'story'
-                        ? 'bg-rose-500 border-rose-600 text-white'
+                        ? ttsPhase === 'loading'
+                          ? 'bg-amber-100 border-amber-400 text-amber-950'
+                          : 'bg-rose-500 border-rose-600 text-white'
                         : 'bg-sky-50 hover:bg-sky-100 border-sky-300 text-sky-900'
                     }`}
                   >
                     {activeTtsTarget === 'story' ? (
-                      <>
-                        <Square className="w-3 h-3 fill-white" />
-                        <span>⏹️ Durdur</span>
-                      </>
+                      ttsPhase === 'loading' ? (
+                        <>
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                          <span>Hazırlanıyor...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Square className="w-3 h-3 fill-white" />
+                          <span>⏹️ Durdur</span>
+                        </>
+                      )
                     ) : (
                       <>
                         <Volume2 className="w-3.5 h-3.5 text-sky-600" />
@@ -749,11 +779,24 @@ export const ExploreCard: React.FC<ExploreCardProps> = ({
                         onClick={handleToggleSpeakOwl}
                         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black border cursor-pointer transition-colors ${
                           activeTtsTarget === 'owl'
-                            ? 'bg-rose-500 border-rose-600 text-white'
+                            ? ttsPhase === 'loading'
+                              ? 'bg-amber-100 border-amber-400 text-amber-950'
+                              : 'bg-rose-500 border-rose-600 text-white'
                             : 'bg-sky-50 hover:bg-sky-100 border-sky-300 text-sky-900'
                         }`}
                       >
-                        {activeTtsTarget === 'owl' ? '⏹️ Durdur' : '🔊 Dinle'}
+                        {activeTtsTarget === 'owl' ? (
+                          ttsPhase === 'loading' ? (
+                            <>
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                              <span>Hazırlanıyor...</span>
+                            </>
+                          ) : (
+                            '⏹️ Durdur'
+                          )
+                        ) : (
+                          '🔊 Dinle'
+                        )}
                       </button>
                     )}
                   </div>

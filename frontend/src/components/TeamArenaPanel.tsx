@@ -19,11 +19,13 @@ import { getRegionPalette } from '../services/a11y';
 import { requestNextQuestion, requestSocraticHint, submitQuizAnswer } from '../services/api';
 import { sound } from '../services/sound';
 import {
+  getTtsPhase,
   isCurrentlySpeaking,
   isTtsSupported,
   speakTurkish,
   stopSpeaking,
-  subscribeTtsState,
+  subscribeTtsPhase,
+  type TtsPhase,
 } from '../services/tts';
 import {
   type AccessibilitySettings,
@@ -111,14 +113,24 @@ export const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
   const [loadingHint, setLoadingHint] = useState(false);
 
   const [speakingKey, setSpeakingKey] = useState<string | null>(null);
+  const [ttsPhase, setTtsPhase] = useState<TtsPhase>(() => getTtsPhase());
+  const [arenaError, setArenaError] = useState<string | null>(null);
   const ttsAvailable = isTtsSupported();
   const lastPlateRef = useRef<number | null>(null);
+  const arenaEpochRef = useRef(0);
+  const confettiTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
-    const unsub = subscribeTtsState((speaking) => {
-      if (!speaking) setSpeakingKey(null);
+    const unsub = subscribeTtsPhase((phase) => {
+      setTtsPhase(phase);
+      if (phase === 'idle') setSpeakingKey(null);
     });
     return () => {
+      arenaEpochRef.current += 1;
+      if (confettiTimerRef.current !== null) {
+        window.clearTimeout(confettiTimerRef.current);
+        confettiTimerRef.current = null;
+      }
       unsub();
       stopSpeaking();
       onHighlightProvince(null, null, null, false);
@@ -133,6 +145,7 @@ export const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
       setSpeakingKey('question');
       speakTurkish(question.prompt, {
         rate: a11y.ttsRate,
+        voice: a11y.ttsVoice,
         onEnd: () => setSpeakingKey((prev) => (prev === 'question' ? null : prev)),
       });
     }
@@ -148,13 +161,16 @@ export const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
     setSpeakingKey(key);
     speakTurkish(text, {
       rate: a11y.ttsRate,
+      voice: a11y.ttsVoice,
       onEnd: () => setSpeakingKey((prev) => (prev === key ? null : prev)),
     });
   };
 
   const loadArenaQuestion = useCallback(
     async (roundNumber: number) => {
+      const epoch = ++arenaEpochRef.current;
       setLoadingQuestion(true);
+      setArenaError(null);
       setAnswerResult(null);
       setHints([]);
       try {
@@ -165,6 +181,7 @@ export const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
           plate: null,
           regionId: regionArg,
         });
+        if (epoch !== arenaEpochRef.current) return;
         // Avoid repeating the exact same province back-to-back
         if (lastPlateRef.current !== null && q.plate === lastPlateRef.current) {
           q = await requestNextQuestion({
@@ -172,13 +189,19 @@ export const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
             plate: null,
             regionId: regionArg,
           });
+          if (epoch !== arenaEpochRef.current) return;
         }
         lastPlateRef.current = q.plate;
         setQuestion(q);
         onHighlightProvince(q.plate, q.mode, q, false);
         onAiOpsRefresh?.();
+      } catch {
+        if (epoch !== arenaEpochRef.current) return;
+        setArenaError('Bağlantı yenilendi, lütfen soruyu tekrar yükle!');
       } finally {
-        setLoadingQuestion(false);
+        if (epoch === arenaEpochRef.current) {
+          setLoadingQuestion(false);
+        }
       }
     },
     [selectedRegion, onHighlightProvince, onAiOpsRefresh]
@@ -206,9 +229,13 @@ export const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
 
   const handleSelectOption = async (optionId: OptionId) => {
     if (!question || answerResult || loadingAnswer) return;
+    const epoch = arenaEpochRef.current;
+    const currentTeam = activeTeam;
     setLoadingAnswer(true);
+    setArenaError(null);
     try {
       const res = await submitQuizAnswer(question.question_id, optionId);
+      if (epoch !== arenaEpochRef.current) return;
       setAnswerResult(res);
       onHighlightProvince(question.plate, question.mode, question, true);
       onProfileUpdated?.(res.profile);
@@ -218,12 +245,12 @@ export const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
         sound.playCorrect();
         setScores((prev) => {
           const next: [number, number] = [prev[0], prev[1]];
-          next[activeTeam] += 10;
+          next[currentTeam] += 10;
           return next;
         });
         setCorrectCounts((prev) => {
           const next: [number, number] = [prev[0], prev[1]];
-          next[activeTeam] += 1;
+          next[currentTeam] += 1;
           return next;
         });
         void confetti({
@@ -231,15 +258,20 @@ export const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
           spread: 75,
           origin: { y: 0.62 },
           colors:
-            activeTeam === 0
+            currentTeam === 0
               ? ['#EC4899', '#F97316', '#F59E0B', '#FDE047']
               : ['#0EA5E9', '#6366F1', '#10B981', '#A855F7'],
         });
       } else {
         sound.playEncouragingRetry();
       }
+    } catch {
+      if (epoch !== arenaEpochRef.current) return;
+      setArenaError('Bağlantı yenilendi, lütfen cevabı tekrar dene!');
     } finally {
-      setLoadingAnswer(false);
+      if (epoch === arenaEpochRef.current) {
+        setLoadingAnswer(false);
+      }
     }
   };
 
@@ -247,25 +279,34 @@ export const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
     if (!question || answerResult || loadingHint) return;
     const nextTier = (hints.length + 1) as 1 | 2 | 3;
     if (nextTier > 3) return;
+    const epoch = arenaEpochRef.current;
     setLoadingHint(true);
     try {
       const hint = await requestSocraticHint(question.question_id, nextTier);
+      if (epoch !== arenaEpochRef.current) return;
       sound.playHint();
       setHints((prev) => [...prev, hint]);
       onAiOpsRefresh?.();
+    } catch {
+      // Gracefully recover without unhandled rejection
     } finally {
-      setLoadingHint(false);
+      if (epoch === arenaEpochRef.current) {
+        setLoadingHint(false);
+      }
     }
   };
 
   const handleAdvanceTurn = async () => {
+    if (loadingQuestion) return;
     sound.playPop();
     stopSpeaking();
     if (currentRound >= totalRounds) {
+      arenaEpochRef.current += 1;
       setPhase('finished');
       setQuestion(null);
       setAnswerResult(null);
       setHints([]);
+      setArenaError(null);
       onHighlightProvince(null, null, null, false);
       sound.playBadge();
       void confetti({
@@ -274,7 +315,11 @@ export const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
         origin: { y: 0.55 },
         colors: ['#EC4899', '#F59E0B', '#10B981', '#0EA5E9', '#8B5CF6'],
       });
-      window.setTimeout(() => {
+      if (confettiTimerRef.current !== null) {
+        window.clearTimeout(confettiTimerRef.current);
+      }
+      confettiTimerRef.current = window.setTimeout(() => {
+        confettiTimerRef.current = null;
         void confetti({
           particleCount: 75,
           spread: 110,
@@ -293,8 +338,17 @@ export const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
   };
 
   const handleBackToSetup = () => {
+    arenaEpochRef.current += 1;
+    if (confettiTimerRef.current !== null) {
+      window.clearTimeout(confettiTimerRef.current);
+      confettiTimerRef.current = null;
+    }
     sound.playPop();
     stopSpeaking();
+    setLoadingQuestion(false);
+    setLoadingAnswer(false);
+    setLoadingHint(false);
+    setArenaError(null);
     setPhase('setup');
     setQuestion(null);
     setAnswerResult(null);
@@ -633,8 +687,8 @@ export const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
         </div>
       </div>
 
-      {/* Loading State */}
-      {loadingQuestion || !question ? (
+      {/* Loading / Retry State */}
+      {loadingQuestion ? (
         <div className="flex-1 flex flex-col items-center justify-center text-center gap-3 py-10">
           <MascotOwl mood="thinking" size={70} />
           <div className="flex items-center gap-2 text-slate-700 font-extrabold text-sm">
@@ -643,6 +697,20 @@ export const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
               {activeTeamEmoji} {activeTeamName} için MEB sorusu hazırlanıyor...
             </span>
           </div>
+        </div>
+      ) : !question ? (
+        <div className="flex-1 flex flex-col items-center justify-center text-center gap-3 py-10">
+          <MascotOwl mood="encouraging" size={70} />
+          <p className="text-sm font-extrabold text-slate-700">
+            {arenaError || 'Soru yüklenirken bağlantı yenilendi.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => void loadArenaQuestion(currentRound)}
+            className="btn-3d py-2.5 px-5 rounded-2xl bg-pink-500 hover:bg-pink-600 border-pink-700 text-white font-black text-xs sm:text-sm cursor-pointer"
+          >
+            Soruyu Tekrar Yükle
+          </button>
         </div>
       ) : (
         <div key={question.question_id} className="flex-1 flex flex-col gap-3 animate-pop-in">
@@ -702,15 +770,24 @@ export const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
                     onClick={() => toggleSpeak('question', questionSpeechText)}
                     className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-black border transition-colors cursor-pointer ${
                       speakingKey === 'question'
-                        ? 'bg-rose-500 border-rose-600 text-white'
+                        ? ttsPhase === 'loading'
+                          ? 'bg-amber-100 border-amber-400 text-amber-950'
+                          : 'bg-rose-500 border-rose-600 text-white'
                         : 'bg-white hover:bg-sky-50 border-sky-300 text-sky-900'
                     }`}
                   >
                     {speakingKey === 'question' ? (
-                      <>
-                        <Square className="w-2.5 h-2.5 fill-white" />
-                        <span>⏹️ Durdur</span>
-                      </>
+                      ttsPhase === 'loading' ? (
+                        <>
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                          <span>Hazırlanıyor...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Square className="w-2.5 h-2.5 fill-white" />
+                          <span>⏹️ Durdur</span>
+                        </>
+                      )
                     ) : (
                       <>
                         <Volume2 className="w-3 h-3 text-sky-600" />
@@ -841,6 +918,12 @@ export const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
             </div>
           )}
 
+          {arenaError && (
+            <div className="rounded-xl bg-amber-50 border border-amber-300 px-3 py-2 text-xs font-extrabold text-amber-900">
+              {arenaError}
+            </div>
+          )}
+
           {/* Bottom Controls */}
           <div className="mt-auto pt-1 flex flex-wrap items-center gap-2">
             {canAskHint && (
@@ -862,8 +945,9 @@ export const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
             {answerResult && (
               <button
                 type="button"
+                disabled={loadingQuestion}
                 onClick={() => void handleAdvanceTurn()}
-                className="btn-3d flex-1 py-3.5 px-5 rounded-2xl bg-gradient-to-r from-pink-500 via-rose-500 to-orange-500 hover:from-pink-600 hover:to-orange-600 border-rose-700 text-white font-black text-sm sm:text-base shadow-md cursor-pointer flex items-center justify-center gap-2"
+                className="btn-3d flex-1 py-3.5 px-5 rounded-2xl bg-gradient-to-r from-pink-500 via-rose-500 to-orange-500 hover:from-pink-600 hover:to-orange-600 border-rose-700 text-white font-black text-sm sm:text-base shadow-md cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60"
               >
                 {isFinalQuestion ? (
                   <>
