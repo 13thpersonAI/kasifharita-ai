@@ -262,10 +262,10 @@ class LocalGpuTtsEngine:
                 import torch
                 from chatterbox.mtl_tts import ChatterboxMultilingualTTS
 
-                # Enable Blackwell / Ampere Tensor Core TF32 & cuDNN kernel autotuning
+                # Enable TF32 Tensor Cores, but KEEP cudnn.benchmark=False (variable-length audio CNNs!)
                 torch.backends.cuda.matmul.allow_tf32 = True
                 torch.backends.cudnn.allow_tf32 = True
-                torch.backends.cudnn.benchmark = True
+                torch.backends.cudnn.benchmark = False
                 try:
                     torch.set_float32_matmul_precision("high")
                 except Exception:
@@ -341,14 +341,10 @@ class LocalGpuTtsEngine:
             p.plate for p in provinces if int(p.plate) not in set(ordered_plates)
         )
 
-        # Also pre-warm the "Sesi Test Et" greeting for both voices at highest background priority
-        test_greeting = (
-            "Burası Türkiye haritası! Merhaba minik kaşif, ben Kaşif Baykuş. "
-            "İllerimizin doğal güzelliklerini, tarihî eserlerini ve yöresel lezzetlerini "
-            "birlikte keşfetmeye hazır mısın?"
-        )
-        self.enqueue_prefetch(test_greeting, "ahmet", priority=2)
-        self.enqueue_prefetch(test_greeting, "emel", priority=3)
+        # Pre-warm only the crisp short opening chunk of the greeting (~25 chars -> ~1.5s)
+        # so the GPU is immediately responsive to live clicks right after startup!
+        self.enqueue_prefetch("Burası Türkiye haritası!", "ahmet", priority=2)
+        self.enqueue_prefetch("Burası Türkiye haritası!", "emel", priority=3)
 
         self._prewarm_total = len(ordered_plates) * 2
         for rank, pl in enumerate(ordered_plates):
@@ -398,8 +394,7 @@ class LocalGpuTtsEngine:
         thread.start()
 
     def _master_audio(self, wav_np: Any) -> bytes:
-        """Trim trailing breath/silence, micro-fade, peak-normalize, and encode OGG/Opus (or WAV)."""
-        import librosa
+        """Ultra-fast 0.2ms pure-NumPy silence trim, micro-fade, peak-normalize & OGG/Opus encode."""
         import numpy as np
         import soundfile as sf
 
@@ -407,9 +402,21 @@ class LocalGpuTtsEngine:
         if audio.ndim > 1:
             audio = audio[0]
 
-        trimmed, _ = librosa.effects.trim(audio, top_db=30, frame_length=1024, hop_length=256)
-        if trimmed.size > int(self._sr * 0.18):
-            audio = trimmed
+        # Pure-NumPy frame RMS silence trimming (~0.2ms, zero numba/librosa overhead)
+        peak = float(np.max(np.abs(audio))) if audio.size > 0 else 0.0
+        if peak > 1e-5 and audio.size > 1024:
+            thresh = peak * 0.03  # ~ -30 dB relative to peak
+            hop = 256
+            n_frames = audio.size // hop
+            if n_frames > 4:
+                frames = audio[: n_frames * hop].reshape(n_frames, hop)
+                rms = np.sqrt(np.mean(frames * frames, axis=1))
+                active = np.flatnonzero(rms > thresh)
+                if active.size > 0:
+                    start = max(0, int(active[0]) * hop - hop)
+                    end = min(audio.size, (int(active[-1]) + 2) * hop)
+                    if end - start > int(self._sr * 0.18):
+                        audio = audio[start:end].copy()
 
         fade_in = min(int(self._sr * 0.018), audio.size // 4)
         fade_out = min(int(self._sr * 0.032), audio.size // 4)
