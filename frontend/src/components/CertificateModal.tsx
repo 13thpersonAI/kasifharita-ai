@@ -344,7 +344,7 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
                 fontWeight="900"
                 letterSpacing="4"
               >
-                KAŞİFHARİTA AI • MEB 3-4. SINIF COĞRAFYA ATLASI
+                KAŞİFHARİTA • TÜRKİYE COĞRAFYA ATLASI
               </text>
 
               <text

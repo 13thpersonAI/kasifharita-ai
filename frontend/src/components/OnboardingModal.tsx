@@ -98,7 +98,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/55 backdrop-blur-sm print:hidden"
       role="dialog"
       aria-modal="true"
-      aria-label="KaşifHarita AI Hoş Geldin Rehberi"
+      aria-label="KaşifHarita Hoş Geldin Rehberi"
     >
       <div className="w-full max-w-lg rounded-3xl bg-[#FFFDF7] border-2 border-[#EAE3D2] shadow-2xl overflow-hidden animate-pop-in">
         {/* Joyful Top Welcome Header */}

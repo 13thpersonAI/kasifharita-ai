@@ -99,9 +99,13 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
 }) => {
   const [activeView, setActiveView] = useState<DrawerView>('teacher');
   const [techTab, setTechTab] = useState<TechTab>('overview');
-  const [adultUnlocked, setAdultUnlocked] = useState(false);
+  const [accessLevel, setAccessLevel] = useState<'locked' | 'viewer' | 'admin'>('locked');
   const [gateAnswer, setGateAnswer] = useState('');
   const [gateError, setGateError] = useState(false);
+
+  const isUnlocked = accessLevel !== 'locked';
+  const isAdmin = accessLevel === 'admin';
+  const isReadOnly = accessLevel === 'viewer';
 
   const [classroomFilter, setClassroomFilter] = useState<string>(profile.classroom_code || 'ALL');
   const [analytics, setAnalytics] = useState<ClassroomAnalytics | null>(null);
@@ -131,6 +135,9 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
   useEffect(() => {
     if (!open) {
       setConfirmReset(false);
+      setAccessLevel('locked');
+      setGateAnswer('');
+      setGateError(false);
       return;
     }
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -167,15 +174,15 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
   }, []);
 
   useEffect(() => {
-    if (!open || !adultUnlocked) return;
+    if (!open || !isUnlocked) return;
     const timerId = window.setTimeout(() => {
       void loadAnalytics(classroomFilter);
     }, 300);
     return () => window.clearTimeout(timerId);
-  }, [open, adultUnlocked, classroomFilter, loadAnalytics]);
+  }, [open, isUnlocked, classroomFilter, loadAnalytics]);
 
   useEffect(() => {
-    if (open && adultUnlocked && activeView === 'technical') {
+    if (open && isUnlocked && activeView === 'technical') {
       void onRefreshLLMOps();
       void onRefreshObservability();
       if (!qualityReport) {
@@ -184,7 +191,7 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
     }
   }, [
     open,
-    adultUnlocked,
+    isUnlocked,
     activeView,
     onRefreshLLMOps,
     onRefreshObservability,
@@ -224,7 +231,7 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
   const handleGateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (gateAnswer.trim() === '42') {
-      setAdultUnlocked(true);
+      setAccessLevel('admin');
       setGateError(false);
       setGateAnswer('');
     } else {
@@ -233,6 +240,7 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
   };
 
   const handleRefreshAll = async () => {
+    if (!isAdmin) return;
     setRefreshing(true);
     try {
       await Promise.all([
@@ -247,6 +255,7 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
   };
 
   const handleReset = async () => {
+    if (!isAdmin) return;
     setResetting(true);
     try {
       await onResetSession();
@@ -258,6 +267,7 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
   };
 
   const handleDownloadCsv = async () => {
+    if (!isAdmin) return;
     setExportingCsv(true);
     try {
       await downloadClassroomCsv(classroomFilter.trim().toUpperCase() || 'ALL');
@@ -267,6 +277,7 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
   };
 
   const handleModeSwitch = async (mode: PromptABMode) => {
+    if (!isAdmin) return;
     setSwitchingMode(mode);
     try {
       const updated = await setPromptExperimentMode(mode);
@@ -277,6 +288,7 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
   };
 
   const handleClearCache = async () => {
+    if (!isAdmin) return;
     setClearingCache(true);
     try {
       const res = await clearSemanticCache();
@@ -295,6 +307,7 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
   };
 
   const handleRefreshQuality = async () => {
+    if (!isAdmin) return;
     setRefreshingQuality(true);
     try {
       await onRefreshQualityReport(true);
@@ -328,7 +341,7 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
             </p>
           </div>
           <div className="flex items-center gap-1.5 print:hidden">
-            {adultUnlocked && (
+            {isAdmin && (
               <button
                 type="button"
                 disabled={refreshing}
@@ -352,7 +365,7 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
         </header>
 
         {/* Adult / Teacher Gate */}
-        {!adultUnlocked ? (
+        {!isUnlocked ? (
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-6">
             <div className="w-12 h-12 rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center">
               <Lock className="w-5 h-5 text-slate-700" />
@@ -360,7 +373,7 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
             <div className="max-w-xs space-y-1.5">
               <h3 className="text-base font-bold text-slate-900">Yetişkin Doğrulaması</h3>
               <p className="text-sm text-slate-500">
-                Bu alan öğretmen ve veliler içindir. Devam etmek için basit işlemi çözün.
+                Yönetici işlemleri için işlemi çözün. Hızlı giriş yalnızca salt okunur izleme içindir.
               </p>
             </div>
 
@@ -395,20 +408,39 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
                 type="submit"
                 className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm transition-colors cursor-pointer"
               >
-                Panele Gir
+                Yönetici Girişi
               </button>
             </form>
 
             <button
               type="button"
-              onClick={() => setAdultUnlocked(true)}
+              onClick={() => setAccessLevel('viewer')}
               className="text-xs font-medium text-slate-500 hover:text-slate-900 underline underline-offset-4 cursor-pointer"
             >
-              Hızlı Öğretmen Girişi
+              Hızlı Giriş (Sadece İzleme)
             </button>
           </div>
         ) : (
           <>
+            {/* Read-Only Notice Strip when entered via Hızlı Giriş */}
+            {isReadOnly && (
+              <div className="px-6 py-2 bg-amber-50 border-b border-amber-200/80 flex items-center justify-between gap-2 text-xs print:hidden">
+                <span className="font-medium text-amber-900">
+                  👁️ Salt okunur mod — işlem yapamazsınız
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAccessLevel('locked');
+                    setGateAnswer('');
+                    setGateError(false);
+                  }}
+                  className="font-semibold text-amber-950 underline underline-offset-2 hover:text-slate-900 shrink-0 cursor-pointer"
+                >
+                  Yönetici Girişi
+                </button>
+              </div>
+            )}
             {/* Clean Segmented Primary Switcher (Apple / Linear Style) */}
             <div className="px-6 py-3 bg-slate-50/70 border-b border-slate-200 print:hidden">
               <div className="grid grid-cols-2 p-1 rounded-xl bg-slate-200/60">
@@ -518,34 +550,36 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
                     </div>
 
                     <div className="rounded-xl border border-slate-200 p-4 space-y-3">
-                      <div className="flex items-center gap-2 print:hidden">
-                        <input
-                          type="text"
-                          value={classroomFilter}
-                          onChange={(e) => setClassroomFilter(e.target.value.toUpperCase())}
-                          placeholder="Sınıf kodu (ALL = Tümü)"
-                          aria-label="Sınıf kodu"
-                          className="flex-1 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 focus:border-slate-900 focus:bg-white focus:outline-none text-xs font-semibold uppercase text-slate-800"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setClassroomFilter('ALL')}
-                          className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50 cursor-pointer"
-                        >
-                          Tümü
-                        </button>
-                        <button
-                          type="button"
-                          disabled={loadingAnalytics}
-                          onClick={() => void loadAnalytics(classroomFilter)}
-                          className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer"
-                          aria-label="Raporu yenile"
-                        >
-                          <RefreshCw
-                            className={`w-3.5 h-3.5 ${loadingAnalytics ? 'animate-spin' : ''}`}
+                      {isAdmin && (
+                        <div className="flex items-center gap-2 print:hidden">
+                          <input
+                            type="text"
+                            value={classroomFilter}
+                            onChange={(e) => setClassroomFilter(e.target.value.toUpperCase())}
+                            placeholder="Sınıf kodu (ALL = Tümü)"
+                            aria-label="Sınıf kodu"
+                            className="flex-1 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 focus:border-slate-900 focus:bg-white focus:outline-none text-xs font-semibold uppercase text-slate-800"
                           />
-                        </button>
-                      </div>
+                          <button
+                            type="button"
+                            onClick={() => setClassroomFilter('ALL')}
+                            className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50 cursor-pointer"
+                          >
+                            Tümü
+                          </button>
+                          <button
+                            type="button"
+                            disabled={loadingAnalytics}
+                            onClick={() => void loadAnalytics(classroomFilter)}
+                            className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer"
+                            aria-label="Raporu yenile"
+                          >
+                            <RefreshCw
+                              className={`w-3.5 h-3.5 ${loadingAnalytics ? 'animate-spin' : ''}`}
+                            />
+                          </button>
+                        </div>
+                      )}
 
                       {analytics && analytics.hardest_provinces.length > 0 ? (
                         <div className="space-y-1.5 pt-1">
@@ -569,29 +603,31 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
                         </p>
                       )}
 
-                      <div className="flex items-center gap-2 pt-1 print:hidden">
-                        <button
-                          type="button"
-                          disabled={exportingCsv}
-                          onClick={() => void handleDownloadCsv()}
-                          className="flex-1 py-2 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
-                        >
-                          {exportingCsv ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          ) : (
-                            <Download className="w-3.5 h-3.5" />
-                          )}
-                          <span>Excel (CSV) İndir</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => window.print()}
-                          className="py-2 px-3.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
-                        >
-                          <Printer className="w-3.5 h-3.5" />
-                          <span>Yazdır</span>
-                        </button>
-                      </div>
+                      {isAdmin && (
+                        <div className="flex items-center gap-2 pt-1 print:hidden">
+                          <button
+                            type="button"
+                            disabled={exportingCsv}
+                            onClick={() => void handleDownloadCsv()}
+                            className="flex-1 py-2 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
+                          >
+                            {exportingCsv ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Download className="w-3.5 h-3.5" />
+                            )}
+                            <span>Excel (CSV) İndir</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => window.print()}
+                            className="py-2 px-3.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                          >
+                            <Printer className="w-3.5 h-3.5" />
+                            <span>Yazdır</span>
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </section>
 
@@ -730,9 +766,11 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
                             <button
                               key={opt.id}
                               type="button"
-                              disabled={switchingMode !== null}
+                              disabled={!isAdmin || switchingMode !== null}
                               onClick={() => void handleModeSwitch(opt.id)}
-                              className={`py-1.5 rounded-lg transition-all cursor-pointer ${
+                              className={`py-1.5 rounded-lg transition-all ${
+                                isAdmin ? 'cursor-pointer' : 'cursor-not-allowed opacity-75'
+                              } ${
                                 llmops.prompt_ab.mode === opt.id
                                   ? 'bg-white text-slate-900 shadow-xs'
                                   : 'text-slate-500 hover:text-slate-900'
@@ -763,15 +801,21 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
                               </span>
                             )}
                           </div>
-                          <button
-                            type="button"
-                            disabled={clearingCache}
-                            onClick={() => void handleClearCache()}
-                            className="inline-flex items-center gap-1 text-slate-500 hover:text-rose-600 font-medium cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            <span>Temizle</span>
-                          </button>
+                          {isAdmin ? (
+                            <button
+                              type="button"
+                              disabled={clearingCache}
+                              onClick={() => void handleClearCache()}
+                              className="inline-flex items-center gap-1 text-slate-500 hover:text-rose-600 font-medium cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Temizle</span>
+                            </button>
+                          ) : (
+                            <span className="text-[11px] font-medium text-slate-400">
+                              Salt okunur
+                            </span>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -784,17 +828,19 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
                         <span className="text-xs text-slate-500">
                           Otomatik pedagoji ve güvenlik ölçümü
                         </span>
-                        <button
-                          type="button"
-                          disabled={refreshingQuality}
-                          onClick={() => void handleRefreshQuality()}
-                          className="text-xs font-semibold text-slate-700 hover:text-slate-900 inline-flex items-center gap-1 cursor-pointer"
-                        >
-                          <RefreshCw
-                            className={`w-3.5 h-3.5 ${refreshingQuality ? 'animate-spin' : ''}`}
-                          />
-                          <span>Yeniden Ölç</span>
-                        </button>
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            disabled={refreshingQuality}
+                            onClick={() => void handleRefreshQuality()}
+                            className="text-xs font-semibold text-slate-700 hover:text-slate-900 inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <RefreshCw
+                              className={`w-3.5 h-3.5 ${refreshingQuality ? 'animate-spin' : ''}`}
+                            />
+                            <span>Yeniden Ölç</span>
+                          </button>
+                        )}
                       </div>
 
                       {qualityReport ? (
@@ -954,7 +1000,11 @@ export const AiOpsDrawer: React.FC<AiOpsDrawerProps> = ({
                   {profile.correct_count}/{profile.answered_count}
                 </strong>
               </span>
-              {confirmReset ? (
+              {!isAdmin ? (
+                <span className="text-[11px] font-medium text-slate-400">
+                  Salt okunur izleme
+                </span>
+              ) : confirmReset ? (
                 <div className="flex items-center gap-2">
                   <span className="text-[11px] font-semibold text-rose-700">Emin misin?</span>
                   <button
