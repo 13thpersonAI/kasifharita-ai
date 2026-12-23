@@ -15,7 +15,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from sqlalchemy import text
 
 from app.ai.guardrails import check_child_safety
-from app.ai.local_gpu_tts import LocalGpuTtsEngine
+from app.ai.local_gpu_tts import LocalGpuTtsEngine, TtsCancelledError
 from app.ai.llmops import (
     CircuitBreaker,
     LLMOpsManager,
@@ -541,7 +541,7 @@ def create_app(
     tts_cache: OrderedDict[tuple[str, str, str, str], bytes] = OrderedDict()
     tts_cache_bytes = 0
     tts_max_cache_bytes = 24 * 1024 * 1024  # 24 MB RAM ceiling
-    tts_in_flight: dict[tuple[str, str, str, str], asyncio.Future[tuple[bytes, str, str]]] = {}
+    tts_in_flight: dict[tuple[tuple[str, str, str, str], int | None], asyncio.Future[tuple[bytes, str, str]]] = {}
     tts_async_lock = asyncio.Lock()
 
     local_gpu_tts = LocalGpuTtsEngine(
@@ -586,7 +586,7 @@ def create_app(
         "/api/v1/ai/tts",
         tags=["AI"],
     )
-    async def synthesize_turkish_tts(req: TtsRequest) -> Response:
+    async def synthesize_turkish_tts(req: TtsRequest, request: Request) -> Response:
         nonlocal tts_cache_bytes
         cleaned = normalize_turkish_tts_text(req.text)
         if not cleaned or not any(ch.isalnum() for ch in cleaned):
@@ -596,15 +596,22 @@ def create_app(
         if safety_violations:
             raise HTTPException(status_code=400, detail="Metin çocuk güvenliği filtresinden geçemedi.")
 
+        raw_utt_hdr = request.headers.get("X-TTS-Utterance-Id")
+        utterance_id: int | None = None
+        if raw_utt_hdr and raw_utt_hdr.isdigit():
+            utterance_id = int(raw_utt_hdr)
+
         norm_voice_key = "emel" if req.voice in ("emel", "defne") else "ahmet"
         use_local_gpu = local_gpu_tts.is_available()
 
         if use_local_gpu:
-            voice_name = f"chatterbox-{norm_voice_key}"
+            # Register live utterance immediately so any stale voice/click preempts within ~15ms!
+            local_gpu_tts.register_live_utterance(utterance_id)
+            voice_name = f"yazgi-{norm_voice_key}"
             rate_str = "+0%"
             pitch_str = "+0Hz"
             media_type = local_gpu_tts.media_type
-            engine_label = "chatterbox-cuda"
+            engine_label = local_gpu_tts.engine_id
         else:
             voice_name, rate_offset, pitch_str = tts_voice_profiles.get(
                 norm_voice_key, tts_voice_profiles["ahmet"]
@@ -615,6 +622,7 @@ def create_app(
             engine_label = "edge-tts"
 
         cache_key = (cleaned, voice_name, rate_str, pitch_str)
+        flight_key = (cache_key, utterance_id)
 
         is_owner = False
         future: asyncio.Future[tuple[bytes, str, str]] | None = None
@@ -631,19 +639,19 @@ def create_app(
                         "X-TTS-Cache": "hit",
                     },
                 )
-            existing_future = tts_in_flight.get(cache_key)
+            existing_future = tts_in_flight.get(flight_key)
             if existing_future is not None:
                 future = existing_future
             else:
                 loop = asyncio.get_running_loop()
                 future = loop.create_future()
-                tts_in_flight[cache_key] = future
+                tts_in_flight[flight_key] = future
                 is_owner = True
 
         if not is_owner and future is not None:
             try:
                 audio_bytes, resolved_media, resolved_engine = await asyncio.wait_for(
-                    asyncio.shield(future), timeout=35.0
+                    asyncio.shield(future), timeout=20.0
                 )
             except Exception as exc:
                 logger.warning("tts_coalesced_wait_failed: %r", exc)
@@ -677,16 +685,44 @@ def create_app(
         resolved_engine = engine_label
         resolved_cache_hdr = "miss"
 
+        cancel_event = threading.Event()
+        disconnect_task: asyncio.Task[None] | None = None
+
+        if use_local_gpu:
+            async def _watch_disconnect() -> None:
+                try:
+                    while not cancel_event.is_set():
+                        if await request.is_disconnected():
+                            cancel_event.set()
+                            return
+                        await asyncio.sleep(0.04)
+                except asyncio.CancelledError:
+                    return
+                except Exception:
+                    return
+
+            disconnect_task = asyncio.create_task(_watch_disconnect())
+
         try:
             if use_local_gpu:
                 try:
                     audio_bytes, disk_hit = await asyncio.wait_for(
                         asyncio.to_thread(
-                            local_gpu_tts.synthesize_audio, cleaned, norm_voice_key
+                            local_gpu_tts.synthesize_audio,
+                            cleaned,
+                            norm_voice_key,
+                            utterance_id=utterance_id,
+                            cancel_event=cancel_event,
                         ),
-                        timeout=32.0,
+                        timeout=20.0,
                     )
                     resolved_cache_hdr = "disk-hit" if disk_hit else "miss"
+                except TtsCancelledError:
+                    async with tts_async_lock:
+                        tts_in_flight.pop(flight_key, None)
+                    if future is not None and not future.done():
+                        future.set_exception(RuntimeError("TTS request superseded"))
+                    return Response(status_code=204)
                 except Exception as gpu_exc:
                     logger.warning("local_gpu_tts_fallback_to_edge error=%r", gpu_exc)
                     fb_voice, fb_off, fb_pitch = tts_voice_profiles[norm_voice_key]
@@ -707,13 +743,17 @@ def create_app(
         except Exception as exc:
             logger.warning("tts_synthesis_failed voice=%s error=%r", voice_name, exc)
             async with tts_async_lock:
-                tts_in_flight.pop(cache_key, None)
+                tts_in_flight.pop(flight_key, None)
             if future is not None and not future.done():
                 future.set_exception(exc)
             raise HTTPException(status_code=503, detail="TTS servisi şu an yanıt veremedi.") from exc
+        finally:
+            cancel_event.set()
+            if disconnect_task is not None:
+                disconnect_task.cancel()
 
         async with tts_async_lock:
-            tts_in_flight.pop(cache_key, None)
+            tts_in_flight.pop(flight_key, None)
             if resolved_engine == engine_label:
                 prev = tts_cache.pop(cache_key, None)
                 if prev is not None:
@@ -760,10 +800,10 @@ def create_app(
                 continue
             if check_child_safety(cleaned):
                 continue
-            # Hover-intent / next-chunk prefetch gets priority 1 (ahead of background 81-province sweep)
-            if local_gpu_tts.enqueue_prefetch(cleaned, req.voice, priority=1):
+            # Hover-intent / next-chunk prefetch gets priority 5 (below instant voice switch clips)
+            if local_gpu_tts.enqueue_prefetch(cleaned, req.voice, priority=5):
                 queued += 1
-        return {"queued": queued, "engine": "chatterbox-cuda"}
+        return {"queued": queued, "engine": local_gpu_tts.engine_id}
 
     @app.get(
         "/api/v1/ai-ops/telemetry",

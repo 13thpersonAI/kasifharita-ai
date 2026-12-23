@@ -19,6 +19,7 @@ import { getRegionPalette } from '../services/a11y';
 import { requestNextQuestion, requestSocraticHint, submitQuizAnswer } from '../services/api';
 import { sound } from '../services/sound';
 import {
+  buildQuizSpeechText,
   getTtsPhase,
   isCurrentlySpeaking,
   isTtsSupported,
@@ -137,13 +138,14 @@ export const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
     };
   }, [onHighlightProvince]);
 
-  // Auto-read question when TTS auto-read is enabled
+  // Auto-read question AND all 4 options (A, B, C, D) when TTS auto-read is enabled
   useEffect(() => {
     setSpeakingKey(null);
     stopSpeaking();
     if (phase === 'playing' && question && a11y.ttsAutoRead && ttsAvailable) {
+      const fullQuizSpeech = buildQuizSpeechText(question.prompt, question.options);
       setSpeakingKey('question');
-      speakTurkish(question.prompt, {
+      speakTurkish(fullQuizSpeech, {
         rate: a11y.ttsRate,
         voice: a11y.ttsVoice,
         onEnd: () => setSpeakingKey((prev) => (prev === 'question' ? null : prev)),
@@ -622,7 +624,7 @@ export const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
       : 'happy';
 
   const questionSpeechText = question
-    ? `${question.prompt} ${question.options.map((o) => `${o.id} şıkkı: ${o.text}.`).join(' ')}`
+    ? buildQuizSpeechText(question.prompt, question.options)
     : '';
 
   return (

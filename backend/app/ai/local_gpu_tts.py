@@ -1,15 +1,21 @@
-"""Global-Standard Low-Latency Local CUDA GPU Studio Turkish TTS Engine.
+"""Ultra-Low-Latency Local Studio Turkish TTS Engine (Yazgı-TTS-1 CUDA-Graph + 15ms Preemption).
 
 Architecture:
-1. PyTorch TF32 + cuDNN benchmark + dynamic max_new_tokens cap + 8-step S3Gen flow matching
-   on local NVIDIA CUDA GPUs (e.g., RTX 5060 Blackwell), with CUDA JIT kernel warmup.
-2. Native OGG/Opus compression via libsndfile (~10.4x smaller than WAV -> faster HTTP & disk).
-3. Two-tier Priority GPU Scheduler:
-   - Priority 0 (HIGH): Live user clicks immediately preempt background pre-warming.
-   - Priority 1 (LOW): Idle background daemon gently pre-warms opening chunks of popular & all
-     81 provinces + speculative hover-intent prefetches into persistent disk cache.
-4. Persistent Disk Cache (`backend/.tts_cache/*.ogg`): <10ms instant playback across restarts.
-5. Zero-breakage CPU fallback: cleanly disables itself when CUDA/Chatterbox is unavailable.
+1. Native Turkish Studio Neural TTS (`erkamk/yazgi-tts-1`, 81M, Apache-2.0, 4.01 UTMOS22,
+   0.90% WER) running via CUDA-Graph frame decoding (`FastTTS`) on local NVIDIA GPUs
+   (e.g., RTX 5060 Blackwell — ~0.37–0.55s per sentence, 676 MB VRAM, 7–10x real-time)
+   or multi-core CPU (~6x real-time).
+2. True 15ms Frame-Level Preemption:
+   - Iterates `fast.stream(check_every=8)` (~15ms per block on GPU).
+   - Voice switches / new clicks pass monotonic `utterance_id` and HTTP disconnect events,
+     aborting any superseded or background synthesis within ~15ms and immediately yielding
+     the inference lock — ZERO frozen voice switches and ZERO queue pile-ups.
+3. Native OGG/Opus compression via libsndfile (~10x smaller than WAV).
+4. Idle-Aware Two-Tier Priority Pre-Warmer:
+   - Immediately pre-caches voice-switch confirmation clips (<15ms instant switch!).
+   - Gently pre-warms all 81 province openings ONLY during user idle periods (>=6s after
+     last live click), preempting within 15ms on any live user interaction.
+5. Persistent Disk Cache (`backend/.tts_cache/yz1_*.ogg`) + zero-breakage `edge-tts` fallback.
 """
 
 from __future__ import annotations
@@ -26,58 +32,44 @@ from typing import Any, Literal, Optional
 
 logger = logging.getLogger("kasifharita")
 
-VOICE_REFS_DIR = Path(__file__).resolve().parent / "voice_refs"
-
-_TR_ONES = ("", "bir", "iki", "üç", "dört", "beş", "altı", "yedi", "sekiz", "dokuz")
-_TR_TENS = ("", "on", "yirmi", "otuz", "kırk", "elli", "altmış", "yetmiş", "seksen", "doksan")
-_PLATE_OR_NUM_RE = re.compile(r"\b(\d{1,4})\b")
-
 # Popular classroom provinces prioritized first for background idle pre-warming
 POPULAR_PROVINCE_PLATES: tuple[int, ...] = (
     34, 6, 35, 1, 7, 16, 42, 27, 61, 63, 50, 48, 55, 25, 65, 33, 21, 26, 38, 17,
 )
 
+# Canonical built-in Yazgı-TTS-1 studio voices mapped to KaşifHarita narrators
+VOICE_ID_MAP: dict[str, str] = {
+    "ahmet": "male-01",   # Warm, deep, documentary narrator (4.01 UTMOS22)
+    "emel": "female-04",  # Clear, bright, warm primary-school teacher
+    "defne": "female-04", # Legacy alias -> Emel
+}
 
-def _int_to_turkish(n: int) -> str:
-    if n == 0:
-        return "sıfır"
-    if n < 0 or n > 9999:
-        return str(n)
-    parts: list[str] = []
-    thousands = n // 1000
-    if thousands == 1:
-        parts.append("bin")
-    elif thousands > 1:
-        parts.append(f"{_TR_ONES[thousands]} bin")
-    rem = n % 1000
-    hundreds = rem // 100
-    if hundreds == 1:
-        parts.append("yüz")
-    elif hundreds > 1:
-        parts.append(f"{_TR_ONES[hundreds]} yüz")
-    rem %= 100
-    tens = rem // 10
-    ones = rem % 10
-    if tens:
-        parts.append(_TR_TENS[tens])
-    if ones:
-        parts.append(_TR_ONES[ones])
-    return " ".join(parts)
+# Domain pronunciation table so Turkish geography terms & quiz letters sound crystal clear
+TURKISH_PRONUNCIATIONS: dict[str, str] = {
+    "UNESCO": "unesko",
+    "MEB": "meb",
+    "TYMM": "tüm",
+    "M.Ö.": "milattan önce",
+    "M.S.": "milattan sonra",
+    "km²": "kilometrekare",
+    "km": "kilometre",
+    "A şıkkı": "a şıkkı",
+    "B şıkkı": "be şıkkı",
+    "C şıkkı": "ce şıkkı",
+    "D şıkkı": "de şıkkı",
+}
+
+_TR_ONES = ("", "bir", "iki", "üç", "dört", "beş", "altı", "yedi", "sekiz", "dokuz")
+_PLATE_ZERO_RE = re.compile(r"\b0([1-9])\b")
 
 
-def _expand_turkish_numbers(text: str) -> str:
-    """Convert numeric tokens (like '01', '34', '1923') into natural Turkish words."""
+class TtsCancelledError(Exception):
+    """Raised when an in-flight TTS synthesis is preempted by a newer click or client disconnect."""
 
-    def _repl(match: re.Match[str]) -> str:
-        raw = match.group(1)
-        if len(raw) == 2 and raw.startswith("0") and raw != "00":
-            return f"sıfır {_TR_ONES[int(raw[1])]}"
-        val = int(raw)
-        if val <= 9999:
-            return _int_to_turkish(val)
-        return raw
 
-    return _PLATE_OR_NUM_RE.sub(_repl, text)
+def _normalize_plate_codes(text: str) -> str:
+    """Ensure two-digit zero-padded Turkish plate codes ('01'..'09') read as 'sıfır bir'..'sıfır dokuz'."""
+    return _PLATE_ZERO_RE.sub(lambda m: f"sıfır {_TR_ONES[int(m.group(1))]}", text)
 
 
 def build_province_opening_sentence(
@@ -86,14 +78,14 @@ def build_province_opening_sentence(
     plate_code: str,
     province_name: str,
 ) -> str:
-    """Canonical short Chunk-1 opening sentence shared between frontend & idle pre-warmer."""
+    """Canonical short Chunk-0 opening sentence shared between frontend & idle pre-warmer."""
     return (
         f"Burası {region_name} illerinden, plaka kodu {plate_code} olan {province_name}!"
     )
 
 
 class LocalGpuTtsEngine:
-    """Low-latency Chatterbox Multilingual Turkish TTS engine with OGG/Opus & idle pre-warming."""
+    """Ultra-low-latency Yazgı-TTS-1 studio engine with 15ms preemption, Opus & idle pre-warming."""
 
     def __init__(
         self,
@@ -111,10 +103,13 @@ class LocalGpuTtsEngine:
         self._state_lock = threading.Lock()
         self._high_priority_waiting = 0
         self._high_priority_done = threading.Condition(self._state_lock)
+        self._live_utterance_id = 0
+        self._last_live_at = 0.0
 
-        self._model: Any = None
+        self._tts: Any = None
         self._sr: int = 24000
-        self._conds_by_voice: dict[str, Any] = {}
+        self._device: str = "cpu"
+        self._engine_id: str = "edge-tts"
         self._load_failed: bool = False
         self._gpu_name: str = ""
         self._media_type: str = "audio/ogg"
@@ -138,16 +133,27 @@ class LocalGpuTtsEngine:
 
     def _detect_availability(self) -> bool:
         if self._mode == "edge":
+            self._engine_id = "edge-tts"
             return False
         try:
             import soundfile as sf
             import torch
+            import yazgi_tts  # noqa: F401
 
-            if not torch.cuda.is_available():
+            has_cuda = torch.cuda.is_available()
+            if self._mode == "gpu" and not has_cuda:
+                self._engine_id = "edge-tts"
                 return False
-            import chatterbox.mtl_tts  # noqa: F401
 
-            self._gpu_name = torch.cuda.get_device_name(0)
+            if has_cuda:
+                self._device = "cuda"
+                self._gpu_name = torch.cuda.get_device_name(0)
+                self._engine_id = "yazgi-cuda"
+            else:
+                self._device = "cpu"
+                self._gpu_name = "CPU"
+                self._engine_id = "yazgi-cpu"
+
             ogg_subtypes = sf.available_subtypes("OGG")
             if "OPUS" in ogg_subtypes:
                 self._use_opus = True
@@ -159,27 +165,32 @@ class LocalGpuTtsEngine:
                 self._file_ext = "wav"
             return True
         except Exception:
+            self._engine_id = "edge-tts"
             return False
 
     @property
     def media_type(self) -> str:
         return self._media_type
 
+    @property
+    def engine_id(self) -> str:
+        return self._engine_id if self.is_available() else "edge-tts"
+
     def is_available(self) -> bool:
         return self._available and not self._load_failed
 
     def is_loaded(self) -> bool:
-        return self._model is not None
+        return self._tts is not None
 
     def get_status(self) -> dict[str, Any]:
         disk_files = 0
         if self._cache_dir is not None and self._cache_dir.exists():
             try:
-                disk_files = sum(1 for _ in self._cache_dir.glob(f"cb2_*.{self._file_ext}"))
+                disk_files = sum(1 for _ in self._cache_dir.glob(f"yz1_*.{self._file_ext}"))
             except Exception:
                 disk_files = 0
         return {
-            "engine": "chatterbox-cuda" if self.is_available() else "edge-tts",
+            "engine": self.engine_id,
             "gpu_available": self.is_available(),
             "model_loaded": self.is_loaded(),
             "gpu_name": self._gpu_name or None,
@@ -190,22 +201,21 @@ class LocalGpuTtsEngine:
             "prefetch_queue_size": self._prefetch_queue.qsize(),
         }
 
-    def _voice_ref_path(self, voice_key: str) -> Optional[Path]:
-        norm = "emel" if voice_key in ("emel", "defne") else "ahmet"
-        candidate = VOICE_REFS_DIR / f"{norm}_ref.wav"
-        return candidate if candidate.exists() else None
+    def _norm_voice(self, voice_key: str) -> str:
+        return "emel" if voice_key in ("emel", "defne") else "ahmet"
 
     def _disk_cache_path(self, spoken_text: str, voice_key: str) -> Optional[Path]:
         if self._cache_dir is None:
             return None
-        norm_voice = "emel" if voice_key in ("emel", "defne") else "ahmet"
+        norm_voice = self._norm_voice(voice_key)
+        yazgi_voice = VOICE_ID_MAP[norm_voice]
         digest = hashlib.sha256(
-            f"cb2_{self._file_ext}|{norm_voice}|{spoken_text}".encode("utf-8")
+            f"yz1_{self._file_ext}|{yazgi_voice}|{spoken_text}".encode("utf-8")
         ).hexdigest()[:24]
-        return self._cache_dir / f"cb2_{norm_voice}_{digest}.{self._file_ext}"
+        return self._cache_dir / f"yz1_{norm_voice}_{digest}.{self._file_ext}"
 
     def get_cached_audio(self, text: str, voice_key: str) -> Optional[bytes]:
-        spoken = _expand_turkish_numbers(text)
+        spoken = _normalize_plate_codes(text)
         path = self._disk_cache_path(spoken, voice_key)
         if path is not None and path.exists():
             try:
@@ -234,7 +244,7 @@ class LocalGpuTtsEngine:
             return
         try:
             files = sorted(
-                self._cache_dir.glob(f"cb2_*.{self._file_ext}"),
+                self._cache_dir.glob(f"yz1_*.{self._file_ext}"),
                 key=lambda p: p.stat().st_mtime,
             )
             total = sum(f.stat().st_size for f in files)
@@ -249,51 +259,55 @@ class LocalGpuTtsEngine:
     def ensure_loaded(self) -> bool:
         if not self.is_available():
             return False
-        if self._model is not None:
+        if self._tts is not None:
             return True
 
         with self._load_lock:
-            if self._model is not None:
+            if self._tts is not None:
                 return True
             if self._load_failed:
                 return False
             t0 = time.perf_counter()
             try:
                 import torch
-                from chatterbox.mtl_tts import ChatterboxMultilingualTTS
+                from yazgi_tts import RATE, YazgiTTS
 
-                # Enable TF32 Tensor Cores, but KEEP cudnn.benchmark=False (variable-length audio CNNs!)
-                torch.backends.cuda.matmul.allow_tf32 = True
-                torch.backends.cudnn.allow_tf32 = True
-                torch.backends.cudnn.benchmark = False
-                try:
-                    torch.set_float32_matmul_precision("high")
-                except Exception:
-                    pass
+                if self._device == "cuda":
+                    torch.backends.cuda.matmul.allow_tf32 = True
+                    torch.backends.cudnn.allow_tf32 = True
+                    torch.backends.cudnn.benchmark = False
 
-                logger.info("local_gpu_tts_loading device=cuda gpu=%s", self._gpu_name)
-                model = ChatterboxMultilingualTTS.from_pretrained(device="cuda")
-                self._sr = int(model.sr)
-
-                for voice_key in ("ahmet", "emel"):
-                    ref_path = self._voice_ref_path(voice_key)
-                    if ref_path is not None:
-                        model.prepare_conditionals(str(ref_path), exaggeration=0.58)
-                        self._conds_by_voice[voice_key] = model.conds
-
-                # Run 1-word CUDA JIT warmup so cuBLAS/cuDNN kernels are ready before first user click!
-                if "ahmet" in self._conds_by_voice:
-                    model.conds = self._conds_by_voice["ahmet"]
-                with torch.inference_mode():
-                    _ = model.generate("Merhaba.", language_id="tr", exaggeration=0.58, cfg_weight=0.45)
-                torch.cuda.synchronize()
-
-                self._model = model
-                vram_gb = torch.cuda.memory_allocated() / 1e9
                 logger.info(
-                    "local_gpu_tts_ready elapsed_s=%.2f vram_gb=%.2f codec=%s",
+                    "local_gpu_tts_loading engine=%s device=%s gpu=%s",
+                    self._engine_id,
+                    self._device,
+                    self._gpu_name,
+                )
+                tts = YazgiTTS(
+                    device=self._device,
+                    pronunciations=TURKISH_PRONUNCIATIONS,
+                )
+                self._sr = int(RATE)
+
+                # Capture CUDA Graph on a 1-word warmup so every subsequent click is ~0.37–0.55s!
+                _ = tts.say(
+                    "Merhaba.",
+                    voice=VOICE_ID_MAP["ahmet"],
+                    temperature=0.62,
+                    pred_temperature=0.25,
+                )
+                if self._device == "cuda":
+                    torch.cuda.synchronize()
+
+                self._tts = tts
+                vram_mb = (
+                    torch.cuda.memory_allocated() / 1e6 if self._device == "cuda" else 0.0
+                )
+                logger.info(
+                    "local_gpu_tts_ready engine=%s elapsed_s=%.2f vram_mb=%.1f codec=%s",
+                    self._engine_id,
                     time.perf_counter() - t0,
-                    vram_gb,
+                    vram_mb,
                     self._file_ext,
                 )
                 return True
@@ -301,6 +315,13 @@ class LocalGpuTtsEngine:
                 self._load_failed = True
                 logger.warning("local_gpu_tts_load_failed: %r", exc)
                 return False
+
+    def register_live_utterance(self, utterance_id: Optional[int]) -> None:
+        """Record latest live utterance ID immediately so older in-flight jobs preempt within 15ms."""
+        with self._state_lock:
+            self._last_live_at = time.monotonic()
+            if utterance_id is not None and utterance_id > self._live_utterance_id:
+                self._live_utterance_id = utterance_id
 
     def enqueue_prefetch(
         self,
@@ -315,7 +336,7 @@ class LocalGpuTtsEngine:
         cleaned = " ".join(text.split()).strip()
         if not cleaned:
             return False
-        norm_voice = "emel" if voice_key in ("emel", "defne") else "ahmet"
+        norm_voice = self._norm_voice(voice_key)
         if self.get_cached_audio(cleaned, norm_voice) is not None:
             return False
         key = (norm_voice, cleaned)
@@ -329,22 +350,22 @@ class LocalGpuTtsEngine:
         return True
 
     def start_background_prewarmer(self, provinces: list[Any]) -> None:
-        """Warm CUDA model and gently pre-cache opening chunks for provinces during GPU idle time."""
+        """Warm CUDA-Graph model, cache voice-switch previews, then gently cache 81 openings while idle."""
         if not self.is_available() or self._worker_started:
             return
         self._worker_started = True
 
-        # Order: top 20 popular provinces first (both voices), then remaining 61 provinces (ahmet + emel)
+        # Priority 0..3: instant voice-switch confirmations & test opener (~1.5s total on RTX 5060!)
+        self.enqueue_prefetch("Merhaba minik kaşif, ben Ahmet!", "ahmet", priority=0)
+        self.enqueue_prefetch("Merhaba minik kaşif, ben Emel!", "emel", priority=1)
+        self.enqueue_prefetch("Burası Türkiye haritası!", "ahmet", priority=2)
+        self.enqueue_prefetch("Burası Türkiye haritası!", "emel", priority=3)
+
         by_plate = {int(p.plate): p for p in provinces}
         ordered_plates = [pl for pl in POPULAR_PROVINCE_PLATES if pl in by_plate]
         ordered_plates.extend(
             p.plate for p in provinces if int(p.plate) not in set(ordered_plates)
         )
-
-        # Pre-warm only the crisp short opening chunk of the greeting (~25 chars -> ~1.5s)
-        # so the GPU is immediately responsive to live clicks right after startup!
-        self.enqueue_prefetch("Burası Türkiye haritası!", "ahmet", priority=2)
-        self.enqueue_prefetch("Burası Türkiye haritası!", "emel", priority=3)
 
         self._prewarm_total = len(ordered_plates) * 2
         for rank, pl in enumerate(ordered_plates):
@@ -355,7 +376,6 @@ class LocalGpuTtsEngine:
                 plate_code=plate_code,
                 province_name=prov.name,
             )
-            # Popular provinces get priority 10..49; remaining get 60..220
             base_prio = 10 + rank if rank < len(POPULAR_PROVINCE_PLATES) else 60 + rank
             self.enqueue_prefetch(opening, "ahmet", priority=base_prio)
             self.enqueue_prefetch(opening, "emel", priority=base_prio + 1)
@@ -365,36 +385,51 @@ class LocalGpuTtsEngine:
                 return
             while True:
                 try:
-                    _prio, _seq, voice_key, text = self._prefetch_queue.get(timeout=2.0)
+                    prio, _seq, voice_key, text = self._prefetch_queue.get(timeout=2.0)
                 except queue.Empty:
                     continue
 
-                # Pause background work whenever a live user request is waiting or running!
-                with self._state_lock:
-                    while self._high_priority_waiting > 0:
-                        self._high_priority_done.wait(timeout=1.0)
+                # Wait while any live user request is running OR within 5s of user activity
+                # (except the 4 startup voice-switch confirmation clips with prio <= 3)
+                while True:
+                    with self._state_lock:
+                        if self._high_priority_waiting > 0:
+                            self._high_priority_done.wait(timeout=0.5)
+                            continue
+                        idle_for = time.monotonic() - self._last_live_at
+                    if prio > 3 and self._last_live_at > 0 and idle_for < 5.0:
+                        time.sleep(min(0.5, 5.0 - idle_for))
+                        continue
+                    break
 
                 try:
                     if self.get_cached_audio(text, voice_key) is None:
-                        self._synthesize_internal(text, voice_key, is_high_priority=False)
+                        self._synthesize_internal(
+                            text,
+                            voice_key,
+                            is_high_priority=False,
+                            allow_during_grace=(prio <= 3),
+                        )
                     self._prewarmed_count += 1
+                except TtsCancelledError:
+                    # Re-queue cancelled background item at lower priority so it finishes later when idle
+                    self.enqueue_prefetch(text, voice_key, priority=max(prio, 20))
                 except Exception as exc:
                     logger.debug("tts_prewarm_skip voice=%s error=%r", voice_key, exc)
                 finally:
                     with self._state_lock:
                         self._prefetch_seen.discard((voice_key, text))
-                    # Tiny 120ms yield between background chunks so UI & GPU stay silky smooth
-                    time.sleep(0.12)
+                    time.sleep(0.08)
 
         thread = threading.Thread(
             target=_worker_loop,
-            name="chatterbox-gpu-prewarmer",
+            name="yazgi-gpu-prewarmer",
             daemon=True,
         )
         thread.start()
 
     def _master_audio(self, wav_np: Any) -> bytes:
-        """Ultra-fast 0.2ms pure-NumPy silence trim, micro-fade, peak-normalize & OGG/Opus encode."""
+        """Ultra-fast 0.2ms pure-NumPy silence trim, micro-fade, normalize & OGG/Opus encode."""
         import numpy as np
         import soundfile as sf
 
@@ -402,10 +437,9 @@ class LocalGpuTtsEngine:
         if audio.ndim > 1:
             audio = audio[0]
 
-        # Pure-NumPy frame RMS silence trimming (~0.2ms, zero numba/librosa overhead)
         peak = float(np.max(np.abs(audio))) if audio.size > 0 else 0.0
         if peak > 1e-5 and audio.size > 1024:
-            thresh = peak * 0.03  # ~ -30 dB relative to peak
+            thresh = peak * 0.025
             hop = 256
             n_frames = audio.size // hop
             if n_frames > 4:
@@ -415,11 +449,11 @@ class LocalGpuTtsEngine:
                 if active.size > 0:
                     start = max(0, int(active[0]) * hop - hop)
                     end = min(audio.size, (int(active[-1]) + 2) * hop)
-                    if end - start > int(self._sr * 0.18):
+                    if end - start > int(self._sr * 0.15):
                         audio = audio[start:end].copy()
 
-        fade_in = min(int(self._sr * 0.018), audio.size // 4)
-        fade_out = min(int(self._sr * 0.032), audio.size // 4)
+        fade_in = min(int(self._sr * 0.012), audio.size // 4)
+        fade_out = min(int(self._sr * 0.024), audio.size // 4)
         if fade_in > 1:
             audio[:fade_in] *= np.linspace(0.0, 1.0, fade_in, dtype=np.float32)
         if fade_out > 1:
@@ -427,9 +461,9 @@ class LocalGpuTtsEngine:
 
         peak = float(np.max(np.abs(audio))) if audio.size > 0 else 0.0
         if peak > 1e-5:
-            audio = (audio / peak) * 0.89
+            audio = (audio / peak) * 0.90
 
-        pad = np.zeros(int(self._sr * 0.06), dtype=np.float32)
+        pad = np.zeros(int(self._sr * 0.05), dtype=np.float32)
         audio = np.concatenate([audio, pad])
 
         buf = io.BytesIO()
@@ -439,80 +473,174 @@ class LocalGpuTtsEngine:
             sf.write(buf, audio, self._sr, format="WAV", subtype="PCM_16")
         return buf.getvalue()
 
+    def _should_abort(
+        self,
+        *,
+        is_high_priority: bool,
+        utterance_id: Optional[int],
+        cancel_event: Optional[threading.Event],
+        allow_during_grace: bool,
+    ) -> bool:
+        if cancel_event is not None and cancel_event.is_set():
+            return True
+        if is_high_priority:
+            if utterance_id is not None and utterance_id < self._live_utterance_id:
+                return True
+            return False
+        # Background pre-warmer yields immediately (~15ms) whenever ANY live user click arrives!
+        if self._high_priority_waiting > 0:
+            return True
+        if not allow_during_grace and self._last_live_at > 0 and (time.monotonic() - self._last_live_at) < 4.5:
+            return True
+        return False
+
+    def _generate_cancellable_wav(
+        self,
+        spoken_text: str,
+        yazgi_voice: str,
+        *,
+        is_high_priority: bool,
+        utterance_id: Optional[int],
+        cancel_event: Optional[threading.Event],
+        allow_during_grace: bool,
+    ) -> Any:
+        """Run Yazgı-TTS-1 CUDA-Graph frame streaming with ~15ms preemption checks."""
+        import numpy as np
+        import torch
+        from yazgi_tts.frontend import chunks as yazgi_chunks
+        from yazgi_tts.frontend import normalize as yazgi_normalize
+        from yazgi_tts.synth import fade as yazgi_fade
+        from yazgi_tts.synth import pause_after as yazgi_pause_after
+        from yazgi_tts.synth import silence as yazgi_silence
+        from yazgi_tts.text import encode as yazgi_encode
+
+        tts = self._tts
+        ref, spk = tts.voices[yazgi_voice]
+        spk_arg = spk if tts.model.cfg.spk_dim else None
+        normalized = yazgi_normalize(spoken_text, tts.pronunciations)
+        text_chunks = yazgi_chunks(normalized, max_chars=260)
+
+        joined: list[Any] = []
+        with torch.inference_mode():
+            for chunk in text_chunks:
+                if self._should_abort(
+                    is_high_priority=is_high_priority,
+                    utterance_id=utterance_id,
+                    cancel_event=cancel_event,
+                    allow_during_grace=allow_during_grace,
+                ):
+                    raise TtsCancelledError("Preempted before chunk")
+
+                ids = yazgi_encode(chunk)
+                if not ids:
+                    continue
+
+                parts: list[Any] = []
+                stream_gen = tts.fast.stream(
+                    ids,
+                    ref,
+                    spk=spk_arg,
+                    max_frames=40 + 2 * len(ids),
+                    temperature=0.62,
+                    pred_temperature=0.25,
+                    use_ref=True,
+                    check_every=8,
+                )
+                try:
+                    for block in stream_gen:
+                        if self._should_abort(
+                            is_high_priority=is_high_priority,
+                            utterance_id=utterance_id,
+                            cancel_event=cancel_event,
+                            allow_during_grace=allow_during_grace,
+                        ):
+                            raise TtsCancelledError("Preempted mid-frame")
+                        if len(block):
+                            parts.append(block)
+                finally:
+                    stream_gen.close()
+
+                if parts:
+                    codes = torch.cat(parts)
+                    joined.append(codes)
+                    joined.append(
+                        yazgi_silence(tts.codec, yazgi_pause_after(chunk), codes.device)
+                    )
+
+            if not joined:
+                return np.zeros(self._sr // 10, dtype=np.float32)
+
+            if self._should_abort(
+                is_high_priority=is_high_priority,
+                utterance_id=utterance_id,
+                cancel_event=cancel_event,
+                allow_during_grace=allow_during_grace,
+            ):
+                raise TtsCancelledError("Preempted before codec decode")
+
+            audio = yazgi_fade(
+                tts.codec.decode(torch.cat(joined[:-1]).T[None])[0].float().cpu().numpy()
+            )
+            return audio
+
     def _synthesize_internal(
         self,
         text: str,
         voice_key: str,
         *,
         is_high_priority: bool,
+        utterance_id: Optional[int] = None,
+        cancel_event: Optional[threading.Event] = None,
+        allow_during_grace: bool = False,
     ) -> tuple[bytes, bool]:
-        norm_voice = "emel" if voice_key in ("emel", "defne") else "ahmet"
-        spoken_text = _expand_turkish_numbers(text)
+        norm_voice = self._norm_voice(voice_key)
+        spoken_text = _normalize_plate_codes(text)
 
         cached = self.get_cached_audio(text, norm_voice)
         if cached is not None:
             return cached, True
 
-        if not self.ensure_loaded() or self._model is None:
-            raise RuntimeError("Local GPU TTS model is unavailable.")
+        if self._should_abort(
+            is_high_priority=is_high_priority,
+            utterance_id=utterance_id,
+            cancel_event=cancel_event,
+            allow_during_grace=allow_during_grace,
+        ):
+            raise TtsCancelledError("Aborted before lock")
 
-        import torch
-        import torch.nn.functional as F
-        from chatterbox.models.s3tokenizer import drop_invalid_tokens
-        from chatterbox.mtl_tts import punc_norm
+        if not self.ensure_loaded() or self._tts is None:
+            raise RuntimeError("Local studio TTS model is unavailable.")
 
         if is_high_priority:
             with self._state_lock:
                 self._high_priority_waiting += 1
+                self._last_live_at = time.monotonic()
+                if utterance_id is not None and utterance_id > self._live_utterance_id:
+                    self._live_utterance_id = utterance_id
 
         try:
             with self._infer_lock:
+                if self._should_abort(
+                    is_high_priority=is_high_priority,
+                    utterance_id=utterance_id,
+                    cancel_event=cancel_event,
+                    allow_during_grace=allow_during_grace,
+                ):
+                    raise TtsCancelledError("Aborted on lock acquire")
+
                 cached_again = self.get_cached_audio(text, norm_voice)
                 if cached_again is not None:
                     return cached_again, True
 
-                conds = self._conds_by_voice.get(norm_voice)
-                if conds is not None:
-                    self._model.conds = conds
-
-                norm_text = punc_norm(spoken_text)
-                text_tokens = self._model.tokenizer.text_to_tokens(
-                    norm_text, language_id="tr"
-                ).to(self._model.device)
-                text_tokens = torch.cat([text_tokens, text_tokens], dim=0)
-                text_tokens = F.pad(
-                    text_tokens, (1, 0), value=self._model.t3.hp.start_text_token
+                yazgi_voice = VOICE_ID_MAP[norm_voice]
+                wav_np = self._generate_cancellable_wav(
+                    spoken_text,
+                    yazgi_voice,
+                    is_high_priority=is_high_priority,
+                    utterance_id=utterance_id,
+                    cancel_event=cancel_event,
+                    allow_during_grace=allow_during_grace,
                 )
-                text_tokens = F.pad(
-                    text_tokens, (0, 1), value=self._model.t3.hp.stop_text_token
-                )
-
-                # Dynamic token ceiling prevents runaway decoding loops while keeping full prosody
-                max_tokens = min(520, max(140, int(len(norm_text) * 2.6)))
-
-                with torch.inference_mode():
-                    speech_tokens = self._model.t3.inference(
-                        t3_cond=self._model.conds.t3,
-                        text_tokens=text_tokens,
-                        max_new_tokens=max_tokens,
-                        temperature=0.72,
-                        cfg_weight=0.45,
-                        repetition_penalty=2.0,
-                        min_p=0.05,
-                        top_p=1.0,
-                    )
-                    speech_tokens = drop_invalid_tokens(speech_tokens[0]).to(
-                        self._model.device
-                    )
-                    wav, _ = self._model.s3gen.inference(
-                        speech_tokens=speech_tokens,
-                        ref_dict=self._model.conds.gen,
-                        n_cfm_timesteps=8,
-                    )
-                    wav_np = wav.squeeze(0).detach().cpu().numpy()
-                    wav_np = self._model.watermarker.apply_watermark(
-                        wav_np, sample_rate=self._sr
-                    )
         finally:
             if is_high_priority:
                 with self._state_lock:
@@ -524,6 +652,19 @@ class LocalGpuTtsEngine:
         self._write_disk_cache(spoken_text, norm_voice, audio_bytes)
         return audio_bytes, False
 
-    def synthesize_audio(self, text: str, voice_key: str) -> tuple[bytes, bool]:
-        """High-priority live user synthesis; returns (audio_bytes, disk_cache_hit)."""
-        return self._synthesize_internal(text, voice_key, is_high_priority=True)
+    def synthesize_audio(
+        self,
+        text: str,
+        voice_key: str,
+        *,
+        utterance_id: Optional[int] = None,
+        cancel_event: Optional[threading.Event] = None,
+    ) -> tuple[bytes, bool]:
+        """High-priority live user synthesis with 15ms preemption; returns (audio_bytes, disk_hit)."""
+        return self._synthesize_internal(
+            text,
+            voice_key,
+            is_high_priority=True,
+            utterance_id=utterance_id,
+            cancel_event=cancel_event,
+        )

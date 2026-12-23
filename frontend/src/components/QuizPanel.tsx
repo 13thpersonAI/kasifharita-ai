@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { getRegionPalette } from '../services/a11y';
 import {
+  buildQuizSpeechText,
   getTtsPhase,
   isCurrentlySpeaking,
   isTtsSupported,
@@ -128,13 +129,14 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
     };
   }, []);
 
-  // Auto-read newly loaded question prompt when ttsAutoRead is enabled
+  // Auto-read newly loaded question prompt AND all 4 options (A, B, C, D) when ttsAutoRead is enabled
   useEffect(() => {
     setSpeakingKey(null);
     stopSpeaking();
     if (question && a11y.ttsAutoRead && ttsAvailable) {
+      const fullQuizSpeech = buildQuizSpeechText(question.prompt, question.options);
       setSpeakingKey('question');
-      speakTurkish(question.prompt, {
+      speakTurkish(fullQuizSpeech, {
         rate: a11y.ttsRate,
         voice: a11y.ttsVoice,
         onEnd: () => setSpeakingKey((prev) => (prev === 'question' ? null : prev)),
@@ -195,9 +197,7 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
   const nextHintTier = hints.length + 1;
   const canAskHint = !answerResult && nextHintTier <= 3;
 
-  const questionSpeechText = `${question.prompt} ${question.options
-    .map((o) => `${o.id} şıkkı: ${o.text}.`)
-    .join(' ')}`;
+  const questionSpeechText = buildQuizSpeechText(question.prompt, question.options);
 
   const owlMood: OwlMood = answerResult
     ? answerResult.correct

@@ -103,20 +103,19 @@ export const AccessibilityMenu: React.FC<AccessibilityMenuProps> = ({
   };
 
   const handleSetVoice = (voice: TtsVoiceId) => {
-    const wasSpeaking = speaking;
     stopSpeaking();
     setDefaultTtsVoice(voice);
     onChange({
       ...settings,
       ttsVoice: voice,
     });
-    // If audio was playing (or to immediately confirm new narrator voice cleanly), restart in the newly chosen voice!
-    if (wasSpeaking && ttsAvailable) {
-      const voiceLabel = VOICE_OPTIONS.find((v) => v.id === voice)?.label ?? 'Anlatıcı';
-      speakTurkish(
-        `Merhaba minik kaşif, ben ${voiceLabel}. Artık Türkiye illerini benim sesimle dinleyeceksin!`,
-        { rate: settings.ttsRate, voice }
-      );
+    // Always play the pre-cached crisp greeting so voice switches feel instant & unmistakable!
+    if (ttsAvailable) {
+      const greeting =
+        voice === 'emel'
+          ? 'Merhaba minik kaşif, ben Emel!'
+          : 'Merhaba minik kaşif, ben Ahmet!';
+      speakTurkish(greeting, { rate: settings.ttsRate, voice });
     }
   };
 
@@ -323,9 +322,13 @@ export const AccessibilityMenu: React.FC<AccessibilityMenuProps> = ({
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-black text-slate-700">Anlatıcı Sesi</span>
               <span className="text-[11px] font-bold text-emerald-700">
-                {engineStatus?.gpu_available
-                  ? `⚡ RTX GPU Stüdyo • Opus • ${engineStatus.cached_clips} klip hazır`
-                  : 'Doğal Türkçe Neural Ses'}
+                {engineStatus?.engine === 'yazgi-cuda'
+                  ? `⚡ Yazgı-TTS RTX GPU • ${engineStatus.cached_clips} klip hazır`
+                  : engineStatus?.engine === 'yazgi-cpu'
+                    ? `⚡ Yazgı-TTS Stüdyo • ${engineStatus.cached_clips} klip hazır`
+                    : engineStatus?.gpu_available
+                      ? `⚡ RTX GPU Stüdyo • Opus • ${engineStatus.cached_clips} klip hazır`
+                      : 'Doğal Türkçe Neural Ses'}
               </span>
             </div>
             <div className="grid grid-cols-2 gap-2">

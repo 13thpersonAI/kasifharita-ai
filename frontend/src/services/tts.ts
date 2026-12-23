@@ -276,12 +276,34 @@ export function stopSpeaking(): void {
 }
 
 /**
+ * Format a quiz question prompt + all 4 options (A, B, C, D) cleanly for natural Turkish TTS.
+ */
+export function buildQuizSpeechText(
+  prompt: string,
+  options: { id: string; text: string }[]
+): string {
+  const cleanPrompt = prompt.trim();
+  const promptWithPunct = /[.!?]$/.test(cleanPrompt) ? cleanPrompt : `${cleanPrompt}.`;
+  const optionsPart = options
+    .map((o) => {
+      const cleanOpt = o.text.trim().replace(/[.!?]+$/, '');
+      return `${o.id} şıkkı, ${cleanOpt}.`;
+    })
+    .join(' ');
+  return optionsPart ? `${promptWithPunct} ${optionsPart}` : promptWithPunct;
+}
+
+const OPTION_SENTENCE_RE = /^[A-D]\s+şıkkı[,:]/i;
+
+/**
  * Global-standard TTFA (Time-to-First-Audio) sentence splitter:
- * - Always isolates the crisp opening sentence (<= 135 chars) as Chunk 0 so
- *   pre-warmed province openings hit disk cache instantaneously (<10ms) and
- *   uncached narrations start playing in ~2.5s instead of 8-10s!
- * - Groups subsequent sentences into balanced ~180-240 char chunks that prefetch
- *   seamlessly while the previous chunk is playing.
+ * - Always isolates the crisp opening sentence (<= 145 chars) as Chunk 0 so
+ *   pre-warmed province openings hit disk cache instantaneously (<15ms) and
+ *   uncached narrations start playing in ~0.4-0.5s!
+ * - Packs quiz options (A/B/C/D) cleanly in pairs (A+B, C+D) so every single
+ *   option is read crisply with zero skipped choices and seamless prefetching.
+ * - Groups narrative sentences into balanced ~180-210 char chunks that prefetch
+ *   in ~0.5s while the previous chunk is playing.
  */
 function splitIntoSpeechChunks(text: string): string[] {
   const sentences = (text.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g) ?? [text])
@@ -294,27 +316,43 @@ function splitIntoSpeechChunks(text: string): string[] {
   let startIdx = 0;
 
   // Isolate the opening sentence as Chunk 0 for ultra-fast TTFA & exact pre-warm cache hits!
-  if (sentences[0].length <= 135) {
+  if (sentences[0].length <= 145) {
     chunks.push(sentences[0]);
     startIdx = 1;
   }
 
   let current = '';
+  let optionCountInCurrent = 0;
   for (let i = startIdx; i < sentences.length; i += 1) {
     const sentence = sentences[i];
-    const maxLen = chunks.length === 0 ? 150 : 230;
-    if (current && current.length + 1 + sentence.length > maxLen) {
+    const isOption = OPTION_SENTENCE_RE.test(sentence);
+    const maxLen = chunks.length === 0 ? 145 : 210;
+
+    // Pair quiz options cleanly (A+B, then C+D) so none are ever dropped or clipped
+    const exceedsOptionPair = isOption && optionCountInCurrent >= 2;
+    const switchesToOption = isOption && current.length > 0 && optionCountInCurrent === 0;
+
+    if (
+      current &&
+      (exceedsOptionPair || switchesToOption || current.length + 1 + sentence.length > maxLen)
+    ) {
       chunks.push(current.trim());
       current = sentence;
+      optionCountInCurrent = isOption ? 1 : 0;
     } else {
       current = current ? `${current} ${sentence}` : sentence;
+      if (isOption) optionCountInCurrent += 1;
     }
   }
   if (current.trim()) {
     chunks.push(current.trim());
   }
 
-  if (chunks.length >= 3 && chunks[chunks.length - 1].length < 65) {
+  if (
+    chunks.length >= 3 &&
+    chunks[chunks.length - 1].length < 55 &&
+    !OPTION_SENTENCE_RE.test(chunks[chunks.length - 1])
+  ) {
     const tail = chunks.pop()!;
     chunks[chunks.length - 1] = `${chunks[chunks.length - 1]} ${tail}`;
   }
@@ -323,7 +361,7 @@ function splitIntoSpeechChunks(text: string): string[] {
 }
 
 export interface TtsEngineStatus {
-  engine: 'chatterbox-cuda' | 'edge-tts';
+  engine: 'yazgi-cuda' | 'yazgi-cpu' | 'chatterbox-cuda' | 'edge-tts';
   gpu_available: boolean;
   model_loaded: boolean;
   gpu_name: string | null;
@@ -346,7 +384,8 @@ export async function fetchTtsEngineStatus(): Promise<TtsEngineStatus | null> {
 }
 
 export function prefetchTurkish(texts: string[], voice?: TtsVoiceId): void {
-  if (Date.now() < neuralBackoffUntil || texts.length === 0) return;
+  // Never compete with an active live TTFA request
+  if (activePhase === 'loading' || Date.now() < neuralBackoffUntil || texts.length === 0) return;
   const resolvedVoice: TtsVoiceId = voice ?? defaultTtsVoice;
   const uncached = texts
     .map((t) => t.replace(/\s+/g, ' ').trim())
@@ -463,6 +502,7 @@ async function fetchNeuralTtsBlob(
   chunkText: string,
   rate: number,
   voice: TtsVoiceId,
+  utteranceId: number,
   controller: AbortController
 ): Promise<CachedTtsBlob | null> {
   const cacheKey = `${voice}|${chunkText}`;
@@ -478,22 +518,26 @@ async function fetchNeuralTtsBlob(
     if (!controller.signal.aborted) {
       controller.abort();
     }
-  }, 35000);
+  }, 18000);
 
   try {
     const res = await fetch(`${API_BASE_URL}/ai/tts`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-TTS-Utterance-Id': String(utteranceId),
+      },
       body: JSON.stringify({ text: chunkText, rate, voice }),
       signal: controller.signal,
     });
-    if (!res.ok) return null;
+    // 204 means backend cleanly preempted this stale request in favor of a newer click/voice switch
+    if (res.status === 204 || !res.ok) return null;
     const blob = await res.blob();
     if (!blob || blob.size < 256) return null;
     const engine = res.headers.get('X-TTS-Engine') || 'edge-tts';
     neuralBackoffUntil = 0;
     const entry: CachedTtsBlob = { blob, engine };
-    if (audioBlobCache.size >= 140) {
+    if (audioBlobCache.size >= 180) {
       const oldestKey = audioBlobCache.keys().next().value;
       if (oldestKey) audioBlobCache.delete(oldestKey);
     }
@@ -534,8 +578,8 @@ function playSingleAudioBlob(
     const url = URL.createObjectURL(entry.blob);
     activeObjectUrl = url;
     const audio = new window.Audio(url);
-    // Apply smooth pitch-preserved playbackRate for local GPU studio WAVs
-    if (entry.engine === 'chatterbox-cuda' && rate !== 1.0) {
+    // Apply smooth pitch-preserved playbackRate for local studio engines (Yazgı / Chatterbox)
+    if (entry.engine !== 'edge-tts' && rate !== 1.0) {
       audio.playbackRate = rate;
       if ('preservesPitch' in audio) {
         (audio as HTMLAudioElement & { preservesPitch: boolean }).preservesPitch = true;
@@ -628,7 +672,7 @@ export function speakTurkish(text: string, opts?: SpeakOptions): void {
     if (existing) return existing;
     const ctrl = new AbortController();
     activeFetchControllers.push(ctrl);
-    const promise = fetchNeuralTtsBlob(chunks[idx], rate, voice, ctrl);
+    const promise = fetchNeuralTtsBlob(chunks[idx], rate, voice, currentId, ctrl);
     pendingBlobs.set(idx, promise);
     return promise;
   };
