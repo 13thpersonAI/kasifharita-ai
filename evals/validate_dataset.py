@@ -19,6 +19,7 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 DATASET_PATH = Path(__file__).resolve().parent.parent / "data" / "provinces_tr.json"
+PHYSICAL_LAYERS_PATH = Path(__file__).resolve().parent.parent / "data" / "turkey_physical_layers.json"
 
 OFFICIAL_PROVINCES: Dict[int, Tuple[str, str]] = {
     1: ("Adana", "akdeniz"),
@@ -173,6 +174,20 @@ def find_banned_words(text: str) -> List[str]:
     return found
 
 
+def find_tts_awkward_tokens(text: str) -> List[str]:
+    """Detect dotted Roman numerals, mid-sentence dotted ordinals, dotted thousands, or dotted abbrs."""
+    issues: List[str] = []
+    for match in re.finditer(r"\b[IVX]+\.", text):
+        issues.append(f"roman_numeral:{match.group(0)}")
+    for match in re.finditer(r"\b\d+\.(?!\s*$)", text):
+        issues.append(f"mid_sentence_ordinal:{match.group(0)}")
+    for match in re.finditer(r"\d\.\d+", text):
+        issues.append(f"dotted_number:{match.group(0)}")
+    for match in re.finditer(r"\b(?:St|vb|vs|Prof|Dr)\.", text):
+        issues.append(f"dotted_abbr:{match.group(0)}")
+    return issues
+
+
 def validate_dataset(path: Path = DATASET_PATH) -> int:
     errors: List[str] = []
     warnings: List[str] = []
@@ -289,6 +304,9 @@ def validate_dataset(path: Path = DATASET_PATH) -> int:
             bad = find_banned_words(short_intro)
             if bad:
                 errors.append(f"{label} short_intro contains banned word(s) {bad}: {short_intro}")
+            tts_bad = find_tts_awkward_tokens(short_intro)
+            if tts_bad:
+                errors.append(f"{label} short_intro contains TTS-awkward token(s) {tts_bad}: {short_intro}")
 
         fun_fact = prov.get("fun_fact", "")
         if not isinstance(fun_fact, str) or not fun_fact.strip():
@@ -304,6 +322,13 @@ def validate_dataset(path: Path = DATASET_PATH) -> int:
             bad = find_banned_words(fun_fact)
             if bad:
                 errors.append(f"{label} fun_fact contains banned word(s) {bad}: {fun_fact}")
+            tts_bad = find_tts_awkward_tokens(fun_fact)
+            if tts_bad:
+                errors.append(f"{label} fun_fact contains TTS-awkward token(s) {tts_bad}: {fun_fact}")
+            if plate == 17:
+                low_ff = turkish_lower(fun_fact)
+                if "1915 yılında yapılan" in low_ff or "1915 çanakkale köprüsü" not in low_ff:
+                    errors.append(f"{label} fun_fact fails Çanakkale bridge factual guardrail: {fun_fact}")
 
         # Feature arrays (2 each, unique globally, leak-free, readable, child-safe)
         for field in ("geographical", "historical", "regional"):
@@ -339,6 +364,11 @@ def validate_dataset(path: Path = DATASET_PATH) -> int:
                 bad = find_banned_words(stmt)
                 if bad:
                     errors.append(f"{label} {field}[{i}] contains banned word(s) {bad}: {stmt}")
+                tts_bad = find_tts_awkward_tokens(stmt)
+                if tts_bad:
+                    errors.append(f"{label} {field}[{i}] contains TTS-awkward token(s) {tts_bad}: {stmt}")
+                if plate == 64 and "dünyanın en uzun ikinci kanyonu" in turkish_lower(stmt):
+                    errors.append(f"{label} {field}[{i}] contains disputed Ulubey Canyon claim: {stmt}")
 
         # Progressive hints (3 items, NEVER leak province name, unique, hint[2] has plate_code)
         hints = prov.get("hints")
@@ -373,6 +403,11 @@ def validate_dataset(path: Path = DATASET_PATH) -> int:
                 bad = find_banned_words(hint)
                 if bad:
                     errors.append(f"{label} hints[{i}] contains banned word(s) {bad}: {hint}")
+                tts_bad = find_tts_awkward_tokens(hint)
+                if tts_bad:
+                    errors.append(f"{label} hints[{i}] contains TTS-awkward token(s) {tts_bad}: {hint}")
+                if plate == 64 and "dünyanın en uzun ikinci kanyonu" in turkish_lower(hint):
+                    errors.append(f"{label} hints[{i}] contains disputed Ulubey Canyon claim: {hint}")
 
             if isinstance(hints[2], str) and expected_code not in hints[2]:
                 warnings.append(f"{label} hints[2] does not include plate_code '{expected_code}'.")
@@ -386,6 +421,32 @@ def validate_dataset(path: Path = DATASET_PATH) -> int:
     missing_regions = set(region_map.keys()) - set(seen_regions.keys())
     if missing_regions:
         errors.append(f"Regions with 0 provinces: {sorted(missing_regions)}")
+
+    # Validate turkey_physical_layers.json for TTS-awkward tokens & child-safety if present alongside dataset
+    physical_path = path.parent / "turkey_physical_layers.json"
+    if physical_path.exists():
+        try:
+            phys_data = json.loads(physical_path.read_text(encoding="utf-8"))
+            for section in ("mountains", "lakes", "rivers", "climate_zones"):
+                for item in phys_data.get(section, []):
+                    ident = item.get("id") or item.get("region_id") or "<unknown>"
+                    fact = item.get("fact", "")
+                    if not isinstance(fact, str) or not fact.strip():
+                        errors.append(f"[physical:{section}/{ident}] Missing or empty fact.")
+                        continue
+                    w = count_words(fact)
+                    if w > 26:
+                        errors.append(f"[physical:{section}/{ident}] fact exceeds 26 words ({w}): {fact}")
+                    bad = find_banned_words(fact)
+                    if bad:
+                        errors.append(f"[physical:{section}/{ident}] fact contains banned word(s) {bad}: {fact}")
+                    tts_bad = find_tts_awkward_tokens(fact)
+                    if tts_bad:
+                        errors.append(
+                            f"[physical:{section}/{ident}] fact contains TTS-awkward token(s) {tts_bad}: {fact}"
+                        )
+        except json.JSONDecodeError as exc:
+            errors.append(f"Invalid JSON syntax in {physical_path}: {exc}")
 
     # Print summary report
     print("=" * 68)

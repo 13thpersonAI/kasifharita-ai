@@ -13,6 +13,7 @@ import {
   fetchTtsEngineStatus,
   getTtsPhase,
   isTtsSupported,
+  setDefaultTtsRate,
   setDefaultTtsVoice,
   speakTurkish,
   stopSpeaking,
@@ -90,6 +91,7 @@ export const AccessibilityMenu: React.FC<AccessibilityMenuProps> = ({
   const handleSetRate = (rate: 0.85 | 1.0) => {
     const wasSpeaking = speaking;
     stopSpeaking();
+    setDefaultTtsRate(rate);
     onChange({
       ...settings,
       ttsRate: rate,
@@ -169,7 +171,7 @@ export const AccessibilityMenu: React.FC<AccessibilityMenuProps> = ({
                 )}
               </div>
               <p className="text-xs font-bold text-slate-500 mt-0.5">
-                WCAG 2.1 AA+ • Her çocuk için rahat ve anlaşılır okuma deneyimi
+                Herkes için kolay okuma, net renkler ve sesli anlatım
               </p>
             </div>
           </div>
@@ -178,9 +180,9 @@ export const AccessibilityMenu: React.FC<AccessibilityMenuProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Erişilebilirlik menüsünü kapat"
-            className="p-2 rounded-2xl bg-white border-2 border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors cursor-pointer"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-2xl bg-white border-2 border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors cursor-pointer shrink-0"
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5" />
           </button>
         </div>
 
@@ -214,17 +216,21 @@ export const AccessibilityMenu: React.FC<AccessibilityMenuProps> = ({
               aria-checked={settings.dyslexiaMode}
               aria-label="Disleksi Dostu Mod"
               onClick={() => toggleSetting('dyslexiaMode')}
-              className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border-2 transition-colors cursor-pointer ${
-                settings.dyslexiaMode
-                  ? 'bg-amber-500 border-amber-600'
-                  : 'bg-slate-200 border-slate-300'
-              }`}
+              className="inline-flex min-h-[44px] min-w-[52px] shrink-0 items-center justify-center rounded-full cursor-pointer"
             >
               <span
-                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
-                  settings.dyslexiaMode ? 'translate-x-5' : 'translate-x-0.5'
+                className={`relative inline-flex h-7 w-12 items-center rounded-full border-2 transition-colors ${
+                  settings.dyslexiaMode
+                    ? 'bg-amber-500 border-amber-600'
+                    : 'bg-slate-200 border-slate-300'
                 }`}
-              />
+              >
+                <span
+                  className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                    settings.dyslexiaMode ? 'translate-x-5' : 'translate-x-0.5'
+                  }`}
+                />
+              </span>
             </button>
           </div>
         </div>
@@ -259,17 +265,21 @@ export const AccessibilityMenu: React.FC<AccessibilityMenuProps> = ({
               aria-checked={settings.colorblindMode}
               aria-label="Renk Körlüğü Dostu Palet"
               onClick={() => toggleSetting('colorblindMode')}
-              className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border-2 transition-colors cursor-pointer ${
-                settings.colorblindMode
-                  ? 'bg-sky-600 border-sky-700'
-                  : 'bg-slate-200 border-slate-300'
-              }`}
+              className="inline-flex min-h-[44px] min-w-[52px] shrink-0 items-center justify-center rounded-full cursor-pointer"
             >
               <span
-                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
-                  settings.colorblindMode ? 'translate-x-5' : 'translate-x-0.5'
+                className={`relative inline-flex h-7 w-12 items-center rounded-full border-2 transition-colors ${
+                  settings.colorblindMode
+                    ? 'bg-sky-600 border-sky-700'
+                    : 'bg-slate-200 border-slate-300'
                 }`}
-              />
+              >
+                <span
+                  className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                    settings.colorblindMode ? 'translate-x-5' : 'translate-x-0.5'
+                  }`}
+                />
+              </span>
             </button>
           </div>
 
@@ -339,7 +349,7 @@ export const AccessibilityMenu: React.FC<AccessibilityMenuProps> = ({
                     key={v.id}
                     type="button"
                     onClick={() => handleSetVoice(v.id)}
-                    className={`px-2.5 py-2 rounded-xl text-left border-2 transition-all cursor-pointer ${
+                    className={`min-h-[48px] px-3 py-2 rounded-xl text-left border-2 transition-all cursor-pointer ${
                       active
                         ? 'bg-emerald-600 text-white border-emerald-700 shadow-xs'
                         : 'bg-white text-slate-700 border-slate-200 hover:border-emerald-300'
@@ -365,11 +375,11 @@ export const AccessibilityMenu: React.FC<AccessibilityMenuProps> = ({
           {/* Speed Selector */}
           <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 rounded-xl p-2.5 border border-slate-200/80">
             <span className="text-xs font-black text-slate-700">Konuşma Hızı</span>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => handleSetRate(0.85)}
-                className={`px-3 py-1 rounded-xl text-xs font-black border-2 transition-all cursor-pointer ${
+                className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-black border-2 transition-all cursor-pointer ${
                   settings.ttsRate === 0.85
                     ? 'bg-emerald-600 text-white border-emerald-700 shadow-xs'
                     : 'bg-white text-slate-700 border-slate-200 hover:border-emerald-300'
@@ -380,7 +390,7 @@ export const AccessibilityMenu: React.FC<AccessibilityMenuProps> = ({
               <button
                 type="button"
                 onClick={() => handleSetRate(1.0)}
-                className={`px-3 py-1 rounded-xl text-xs font-black border-2 transition-all cursor-pointer ${
+                className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-black border-2 transition-all cursor-pointer ${
                   settings.ttsRate === 1.0
                     ? 'bg-emerald-600 text-white border-emerald-700 shadow-xs'
                     : 'bg-white text-slate-700 border-slate-200 hover:border-emerald-300'
@@ -407,17 +417,21 @@ export const AccessibilityMenu: React.FC<AccessibilityMenuProps> = ({
               aria-checked={settings.ttsAutoRead}
               aria-label="Otomatik Sesli Okuma"
               onClick={() => toggleSetting('ttsAutoRead')}
-              className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border-2 transition-colors cursor-pointer ${
-                settings.ttsAutoRead
-                  ? 'bg-emerald-600 border-emerald-700'
-                  : 'bg-slate-200 border-slate-300'
-              }`}
+              className="inline-flex min-h-[44px] min-w-[52px] shrink-0 items-center justify-center rounded-full cursor-pointer"
             >
               <span
-                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
-                  settings.ttsAutoRead ? 'translate-x-5' : 'translate-x-0.5'
+                className={`relative inline-flex h-7 w-12 items-center rounded-full border-2 transition-colors ${
+                  settings.ttsAutoRead
+                    ? 'bg-emerald-600 border-emerald-700'
+                    : 'bg-slate-200 border-slate-300'
                 }`}
-              />
+              >
+                <span
+                  className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                    settings.ttsAutoRead ? 'translate-x-5' : 'translate-x-0.5'
+                  }`}
+                />
+              </span>
             </button>
           </div>
 
@@ -427,7 +441,7 @@ export const AccessibilityMenu: React.FC<AccessibilityMenuProps> = ({
               type="button"
               disabled={!ttsAvailable}
               onClick={handleTestVoice}
-              className={`flex-1 py-2.5 px-4 rounded-xl font-black text-xs sm:text-sm border-2 transition-all cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed ${
+              className={`flex-1 min-h-[44px] py-2.5 px-4 rounded-xl font-black text-xs sm:text-sm border-2 transition-all cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed ${
                 speaking
                   ? 'bg-rose-500 hover:bg-rose-600 text-white border-rose-600'
                   : 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700'
@@ -450,7 +464,7 @@ export const AccessibilityMenu: React.FC<AccessibilityMenuProps> = ({
               <button
                 type="button"
                 onClick={stopSpeaking}
-                className="py-2.5 px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 border-2 border-slate-300 text-slate-800 font-black text-xs sm:text-sm cursor-pointer"
+                className="min-h-[44px] py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 border-2 border-slate-300 text-slate-800 font-black text-xs sm:text-sm cursor-pointer"
               >
                 Durdur
               </button>
@@ -496,7 +510,7 @@ export const AccessibilityMenu: React.FC<AccessibilityMenuProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-5 py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-900 text-white font-black text-sm cursor-pointer transition-colors"
+            className="min-h-[44px] px-5 py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-900 text-white font-black text-sm cursor-pointer transition-colors"
           >
             Tamam, Haritaya Dön
           </button>

@@ -43,6 +43,19 @@ function readInitialStoredVoice(): TtsVoiceId {
   return 'ahmet';
 }
 
+function readInitialStoredRate(): 0.85 | 1.0 {
+  if (typeof window === 'undefined') return 1.0;
+  try {
+    const raw = window.localStorage.getItem(A11Y_STORAGE_KEY);
+    if (!raw) return 1.0;
+    const parsed = JSON.parse(raw) as { ttsRate?: number };
+    return parsed.ttsRate === 0.85 ? 0.85 : 1.0;
+  } catch {
+    // Ignore storage read errors
+  }
+  return 1.0;
+}
+
 let activePhase: TtsPhase = 'idle';
 let activeUtteranceId = 0;
 let activeAudio: HTMLAudioElement | null = null;
@@ -54,6 +67,7 @@ let activeKeepaliveTimer: number | null = null;
 let activeBrowserUtterance: SpeechSynthesisUtterance | null = null;
 let lastUsedEngine: TtsEngineKind = 'neural';
 let defaultTtsVoice: TtsVoiceId = readInitialStoredVoice();
+let defaultTtsRate: 0.85 | 1.0 = readInitialStoredRate();
 let neuralBackoffUntil = 0;
 
 interface CachedTtsBlob {
@@ -66,11 +80,30 @@ const listeners = new Set<TtsListener>();
 const phaseListeners = new Set<TtsPhaseListener>();
 
 export function setDefaultTtsVoice(voice: TtsVoiceId): void {
+  if (voice !== defaultTtsVoice) {
+    defaultTtsVoice = voice;
+    stopSpeaking();
+    return;
+  }
   defaultTtsVoice = voice;
 }
 
 export function getDefaultTtsVoice(): TtsVoiceId {
   return defaultTtsVoice;
+}
+
+export function setDefaultTtsRate(rate: number): void {
+  const normalized: 0.85 | 1.0 = rate === 0.85 ? 0.85 : 1.0;
+  if (normalized !== defaultTtsRate) {
+    defaultTtsRate = normalized;
+    stopSpeaking();
+    return;
+  }
+  defaultTtsRate = normalized;
+}
+
+export function getDefaultTtsRate(): 0.85 | 1.0 {
+  return defaultTtsRate;
 }
 
 export function getTtsPhase(): TtsPhase {
@@ -294,6 +327,35 @@ export function buildQuizSpeechText(
 }
 
 const OPTION_SENTENCE_RE = /^[A-D]\s+şıkkı[,:]/i;
+const DOT_PLACEHOLDER = '\uE000';
+
+function protectNonBoundaryDots(text: string): string {
+  let out = text;
+  // Protect M.Ö. / M.S. internal + trailing dot unless immediately followed by a quiz option
+  out = out.replace(
+    /\b(M)\.(Ö|S)\.(?!\s+[A-D]\s+şıkkı\b)/gi,
+    `$1${DOT_PLACEHOLDER}$2${DOT_PLACEHOLDER}`
+  );
+  // Protect remaining M.Ö. / M.S. internal dot even before a boundary
+  out = out.replace(/\b(M)\.(Ö|S)\./gi, `$1${DOT_PLACEHOLDER}$2.`);
+  // Protect decimal / thousand separators between digits (e.g. 1.355, 1.000.000)
+  while (/\d\.\d/.test(out)) {
+    out = out.replace(/(\d)\.(\d)/g, `$1${DOT_PLACEHOLDER}$2`);
+  }
+  // Protect Roman numeral ordinals (I., II., III., IV., V., ...) before a word
+  out = out.replace(
+    /\b(I|II|III|IV|V|VI|VII|VIII|IX|X)\.(?=\s+(?![A-D]\s+şıkkı\b)[A-Za-zÇĞİÖŞÜçğıöşü0-9])/g,
+    `$1${DOT_PLACEHOLDER}`
+  );
+  // Protect numeric ordinals followed by lowercase Turkish continuation (e.g. 18. yüzyıl, 81. ili)
+  out = out.replace(/\b(\d{1,4})\.(?=\s+[a-zçğıöşü])/g, `$1${DOT_PLACEHOLDER}`);
+  // Protect common Turkish abbreviations before continuation
+  out = out.replace(
+    /\b(yy|vb|vs|vd|bkz|örn|dr|prof)\.(?=\s+(?![A-D]\s+şıkkı\b)[a-zçğıöşüA-ZÇĞİÖŞÜ0-9])/gi,
+    `$1${DOT_PLACEHOLDER}`
+  );
+  return out;
+}
 
 /**
  * Global-standard TTFA (Time-to-First-Audio) sentence splitter:
@@ -302,12 +364,13 @@ const OPTION_SENTENCE_RE = /^[A-D]\s+şıkkı[,:]/i;
  *   uncached narrations start playing in ~0.4-0.5s!
  * - Packs quiz options (A/B/C/D) cleanly in pairs (A+B, C+D) so every single
  *   option is read crisply with zero skipped choices and seamless prefetching.
- * - Groups narrative sentences into balanced ~180-210 char chunks that prefetch
- *   in ~0.5s while the previous chunk is playing.
+ * - Guards abbreviations (M.Ö., M.S.), dotted numbers (1.355), ordinals (18.),
+ *   and Roman numerals (II.) so options and sentences never split mid-phrase.
  */
 function splitIntoSpeechChunks(text: string): string[] {
-  const sentences = (text.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g) ?? [text])
-    .map((s) => s.trim())
+  const guarded = protectNonBoundaryDots(text);
+  const sentences = (guarded.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g) ?? [guarded])
+    .map((s) => s.replace(/\uE000/g, '.').trim())
     .filter(Boolean);
 
   if (sentences.length <= 1) return [text];
@@ -316,7 +379,7 @@ function splitIntoSpeechChunks(text: string): string[] {
   let startIdx = 0;
 
   // Isolate the opening sentence as Chunk 0 for ultra-fast TTFA & exact pre-warm cache hits!
-  if (sentences[0].length <= 145) {
+  if (sentences[0].length <= 145 && !OPTION_SENTENCE_RE.test(sentences[0])) {
     chunks.push(sentences[0]);
     startIdx = 1;
   }
@@ -383,13 +446,14 @@ export async function fetchTtsEngineStatus(): Promise<TtsEngineStatus | null> {
   }
 }
 
-export function prefetchTurkish(texts: string[], voice?: TtsVoiceId): void {
+export function prefetchTurkish(texts: string[], voice?: TtsVoiceId, rate?: number): void {
   // Never compete with an active live TTFA request
   if (activePhase === 'loading' || Date.now() < neuralBackoffUntil || texts.length === 0) return;
   const resolvedVoice: TtsVoiceId = voice ?? defaultTtsVoice;
+  const resolvedRate: number = rate ?? defaultTtsRate;
   const uncached = texts
     .map((t) => t.replace(/\s+/g, ' ').trim())
-    .filter((t) => t.length > 0 && !audioBlobCache.has(`${resolvedVoice}|${t}`))
+    .filter((t) => t.length > 0 && !audioBlobCache.has(`${resolvedVoice}|${resolvedRate}|${t}`))
     .slice(0, 4);
 
   if (uncached.length === 0) return;
@@ -401,6 +465,52 @@ export function prefetchTurkish(texts: string[], voice?: TtsVoiceId): void {
   }).catch(() => {
     // Speculative prefetch is strictly best-effort
   });
+}
+
+const ROMAN_ORDINAL_MAP: Record<string, string> = {
+  I: 'Birinci',
+  II: 'İkinci',
+  III: 'Üçüncü',
+  IV: 'Dördüncü',
+  V: 'Beşinci',
+  VI: 'Altıncı',
+  VII: 'Yedinci',
+  VIII: 'Sekizinci',
+  IX: 'Dokuzuncu',
+  X: 'Onuncu',
+};
+
+/**
+ * Normalize abbreviations, units, Roman numerals, and dotted thousands for
+ * natural Turkish pronunciation in offline browser Web Speech API fallback.
+ */
+export function normalizeTurkishSpeechForBrowser(text: string): string {
+  let out = text
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{2300}-\u{23FF}\uFE0E\uFE0F\u200D\u20E3]/gu, ' ')
+    .replace(/\bM\.Ö\.?/gi, 'milattan önce')
+    .replace(/\bM\.S\.?/gi, 'milattan sonra')
+    .replace(/\bUNESCO\b/g, 'Unesko')
+    .replace(/\bMEB\b/g, 'Meb')
+    .replace(/\bTYMM\b/g, 'Türkiye Yüzyılı Maarif Modeli')
+    .replace(/km²/gi, 'kilometrekare')
+    .replace(/\bkm\b/gi, 'kilometre')
+    .replace(
+      /\b(I|II|III|IV|V|VI|VII|VIII|IX|X)\.(?=\s+[A-Za-zÇĞİÖŞÜçğıöşü0-9])/g,
+      (_, roman: string) => ROMAN_ORDINAL_MAP[roman] ?? roman
+    );
+
+  // Strip thousand-separator dots inside numbers (e.g. 1.355 -> 1355)
+  while (/\d\.\d{3}(?!\d)/.test(out)) {
+    out = out.replace(/(\d)\.(\d{3})(?!\d)/g, '$1$2');
+  }
+
+  return out
+    .replace(/: /g, ', ')
+    .replace(/ [—–] /g, ', ')
+    .replace(/\.{2,}/g, '.')
+    .replace(/([,;:])\./g, '.')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 function speakWithBrowserFallback(
@@ -420,16 +530,17 @@ function speakWithBrowserFallback(
 
   try {
     window.speechSynthesis.cancel();
+    const browserReadyText = normalizeTurkishSpeechForBrowser(cleaned) || cleaned;
 
     // Small 65ms delay works around Chromium/Windows bug where cancel() + immediate speak() drops audio.
     activeFallbackTimer = window.setTimeout(() => {
       activeFallbackTimer = null;
       if (currentId !== activeUtteranceId) return;
 
-      const utterance = new window.SpeechSynthesisUtterance(cleaned);
+      const utterance = new window.SpeechSynthesisUtterance(browserReadyText);
       activeBrowserUtterance = utterance; // Keep strong module ref so Chromium never GCs mid-speech
       utterance.lang = 'tr-TR';
-      utterance.rate = opts?.rate ?? 1.0;
+      utterance.rate = opts?.rate ?? defaultTtsRate;
       // Subtle pitch hint when OS has only one Turkish voice
       utterance.pitch =
         opts?.pitch ?? (voiceId === 'emel' ? 1.12 : 0.96);
@@ -505,7 +616,7 @@ async function fetchNeuralTtsBlob(
   utteranceId: number,
   controller: AbortController
 ): Promise<CachedTtsBlob | null> {
-  const cacheKey = `${voice}|${chunkText}`;
+  const cacheKey = `${voice}|${rate}|${chunkText}`;
   const cached = audioBlobCache.get(cacheKey);
   if (cached) return cached;
 
@@ -659,7 +770,7 @@ export function speakTurkish(text: string, opts?: SpeakOptions): void {
     }
   }
 
-  const rate = opts?.rate ?? 1.0;
+  const rate = opts?.rate ?? defaultTtsRate;
   const voice: TtsVoiceId = opts?.voice ?? defaultTtsVoice;
   const chunks = splitIntoSpeechChunks(cleaned);
 

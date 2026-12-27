@@ -61,6 +61,54 @@ TURKISH_PRONUNCIATIONS: dict[str, str] = {
 
 _TR_ONES = ("", "bir", "iki", "üç", "dört", "beş", "altı", "yedi", "sekiz", "dokuz")
 _PLATE_ZERO_RE = re.compile(r"\b0([1-9])\b")
+_EMOJI_STRIP_RE = re.compile(
+    "["
+    "\U0001F300-\U0001FAFF"
+    "\U00002600-\U000027BF"
+    "\U00002B00-\U00002BFF"
+    "\U00002300-\U000023FF"
+    "\uFE0E\uFE0F\u200D\u20E3"
+    "\x00-\x1f\x7f"
+    "]+",
+    flags=re.UNICODE,
+)
+_THOUSANDS_DOT_RE = re.compile(r"\b(\d{1,3})(?:\.(\d{3}))+\b")
+_ROMAN_FOLLOW_RE = r"(?=\s+(?:[A-ZÇĞİÖŞÜ]|yüzyıl\b|dönem\b|etap\b|sınıf\b|kademe\b|bölüm\b|sırada\b))"
+_ROMAN_IV_RE = re.compile(rf"(?<![A-Za-zÇĞİÖŞÜçğıöşü.])IV\.{_ROMAN_FOLLOW_RE}")
+_ROMAN_III_RE = re.compile(rf"(?<![A-Za-zÇĞİÖŞÜçğıöşü.])III\.{_ROMAN_FOLLOW_RE}")
+_ROMAN_II_RE = re.compile(rf"(?<![A-Za-zÇĞİÖŞÜçğıöşü.])II\.{_ROMAN_FOLLOW_RE}")
+_MO_RE = re.compile(
+    r"(?<![A-Za-zÇĞİÖŞÜçğıöşü])M\.\s*Ö\.(?=\s|$|\d|[,;:!?])",
+    flags=re.IGNORECASE,
+)
+_MS_RE = re.compile(
+    r"(?<![A-Za-zÇĞİÖŞÜçğıöşü])M\.\s*S\.(?=\s|$|\d|[,;:!?])",
+    flags=re.IGNORECASE,
+)
+_KM2_RE = re.compile(r"(?<![A-Za-zÇĞİÖŞÜçğıöşü])km²(?![A-Za-zÇĞİÖŞÜçğıöşü²])")
+_KM_RE = re.compile(r"(?<![A-Za-zÇĞİÖŞÜçğıöşü])km(?![A-Za-zÇĞİÖŞÜçğıöşü²])")
+
+
+def normalize_turkish_tts_text(raw: str) -> str:
+    """Shared Turkish TTS text normalization for both Yazgı-TTS-1 and edge-tts."""
+    text = _EMOJI_STRIP_RE.sub(" ", raw or "")
+    text = _MO_RE.sub("milattan önce", text)
+    text = _MS_RE.sub("milattan sonra", text)
+    text = re.sub(r"(milattan (?:önce|sonra))(\d)", r"\1 \2", text)
+    text = re.sub(r"\bUNESCO\b", "Unesko", text)
+    text = re.sub(r"\bMEB\b", "Meb", text)
+    text = re.sub(r"\bTYMM\b", "Tüm", text)
+    text = _THOUSANDS_DOT_RE.sub(lambda m: m.group(0).replace(".", ""), text)
+    text = _ROMAN_IV_RE.sub("Dördüncü", text)
+    text = _ROMAN_III_RE.sub("Üçüncü", text)
+    text = _ROMAN_II_RE.sub("İkinci", text)
+    text = _KM2_RE.sub(" kilometrekare", text)
+    text = _KM_RE.sub(" kilometre", text)
+    text = text.replace(": ", ", ").replace(" — ", ", ").replace(" – ", ", ")
+    text = re.sub(r"\.{2,}", ".", text)
+    text = re.sub(r"([,;:])\.", ".", text)
+    text = " ".join(text.split()).strip()
+    return text
 
 
 class TtsCancelledError(Exception):
@@ -101,10 +149,14 @@ class LocalGpuTtsEngine:
         self._load_lock = threading.Lock()
         self._infer_lock = threading.Lock()
         self._state_lock = threading.Lock()
+        self._prune_lock = threading.Lock()
         self._high_priority_waiting = 0
         self._high_priority_done = threading.Condition(self._state_lock)
         self._live_utterance_id = 0
         self._last_live_at = 0.0
+        self._disk_writes_since_prune = 0
+        self._prune_in_progress = False
+        self._shutdown_event = threading.Event()
 
         self._tts: Any = None
         self._sr: int = 24000
@@ -116,7 +168,7 @@ class LocalGpuTtsEngine:
         self._file_ext: str = "ogg"
         self._use_opus: bool = True
 
-        self._prefetch_queue: queue.PriorityQueue[tuple[int, int, str, str]] = queue.PriorityQueue()
+        self._prefetch_queue: queue.PriorityQueue[tuple[int, int, str, Optional[str]]] = queue.PriorityQueue()
         self._prefetch_seen: set[tuple[str, str]] = set()
         self._prefetch_seq = 0
         self._prewarmed_count = 0
@@ -215,7 +267,7 @@ class LocalGpuTtsEngine:
         return self._cache_dir / f"yz1_{norm_voice}_{digest}.{self._file_ext}"
 
     def get_cached_audio(self, text: str, voice_key: str) -> Optional[bytes]:
-        spoken = _normalize_plate_codes(text)
+        spoken = _normalize_plate_codes(normalize_turkish_tts_text(text))
         path = self._disk_cache_path(spoken, voice_key)
         if path is not None and path.exists():
             try:
@@ -235,26 +287,49 @@ class LocalGpuTtsEngine:
             tmp_path = path.with_suffix(".tmp")
             tmp_path.write_bytes(audio_bytes)
             tmp_path.replace(path)
-            self._prune_disk_cache_if_needed()
+            self._maybe_schedule_disk_prune()
         except Exception as exc:
             logger.warning("local_gpu_tts_disk_write_failed: %r", exc)
+
+    def _maybe_schedule_disk_prune(self) -> None:
+        should_spawn = False
+        with self._state_lock:
+            self._disk_writes_since_prune += 1
+            if self._disk_writes_since_prune >= 25 and not self._prune_in_progress:
+                self._disk_writes_since_prune = 0
+                self._prune_in_progress = True
+                should_spawn = True
+        if should_spawn:
+            threading.Thread(
+                target=self._run_background_prune,
+                name="yazgi-cache-prune",
+                daemon=True,
+            ).start()
+
+    def _run_background_prune(self) -> None:
+        try:
+            self._prune_disk_cache_if_needed()
+        finally:
+            with self._state_lock:
+                self._prune_in_progress = False
 
     def _prune_disk_cache_if_needed(self) -> None:
         if self._cache_dir is None:
             return
-        try:
-            files = sorted(
-                self._cache_dir.glob(f"yz1_*.{self._file_ext}"),
-                key=lambda p: p.stat().st_mtime,
-            )
-            total = sum(f.stat().st_size for f in files)
-            while total > self._max_disk_cache_bytes and len(files) > 20:
-                oldest = files.pop(0)
-                sz = oldest.stat().st_size
-                oldest.unlink(missing_ok=True)
-                total -= sz
-        except Exception:
-            pass
+        with self._prune_lock:
+            try:
+                files = sorted(
+                    self._cache_dir.glob(f"yz1_*.{self._file_ext}"),
+                    key=lambda p: p.stat().st_mtime,
+                )
+                total = sum(f.stat().st_size for f in files)
+                while total > self._max_disk_cache_bytes and len(files) > 20:
+                    oldest = files.pop(0)
+                    sz = oldest.stat().st_size
+                    oldest.unlink(missing_ok=True)
+                    total -= sz
+            except Exception:
+                pass
 
     def ensure_loaded(self) -> bool:
         if not self.is_available():
@@ -331,9 +406,9 @@ class LocalGpuTtsEngine:
         priority: int = 10,
     ) -> bool:
         """Enqueue a low-priority speculative or background pre-warm synthesis job."""
-        if not self.is_available():
+        if not self.is_available() or self._shutdown_event.is_set():
             return False
-        cleaned = " ".join(text.split()).strip()
+        cleaned = normalize_turkish_tts_text(text)
         if not cleaned:
             return False
         norm_voice = self._norm_voice(voice_key)
@@ -349,9 +424,16 @@ class LocalGpuTtsEngine:
         self._prefetch_queue.put((priority, seq, norm_voice, cleaned))
         return True
 
+    def shutdown(self) -> None:
+        """Signal the background pre-warmer thread to wake cleanly and exit."""
+        self._shutdown_event.set()
+        with self._state_lock:
+            self._high_priority_done.notify_all()
+        self._prefetch_queue.put((-1, -1, "", None))
+
     def start_background_prewarmer(self, provinces: list[Any]) -> None:
         """Warm CUDA-Graph model, cache voice-switch previews, then gently cache 81 openings while idle."""
-        if not self.is_available() or self._worker_started:
+        if not self.is_available() or self._worker_started or self._shutdown_event.is_set():
             return
         self._worker_started = True
 
@@ -383,43 +465,55 @@ class LocalGpuTtsEngine:
         def _worker_loop() -> None:
             if not self.ensure_loaded():
                 return
-            while True:
-                try:
-                    prio, _seq, voice_key, text = self._prefetch_queue.get(timeout=2.0)
-                except queue.Empty:
-                    continue
+            while not self._shutdown_event.is_set():
+                prio, _seq, voice_key, text = self._prefetch_queue.get()
+                if text is None or self._shutdown_event.is_set():
+                    break
 
                 # Wait while any live user request is running OR within 5s of user activity
                 # (except the 4 startup voice-switch confirmation clips with prio <= 3)
-                while True:
+                while not self._shutdown_event.is_set():
                     with self._state_lock:
                         if self._high_priority_waiting > 0:
                             self._high_priority_done.wait(timeout=0.5)
                             continue
                         idle_for = time.monotonic() - self._last_live_at
                     if prio > 3 and self._last_live_at > 0 and idle_for < 5.0:
-                        time.sleep(min(0.5, 5.0 - idle_for))
+                        self._shutdown_event.wait(timeout=min(0.5, 5.0 - idle_for))
                         continue
                     break
 
+                if self._shutdown_event.is_set():
+                    break
+
+                requeue_cancelled = False
                 try:
-                    if self.get_cached_audio(text, voice_key) is None:
-                        self._synthesize_internal(
+                    cached_bytes = self.get_cached_audio(text, voice_key)
+                    if cached_bytes is not None and len(cached_bytes) > 256:
+                        self._prewarmed_count += 1
+                    else:
+                        audio_bytes, _ = self._synthesize_internal(
                             text,
                             voice_key,
                             is_high_priority=False,
                             allow_during_grace=(prio <= 3),
                         )
-                    self._prewarmed_count += 1
+                        if audio_bytes and len(audio_bytes) > 256:
+                            self._prewarmed_count += 1
                 except TtsCancelledError:
-                    # Re-queue cancelled background item at lower priority so it finishes later when idle
-                    self.enqueue_prefetch(text, voice_key, priority=max(prio, 20))
+                    requeue_cancelled = True
                 except Exception as exc:
                     logger.debug("tts_prewarm_skip voice=%s error=%r", voice_key, exc)
                 finally:
                     with self._state_lock:
                         self._prefetch_seen.discard((voice_key, text))
-                    time.sleep(0.08)
+
+                if requeue_cancelled and not self._shutdown_event.is_set():
+                    # Re-queue cancelled background item at lower priority after clearing _prefetch_seen
+                    self.enqueue_prefetch(text, voice_key, priority=max(prio, 20))
+
+                if not self._shutdown_event.is_set():
+                    self._shutdown_event.wait(timeout=0.08)
 
         thread = threading.Thread(
             target=_worker_loop,
@@ -594,9 +688,10 @@ class LocalGpuTtsEngine:
         allow_during_grace: bool = False,
     ) -> tuple[bytes, bool]:
         norm_voice = self._norm_voice(voice_key)
-        spoken_text = _normalize_plate_codes(text)
+        normalized_text = normalize_turkish_tts_text(text)
+        spoken_text = _normalize_plate_codes(normalized_text)
 
-        cached = self.get_cached_audio(text, norm_voice)
+        cached = self.get_cached_audio(normalized_text, norm_voice)
         if cached is not None:
             return cached, True
 
@@ -628,7 +723,7 @@ class LocalGpuTtsEngine:
                 ):
                     raise TtsCancelledError("Aborted on lock acquire")
 
-                cached_again = self.get_cached_audio(text, norm_voice)
+                cached_again = self.get_cached_audio(normalized_text, norm_voice)
                 if cached_again is not None:
                     return cached_again, True
 

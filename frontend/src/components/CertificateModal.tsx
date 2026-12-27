@@ -190,7 +190,7 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Sertifikayı kapat"
-            className="p-2 rounded-xl bg-white/60 hover:bg-white text-slate-900 transition-colors cursor-pointer"
+            className="min-w-[40px] min-h-[40px] flex items-center justify-center p-2 rounded-xl bg-white/60 hover:bg-white text-slate-900 transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>

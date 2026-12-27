@@ -23,6 +23,7 @@ import {
   getTtsPhase,
   isCurrentlySpeaking,
   isTtsSupported,
+  prefetchTurkish,
   speakTurkish,
   stopSpeaking,
   subscribeTtsPhase,
@@ -138,18 +139,23 @@ export const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
     };
   }, [onHighlightProvince]);
 
-  // Auto-read question AND all 4 options (A, B, C, D) when TTS auto-read is enabled
+  // Auto-read question AND all 4 options (A, B, C, D) when TTS auto-read is enabled;
+  // otherwise speculatively prefetch prompt so clicking "Soruyu Dinle" plays immediately
   useEffect(() => {
     setSpeakingKey(null);
     stopSpeaking();
-    if (phase === 'playing' && question && a11y.ttsAutoRead && ttsAvailable) {
-      const fullQuizSpeech = buildQuizSpeechText(question.prompt, question.options);
-      setSpeakingKey('question');
-      speakTurkish(fullQuizSpeech, {
-        rate: a11y.ttsRate,
-        voice: a11y.ttsVoice,
-        onEnd: () => setSpeakingKey((prev) => (prev === 'question' ? null : prev)),
-      });
+    if (phase === 'playing' && question && ttsAvailable) {
+      if (a11y.ttsAutoRead) {
+        const fullQuizSpeech = buildQuizSpeechText(question.prompt, question.options);
+        setSpeakingKey('question');
+        speakTurkish(fullQuizSpeech, {
+          rate: a11y.ttsRate,
+          voice: a11y.ttsVoice,
+          onEnd: () => setSpeakingKey((prev) => (prev === 'question' ? null : prev)),
+        });
+      } else {
+        prefetchTurkish([question.prompt], a11y.ttsVoice);
+      }
     }
   }, [phase, question?.question_id]);
 
@@ -484,8 +490,8 @@ export const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
         <div className="rounded-2xl bg-emerald-50/80 border border-emerald-200 px-3.5 py-2.5 flex items-start gap-2.5 text-xs font-bold text-emerald-900">
           <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
           <span>
-            Her doğru cevap <strong>+10 puan</strong>! Sorular MEB 3-4. sınıf kazanımlarından gelir ve
-            haritada canlı parlar.
+            Her doğru cevap <strong>+10 puan</strong>! Sorular Türkiye&apos;nin 81 ili ve bölgelerinden
+            gelir ve haritada canlı parlar.
           </span>
         </div>
 
@@ -696,7 +702,7 @@ export const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
           <div className="flex items-center gap-2 text-slate-700 font-extrabold text-sm">
             <Loader2 className="w-5 h-5 animate-spin text-pink-500" />
             <span>
-              {activeTeamEmoji} {activeTeamName} için MEB sorusu hazırlanıyor...
+              {activeTeamEmoji} {activeTeamName} için Türkiye sorusu hazırlanıyor...
             </span>
           </div>
         </div>
@@ -716,16 +722,16 @@ export const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
         </div>
       ) : (
         <div key={question.question_id} className="flex-1 flex flex-col gap-3 animate-pop-in">
-          {/* Mode + MEB Outcome Meta Row */}
+          {/* Mode + Question Tag Meta Row */}
           <div className="flex flex-wrap items-center justify-between gap-1.5">
             {modeMeta && (
               <span className={`px-2.5 py-1 rounded-full text-xs font-black border ${modeMeta.badge}`}>
                 {modeMeta.title}
               </span>
             )}
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] font-extrabold text-slate-600">
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-[11px] font-extrabold text-slate-600">
               <BookOpen className="w-3 h-3 text-sky-500" />
-              {question.meb_outcome.replace('MEB-2018-', '').replace('TYMM-2024-', 'TYMM ')}
+              Türkiye Sorusu
             </span>
           </div>
 
@@ -770,7 +776,7 @@ export const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => toggleSpeak('question', questionSpeechText)}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-black border transition-colors cursor-pointer ${
+                    className={`min-h-[40px] inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-black border transition-colors cursor-pointer ${
                       speakingKey === 'question'
                         ? ttsPhase === 'loading'
                           ? 'bg-amber-100 border-amber-400 text-amber-950'
@@ -832,7 +838,7 @@ export const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
                   type="button"
                   disabled={isAnswered || loadingAnswer}
                   onClick={() => void handleSelectOption(opt.id)}
-                  className={`w-full text-left rounded-2xl p-3 sm:p-3.5 border-2 transition-all flex items-center gap-3 ${
+                  className={`min-h-[44px] w-full text-left rounded-2xl p-3 sm:p-3.5 border-2 transition-all flex items-center gap-3 ${
                     !isAnswered ? 'cursor-pointer' : 'cursor-default'
                   } ${cardClass}`}
                 >
@@ -933,7 +939,7 @@ export const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
                 type="button"
                 disabled={loadingHint}
                 onClick={() => void handleRequestHint()}
-                className="btn-3d flex-1 py-3 px-4 rounded-2xl bg-sky-100 hover:bg-sky-200 border-2 border-sky-300 text-sky-900 font-black text-xs sm:text-sm cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-60"
+                className="btn-3d min-h-[44px] flex-1 py-3 px-4 rounded-2xl bg-sky-100 hover:bg-sky-200 border-2 border-sky-300 text-sky-900 font-black text-xs sm:text-sm cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-60"
               >
                 {loadingHint ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -949,7 +955,7 @@ export const TeamArenaPanel: React.FC<TeamArenaPanelProps> = ({
                 type="button"
                 disabled={loadingQuestion}
                 onClick={() => void handleAdvanceTurn()}
-                className="btn-3d flex-1 py-3.5 px-5 rounded-2xl bg-gradient-to-r from-pink-500 via-rose-500 to-orange-500 hover:from-pink-600 hover:to-orange-600 border-rose-700 text-white font-black text-sm sm:text-base shadow-md cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60"
+                className="btn-3d min-h-[44px] flex-1 py-3.5 px-5 rounded-2xl bg-gradient-to-r from-pink-500 via-rose-500 to-orange-500 hover:from-pink-600 hover:to-orange-600 border-rose-700 text-white font-black text-sm sm:text-base shadow-md cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60"
               >
                 {isFinalQuestion ? (
                   <>

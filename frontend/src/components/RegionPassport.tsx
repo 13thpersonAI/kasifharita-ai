@@ -201,7 +201,7 @@ export const RegionPassport: React.FC<RegionPassportProps> = React.memo(({
           <div className="flex flex-wrap items-center justify-end gap-2 text-xs font-extrabold">
             <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800">
               <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-              YZ Önerisi: {profile.recommended_region_name}
+              Sıradaki Öneri: {profile.recommended_region_name}
             </span>
             <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800">
               Açılan Damga: {profile.unlocked_badges.length}/7
@@ -255,9 +255,9 @@ export const RegionPassport: React.FC<RegionPassportProps> = React.memo(({
                     ) : isRecommended ? (
                       <span
                         className="px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black"
-                        title="Vygotsky ZPD Önerilen Bölge"
+                        title="Sana Özel Önerilen Bölge"
                       >
-                        ZPD ★
+                        Sıradaki ★
                       </span>
                     ) : null}
                   </div>
@@ -276,7 +276,7 @@ export const RegionPassport: React.FC<RegionPassportProps> = React.memo(({
 
                   <div className="space-y-1">
                     <div className="flex items-center justify-between text-[10px] font-extrabold text-slate-600">
-                      <span>BKT P(L)</span>
+                      <span>Ustalık</span>
                       <span style={{ color: palette.badgeText }}>%{mastery}</span>
                     </div>
                     <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">

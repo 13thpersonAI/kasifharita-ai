@@ -158,7 +158,7 @@ export const RoutePanel: React.FC<RoutePanelProps> = ({
       key={routeState.route_id}
       className="atlas-card rounded-3xl p-4 sm:p-5 flex flex-col gap-3.5 h-full animate-pop-in"
     >
-      {/* Top Meta Row: Mode Badge + TTS Listen Button + MEB SB.4.3.1 */}
+      {/* Top Meta Row: Mode Badge + TTS Listen Button + Komşu Sınırlar */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-black bg-indigo-100 text-indigo-800 border border-indigo-200">
           <RouteIcon className="w-3.5 h-3.5" />
@@ -169,7 +169,7 @@ export const RoutePanel: React.FC<RoutePanelProps> = ({
             <button
               type="button"
               onClick={handleToggleSpeakMission}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-black border transition-colors cursor-pointer ${
+              className={`min-h-[40px] inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-black border transition-colors cursor-pointer ${
                 speakingMission
                   ? ttsPhase === 'loading'
                     ? 'bg-amber-100 border-amber-400 text-amber-950'
@@ -197,9 +197,9 @@ export const RoutePanel: React.FC<RoutePanelProps> = ({
               )}
             </button>
           )}
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] font-extrabold text-emerald-800">
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] font-extrabold text-emerald-800">
             <BookOpen className="w-3 h-3 text-emerald-600" />
-            SB.4.3.1
+            Komşu Sınırlar
           </span>
         </div>
       </div>
@@ -400,7 +400,7 @@ export const RoutePanel: React.FC<RoutePanelProps> = ({
             type="button"
             disabled={loadingHint || loadingStep}
             onClick={onRequestHint}
-            className="flex-1 py-2.5 px-3.5 rounded-2xl bg-amber-100 hover:bg-amber-200 border-2 border-amber-300 text-amber-950 font-black text-xs sm:text-sm transition-all cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-60"
+            className="min-h-[44px] flex-1 py-2.5 px-3.5 rounded-2xl bg-amber-100 hover:bg-amber-200 border-2 border-amber-300 text-amber-950 font-black text-xs sm:text-sm transition-all cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-60"
           >
             {loadingHint ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -415,7 +415,7 @@ export const RoutePanel: React.FC<RoutePanelProps> = ({
           type="button"
           disabled={loadingRoute}
           onClick={() => onStartNewRoute(difficulty)}
-          className={`flex-1 py-2.5 px-4 rounded-2xl font-black text-xs sm:text-sm shadow-sm transition-all cursor-pointer flex items-center justify-center gap-1.5 active:scale-[0.98] disabled:opacity-60 ${
+          className={`min-h-[44px] flex-1 py-2.5 px-4 rounded-2xl font-black text-xs sm:text-sm shadow-sm transition-all cursor-pointer flex items-center justify-center gap-1.5 active:scale-[0.98] disabled:opacity-60 ${
             routeState.completed
               ? 'bg-gradient-to-r from-indigo-500 to-emerald-500 hover:from-indigo-600 hover:to-emerald-600 text-white'
               : 'bg-slate-800 hover:bg-slate-900 text-white'

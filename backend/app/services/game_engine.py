@@ -323,7 +323,7 @@ class GameEngine:
     def _load_student_from_db(self, student_id: str) -> Optional[StudentState]:
         if self._db is None:
             return None
-        with self._db.session() as session:
+        with self._db.read_session() as session:
             row = session.get(StudentORM, student_id)
             if row is None:
                 return None
@@ -1859,7 +1859,7 @@ class GameEngine:
         province_agg: dict[int, list[int]] = {}  # plate -> [attempts, correct]
 
         if self._db is not None:
-            with self._db.session() as session:
+            with self._db.read_session() as session:
                 stmt = select(StudentORM)
                 if norm_code != "ALL":
                     stmt = stmt.where(StudentORM.classroom_code == norm_code)
@@ -1959,13 +1959,21 @@ class GameEngine:
     def get_classroom_analytics(self, classroom_code: str) -> ClassroomAnalyticsResponse:
         """Aggregate classroom-level BKT heatmap, hardest provinces, top explorers & badge summary."""
         norm_code = classroom_code.strip().upper() or "ALL"
-        with self._lock:
+        if self._db is not None:
             (
                 students_data,
                 region_by_student,
                 explored_by_student,
                 province_agg,
             ) = self._collect_classroom_records(norm_code)
+        else:
+            with self._lock:
+                (
+                    students_data,
+                    region_by_student,
+                    explored_by_student,
+                    province_agg,
+                ) = self._collect_classroom_records(norm_code)
 
         student_count = len(students_data)
         total_questions = sum(int(s["questions_answered"]) for s in students_data)
@@ -2110,13 +2118,21 @@ class GameEngine:
     def export_classroom_csv(self, classroom_code: str) -> str:
         """Export classroom student progression summary as UTF-8-BOM CSV with Turkish headers."""
         norm_code = classroom_code.strip().upper() or "ALL"
-        with self._lock:
+        if self._db is not None:
             (
                 students_data,
                 _,
                 explored_by_student,
                 _,
             ) = self._collect_classroom_records(norm_code)
+        else:
+            with self._lock:
+                (
+                    students_data,
+                    _,
+                    explored_by_student,
+                    _,
+                ) = self._collect_classroom_records(norm_code)
 
         students_data.sort(
             key=lambda s: (-int(s["stars"]), str(s["nickname"]).casefold())

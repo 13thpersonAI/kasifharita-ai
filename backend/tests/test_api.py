@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import sys
+import types
+
 import pytest
 from fastapi.testclient import TestClient
 
+from app.ai.local_gpu_tts import normalize_turkish_tts_text
 from app.config import Settings
 from app.main import create_app
 
@@ -150,3 +154,71 @@ def test_full_gameplay_loop_explore_hint_answer_reset_and_telemetry(
     assert reset_prof["stars"] == 0
     assert reset_prof["total_answered"] == 0
     assert reset_prof["explored_plates"] == []
+
+
+def test_tts_turkish_normalization_and_voice_switching(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    raw = (
+        "M.Ö. 500 ve M.S. 395 döneminde UNESCO, MEB, TYMM ile "
+        "250 km² alanda 1.355 km yol; II. Bayezid, III. Selim, IV. Murad."
+    )
+    normalized = normalize_turkish_tts_text(raw)
+    assert "milattan önce 500" in normalized
+    assert "milattan sonra 395" in normalized
+    assert "Unesko" in normalized
+    assert "Meb" in normalized
+    assert "Tüm" in normalized
+    assert "250 kilometrekare" in normalized
+    assert "1355 kilometre" in normalized
+    assert "İkinci Bayezid" in normalized
+    assert "Üçüncü Selim" in normalized
+    assert "Dördüncü Murad" in normalized
+    assert normalize_turkish_tts_text("II. yüzyıl eseri") == "İkinci yüzyıl eseri"
+    assert normalize_turkish_tts_text("Bölüm II. ve tarih 29.10.1923") == (
+        "Bölüm II. ve tarih 29.10.1923"
+    )
+
+    recorded_calls: list[tuple[str, str, str, str]] = []
+
+    class FakeCommunicate:
+        def __init__(self, text: str, voice: str, rate: str, pitch: str) -> None:
+            recorded_calls.append((text, voice, rate, pitch))
+
+        async def stream(self):
+            yield {"type": "audio", "data": b"ID3" + b"\x01" * 300}
+
+    fake_edge_mod = types.ModuleType("edge_tts")
+    fake_edge_mod.Communicate = FakeCommunicate  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "edge_tts", fake_edge_mod)
+
+    app = create_app(
+        settings=Settings(
+            AI_PROVIDER="deterministic",
+            PROMPT_VERSION="v1",
+            TTS_ENGINE="edge",
+        )
+    )
+    tts_client = TestClient(app)
+
+    r_ahmet = tts_client.post(
+        "/api/v1/ai/tts",
+        json={"text": "M.Ö. 500 UNESCO 250 km²", "rate": 1.0, "voice": "ahmet"},
+    )
+    assert r_ahmet.status_code == 200
+    assert r_ahmet.headers["X-TTS-Engine"] == "edge-tts"
+    assert r_ahmet.headers["X-TTS-Voice"] == "tr-TR-AhmetNeural"
+
+    r_emel = tts_client.post(
+        "/api/v1/ai/tts",
+        json={"text": "M.Ö. 500 UNESCO 250 km²", "rate": 0.85, "voice": "emel"},
+    )
+    assert r_emel.status_code == 200
+    assert r_emel.headers["X-TTS-Engine"] == "edge-tts"
+    assert r_emel.headers["X-TTS-Voice"] == "tr-TR-EmelNeural"
+
+    assert len(recorded_calls) == 2
+    assert recorded_calls[0][0] == "milattan önce 500 Unesko 250 kilometrekare"
+    assert recorded_calls[0][1] == "tr-TR-AhmetNeural"
+    assert recorded_calls[1][1] == "tr-TR-EmelNeural"
+    assert recorded_calls[0][2] != recorded_calls[1][2]

@@ -30,6 +30,8 @@ class DatabaseManager:
         is_sqlite = url.drivername.startswith("sqlite")
 
         is_memory_sqlite = is_sqlite and url.database in (None, "", ":memory:")
+        self._is_sqlite = is_sqlite
+        self._is_memory_sqlite = is_memory_sqlite
         engine_kwargs: dict = {"future": True}
         if is_sqlite:
             engine_kwargs["connect_args"] = {"check_same_thread": False, "timeout": 15.0}
@@ -44,11 +46,11 @@ class DatabaseManager:
             def _configure_sqlite_pragmas(dbapi_conn, _connection_record) -> None:
                 cursor = dbapi_conn.cursor()
                 try:
+                    cursor.execute("PRAGMA busy_timeout=15000")
                     cursor.execute("PRAGMA foreign_keys=ON")
                     if not is_memory_sqlite:
-                        cursor.execute("PRAGMA journal_mode=WAL")
                         cursor.execute("PRAGMA synchronous=NORMAL")
-                        cursor.execute("PRAGMA busy_timeout=5000")
+                        cursor.execute("PRAGMA temp_store=MEMORY")
                 finally:
                     cursor.close()
         self._session_factory = sessionmaker(
@@ -75,6 +77,8 @@ class DatabaseManager:
         Base.metadata.create_all(bind=self._engine)
         if self.dialect_name == "sqlite":
             with self._engine.begin() as conn:
+                if not self._is_memory_sqlite:
+                    conn.execute(text("PRAGMA journal_mode=WAL"))
                 columns = {
                     row[1]
                     for row in conn.execute(text("PRAGMA table_info(students)")).fetchall()
@@ -97,6 +101,16 @@ class DatabaseManager:
             db_session.rollback()
             raise
         finally:
+            db_session.close()
+
+    @contextmanager
+    def read_session(self) -> Iterator[Session]:
+        """Provide a read-only SQLAlchemy session scope without write-commit overhead."""
+        db_session = self._session_factory()
+        try:
+            yield db_session
+        finally:
+            db_session.rollback()
             db_session.close()
 
     def reset_student(self, student_id: str) -> None:

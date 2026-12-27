@@ -1140,7 +1140,7 @@ function normalizeMicroStory(raw: Record<string, unknown>, fallbackPlate: number
           if (c.includes('historical')) return `Tarihî Miras #${idx + 1}`;
           if (c.includes('geographical')) return `Coğrafi Özellik #${idx + 1}`;
           if (c.includes('regional')) return `Yöresel Kültür #${idx + 1}`;
-          return `MEB Kaynak #${idx + 1}`;
+          return `Kaynak Bilgi #${idx + 1}`;
         })
       : ['Tarihî Miras #1', 'Coğrafi Özellik #1', 'Yöresel Kültür #1'];
 

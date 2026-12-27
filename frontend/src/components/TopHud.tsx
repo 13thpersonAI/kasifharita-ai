@@ -172,7 +172,7 @@ export const TopHud: React.FC<TopHudProps> = React.memo(({
               role="tab"
               aria-selected={isExploreMode}
               onClick={() => onModeChange('explore')}
-              className={`flex-1 lg:flex-initial btn-3d-sm flex items-center justify-center gap-2 px-4 sm:px-5 py-2 rounded-xl text-sm sm:text-[15px] font-black transition-all cursor-pointer ${
+              className={`flex-1 lg:flex-initial btn-3d-sm min-h-[44px] flex items-center justify-center gap-2 px-4 sm:px-5 py-2 rounded-xl text-sm sm:text-[15px] font-black transition-all cursor-pointer ${
                 isExploreMode
                   ? 'bg-gradient-to-r from-sky-500 to-teal-500 border-sky-700 text-white shadow-md scale-[1.01]'
                   : 'bg-white/80 border-slate-200 text-slate-700 hover:bg-white hover:text-sky-700'
@@ -189,7 +189,7 @@ export const TopHud: React.FC<TopHudProps> = React.memo(({
               role="tab"
               aria-selected={!isExploreMode}
               onClick={handleOpenPlayDoor}
-              className={`flex-1 lg:flex-initial btn-3d-sm flex items-center justify-center gap-2 px-4 sm:px-5 py-2 rounded-xl text-sm sm:text-[15px] font-black transition-all cursor-pointer ${
+              className={`flex-1 lg:flex-initial btn-3d-sm min-h-[44px] flex items-center justify-center gap-2 px-4 sm:px-5 py-2 rounded-xl text-sm sm:text-[15px] font-black transition-all cursor-pointer ${
                 !isExploreMode
                   ? 'bg-gradient-to-r from-amber-500 via-orange-500 to-pink-500 border-orange-700 text-white shadow-md scale-[1.01]'
                   : 'bg-white/80 border-slate-200 text-slate-700 hover:bg-white hover:text-orange-700'
@@ -209,7 +209,7 @@ export const TopHud: React.FC<TopHudProps> = React.memo(({
               type="button"
               onClick={onOpenBadgeModal}
               title="Kaşif takma adını ve sınıf kodunu düzenle"
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border-2 border-indigo-200 text-indigo-900 font-black text-xs sm:text-sm shadow-xs transition-all cursor-pointer active:scale-95"
+              className="min-h-[40px] flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border-2 border-indigo-200 text-indigo-900 font-black text-xs sm:text-sm shadow-xs transition-all cursor-pointer active:scale-95"
             >
               <span className="text-base leading-none" aria-hidden="true">
                 {avatarEmoji}
@@ -263,7 +263,7 @@ export const TopHud: React.FC<TopHudProps> = React.memo(({
                 onClick={onOpenCertificate}
                 title="Başarı Sertifikam"
                 aria-label="Başarı Sertifikam"
-                className="p-2 rounded-xl bg-amber-100/90 hover:bg-amber-200 border-2 border-amber-300 text-base leading-none transition-all cursor-pointer active:scale-95"
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center p-2 rounded-xl bg-amber-100/90 hover:bg-amber-200 border-2 border-amber-300 text-base leading-none transition-all cursor-pointer active:scale-95"
               >
                 <span aria-hidden="true">🏅</span>
               </button>
@@ -273,7 +273,7 @@ export const TopHud: React.FC<TopHudProps> = React.memo(({
                 onClick={onOpenA11yMenu}
                 title="Görünüm ve Erişilebilirlik"
                 aria-label="Görünüm ve Erişilebilirlik"
-                className={`relative p-2 rounded-xl border-2 leading-none flex items-center justify-center transition-all cursor-pointer active:scale-95 ${
+                className={`relative min-w-[40px] min-h-[40px] p-2 rounded-xl border-2 leading-none flex items-center justify-center transition-all cursor-pointer active:scale-95 ${
                   hasActiveA11y
                     ? 'bg-sky-100 border-sky-400 text-sky-700 ring-2 ring-sky-200/80 hover:bg-sky-200/80'
                     : 'bg-white border-slate-200 text-slate-700 hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700'
@@ -295,7 +295,7 @@ export const TopHud: React.FC<TopHudProps> = React.memo(({
                 onClick={onToggleSound}
                 title="Sesler"
                 aria-label={soundEnabled ? 'Sesleri kapat' : 'Sesleri aç'}
-                className={`p-2 rounded-xl border-2 text-base leading-none transition-all cursor-pointer active:scale-95 ${
+                className={`min-w-[40px] min-h-[40px] flex items-center justify-center p-2 rounded-xl border-2 text-base leading-none transition-all cursor-pointer active:scale-95 ${
                   soundEnabled
                     ? 'bg-white border-slate-200 hover:border-amber-300 hover:bg-amber-50'
                     : 'bg-slate-100 border-slate-200 opacity-75 hover:opacity-100'
@@ -310,7 +310,7 @@ export const TopHud: React.FC<TopHudProps> = React.memo(({
                   onClick={onOpenOnboarding}
                   title="Hoş Geldin Turu"
                   aria-label="Hoş Geldin Turu"
-                  className="p-2 rounded-xl bg-white hover:bg-violet-50 border-2 border-slate-200 hover:border-violet-300 text-base leading-none transition-all cursor-pointer active:scale-95"
+                  className="min-w-[40px] min-h-[40px] flex items-center justify-center p-2 rounded-xl bg-white hover:bg-violet-50 border-2 border-slate-200 hover:border-violet-300 text-base leading-none transition-all cursor-pointer active:scale-95"
                 >
                   <span aria-hidden="true">❓</span>
                 </button>
@@ -320,9 +320,9 @@ export const TopHud: React.FC<TopHudProps> = React.memo(({
               <button
                 type="button"
                 onClick={onOpenAiOps}
-                title="Öğretmen Özeti ve Teknik YZ Denetimi"
+                title="Öğretmen Paneli"
                 aria-label="Öğretmen Paneli"
-                className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border-2 border-slate-200 text-slate-700 font-extrabold text-xs leading-none transition-all cursor-pointer active:scale-95"
+                className="min-h-[40px] flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border-2 border-slate-200 text-slate-700 font-extrabold text-xs leading-none transition-all cursor-pointer active:scale-95"
               >
                 <span
                   className={`w-2 h-2 rounded-full shrink-0 ${
@@ -352,7 +352,7 @@ export const TopHud: React.FC<TopHudProps> = React.memo(({
                   type="button"
                   onClick={() => onModeChange(pill.id)}
                   style={isActive ? pill.activeStyle : undefined}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold border-2 transition-all cursor-pointer ${
+                  className={`min-h-[40px] flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold border-2 transition-all cursor-pointer ${
                     isActive
                       ? 'text-white shadow-md scale-[1.03]'
                       : `${pill.inactiveClass} hover:scale-[1.01]`

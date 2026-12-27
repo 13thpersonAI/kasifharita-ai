@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import re
 import threading
 import time
 import uuid
@@ -15,7 +14,11 @@ from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from sqlalchemy import text
 
 from app.ai.guardrails import check_child_safety
-from app.ai.local_gpu_tts import LocalGpuTtsEngine, TtsCancelledError
+from app.ai.local_gpu_tts import (
+    LocalGpuTtsEngine,
+    TtsCancelledError,
+    normalize_turkish_tts_text,
+)
 from app.ai.llmops import (
     CircuitBreaker,
     LLMOpsManager,
@@ -548,6 +551,7 @@ def create_app(
         mode=cfg.TTS_ENGINE,
         cache_dir=cfg.resolved_tts_cache_dir,
     )
+    app.state.local_gpu_tts = local_gpu_tts
     if local_gpu_tts.is_available():
         local_gpu_tts.start_background_prewarmer(repo.provinces)
 
@@ -557,30 +561,6 @@ def create_app(
         # Legacy alias mapped cleanly to Emel (native Turkish female voice)
         "defne": ("tr-TR-EmelNeural", -3, "+1Hz"),
     }
-    emoji_strip_re = re.compile(
-        "["
-        "\U0001F300-\U0001FAFF"
-        "\U00002600-\U000027BF"
-        "\U00002B00-\U00002BFF"
-        "\U00002300-\U000023FF"
-        "\uFE0E\uFE0F\u200D\u20E3"
-        "\x00-\x1f\x7f"
-        "]+",
-        flags=re.UNICODE,
-    )
-
-    def normalize_turkish_tts_text(raw: str) -> str:
-        text = emoji_strip_re.sub(" ", raw)
-        text = re.sub(r"\bM\.Ö\.", "milattan önce", text, flags=re.IGNORECASE)
-        text = re.sub(r"\bUNESCO\b", "Unesko", text)
-        text = re.sub(r"\bMEB\b", "Meb", text)
-        text = re.sub(r"\bkm²\b", "kilometrekare", text)
-        text = re.sub(r"\bkm\b", "kilometre", text)
-        text = text.replace(": ", ", ").replace(" — ", ", ").replace(" – ", ", ")
-        text = re.sub(r"\.{2,}", ".", text)
-        text = re.sub(r"([,;:])\.", ".", text)
-        text = " ".join(text.split()).strip()
-        return text
 
     @app.post(
         "/api/v1/ai/tts",

@@ -2,14 +2,19 @@
 
 from __future__ import annotations
 
+import concurrent.futures
 from pathlib import Path
 
 from fastapi.testclient import TestClient
 
 from app.ai.guardrails import check_child_safety, check_prompt_injection
 from app.ai.llmops import CircuitBreaker, SemanticPromptCache
+from app.ai.providers import build_ai_provider
+from app.ai.telemetry import TelemetryManager
 from app.config import Settings
 from app.main import create_app
+from app.services.data_loader import ProvinceRepository
+from app.services.game_engine import GameEngine
 
 
 def _make_test_app(tmp_path: Path):
@@ -187,3 +192,50 @@ def test_tts_validation_and_prometheus_unmatched_404_label(tmp_path: Path) -> No
     metrics = client.get("/metrics").text
     assert "random-scanner-path-xyz-12345" not in metrics
     assert "<unmatched>" in metrics
+
+
+def test_db_backed_classroom_analytics_and_export_bypass_game_lock(
+    tmp_path: Path,
+) -> None:
+    app = _make_test_app(tmp_path)
+    client = TestClient(app)
+    engine: GameEngine = app.state.game_engine
+
+    client.post(
+        "/api/v1/student/session",
+        json={"student_id": "lock-s1", "nickname": "Zeynep", "classroom_code": "4A-LOCK"},
+    )
+    client.post("/api/v1/student/lock-s1/explore/6")
+
+    # Hold engine._lock on the calling thread and prove DB-backed analytics & CSV export do NOT block!
+    assert engine._lock.acquire(timeout=1.0)
+    try:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            f_analytics = pool.submit(engine.get_classroom_analytics, "4A-LOCK")
+            f_csv = pool.submit(engine.export_classroom_csv, "4A-LOCK")
+            analytics = f_analytics.result(timeout=2.0)
+            csv_out = f_csv.result(timeout=2.0)
+    finally:
+        engine._lock.release()
+
+    assert analytics.classroom_code == "4A-LOCK"
+    assert analytics.student_count == 1
+    assert "Zeynep" in csv_out
+
+    # Verify in-memory mode (db=None) still acquires _lock safely and returns analytics
+    det_cfg = Settings(AI_PROVIDER="deterministic")
+    repo = ProvinceRepository(det_cfg.resolved_data_path)
+    repo.load()
+    mem_engine = GameEngine(
+        repository=repo,
+        ai_provider=build_ai_provider(det_cfg),
+        telemetry=TelemetryManager(),
+        db=None,
+    )
+    mem_engine.upsert_session(
+        student_id="mem-s1", nickname="Deniz", classroom_code="4B-MEM"
+    )
+    mem_analytics = mem_engine.get_classroom_analytics("4B-MEM")
+    assert mem_analytics.student_count == 1
+    assert mem_analytics.top_explorers[0].nickname == "Deniz"
+    app.state.db.dispose()

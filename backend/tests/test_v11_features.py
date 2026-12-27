@@ -14,11 +14,17 @@ Covers:
 from __future__ import annotations
 
 import sqlite3
+import sys
+import threading
+import time
+import types
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.ai.guardrails import check_anti_spoiler, check_child_safety
+from app.ai.local_gpu_tts import LocalGpuTtsEngine, TtsCancelledError
 from app.config import Settings
 from app.db.database import DatabaseManager
 from app.main import create_app
@@ -467,3 +473,150 @@ def test_sqlite_safe_migration_adds_streak_shields_column(tmp_path: Path) -> Non
     assert prof["stars"] == 120
     assert prof["streak"] == 3
     assert prof["streak_shields"] == 1
+
+
+# --- 5. Studio TTS Preemption (204), Edge Fallback & Non-Blocking Worker Tests ---
+
+
+def test_local_gpu_tts_preemption_204_edge_fallback_and_nonblocking_worker(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 5a. Verify _write_disk_cache does not prune synchronously on every write
+    engine = LocalGpuTtsEngine(mode="edge", cache_dir=tmp_path / "tts_disk")
+    engine._available = True
+    engine._engine_id = "yazgi-cuda"
+
+    prune_calls = 0
+
+    def _fake_prune() -> None:
+        nonlocal prune_calls
+        prune_calls += 1
+
+    monkeypatch.setattr(engine, "_prune_disk_cache_if_needed", _fake_prune)
+    for i in range(5):
+        engine._write_disk_cache(f"Test cümle {i}", "ahmet", b"OggS" + b"\x00" * 400)
+    assert prune_calls == 0
+
+    # 5b. Verify _worker_loop wakes immediately on dynamic enqueue_prefetch and exits cleanly on shutdown
+    engine._tts = object()
+    monkeypatch.setattr(engine, "ensure_loaded", lambda: True)
+    synthesized_items: list[tuple[str, str]] = []
+    synth_done = threading.Event()
+
+    def _fake_synth_internal(
+        text: str,
+        voice_key: str,
+        *,
+        is_high_priority: bool,
+        utterance_id: int | None = None,
+        cancel_event: threading.Event | None = None,
+        allow_during_grace: bool = False,
+    ) -> tuple[bytes, bool]:
+        synthesized_items.append((text, voice_key))
+        if "kilometre" in text:
+            synth_done.set()
+            return b"", False  # Empty audio must NOT increment _prewarmed_count
+        return b"OggS" + b"\x02" * 512, False
+
+    monkeypatch.setattr(engine, "_synthesize_internal", _fake_synth_internal)
+    engine.start_background_prewarmer([])
+    # Startup clips (4 items) should complete cleanly
+    deadline = time.monotonic() + 2.0
+    while engine._prewarmed_count < 4 and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert engine._prewarmed_count == 4
+
+    # Dynamic prefetch must wake the blocked queue immediately and skip counting empty audio
+    assert engine.enqueue_prefetch("1.355 km yol", "emel", priority=5) is True
+    assert synth_done.wait(timeout=1.5) is True
+    time.sleep(0.05)
+    assert engine._prewarmed_count == 4
+    assert any("1355 kilometre" in t and v == "emel" for t, v in synthesized_items)
+
+    engine.shutdown()
+    worker_threads = [t for t in threading.enumerate() if t.name == "yazgi-gpu-prewarmer"]
+    for wt in worker_threads:
+        wt.join(timeout=1.5)
+        assert not wt.is_alive()
+
+    # 5c. Verify FastAPI /api/v1/ai/tts preemption (204), Ahmet<->Emel switch & edge-tts fallback
+    app = create_app(
+        settings=Settings(AI_PROVIDER="deterministic", PROMPT_VERSION="v1", TTS_ENGINE="edge"),
+        database_url=f"sqlite:///{(tmp_path / 'tts_api.db').as_posix()}",
+    )
+    gpu_tts = app.state.local_gpu_tts
+    gpu_tts._available = True
+    gpu_tts._engine_id = "yazgi-cuda"
+    gpu_tts._media_type = "audio/ogg"
+
+    mode_state = {"behavior": "ok"}
+    seen_voices: list[tuple[str, int | None]] = []
+
+    def _mock_synth(
+        text: str,
+        voice_key: str,
+        *,
+        utterance_id: int | None = None,
+        cancel_event: threading.Event | None = None,
+    ) -> tuple[bytes, bool]:
+        seen_voices.append((voice_key, utterance_id))
+        if mode_state["behavior"] == "cancel":
+            raise TtsCancelledError("Superseded by newer click")
+        if mode_state["behavior"] == "fail":
+            raise RuntimeError("Simulated GPU error")
+        return b"OggS" + b"\x03" * 400, False
+
+    monkeypatch.setattr(gpu_tts, "synthesize_audio", _mock_synth)
+
+    class FakeCommunicate:
+        def __init__(self, text: str, voice: str, rate: str, pitch: str) -> None:
+            self.voice = voice
+
+        async def stream(self):
+            yield {"type": "audio", "data": b"ID3" + b"\x04" * 400}
+
+    fake_edge_mod = types.ModuleType("edge_tts")
+    fake_edge_mod.Communicate = FakeCommunicate  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "edge_tts", fake_edge_mod)
+
+    client = TestClient(app)
+
+    # Normal Ahmet & Emel requests on local GPU
+    r1 = client.post(
+        "/api/v1/ai/tts",
+        headers={"X-TTS-Utterance-Id": "1"},
+        json={"text": "II. Bayezid dönemi.", "rate": 1.0, "voice": "ahmet"},
+    )
+    assert r1.status_code == 200
+    assert r1.headers["X-TTS-Engine"] == "yazgi-cuda"
+    assert r1.headers["X-TTS-Voice"] == "yazgi-ahmet"
+
+    r2 = client.post(
+        "/api/v1/ai/tts",
+        headers={"X-TTS-Utterance-Id": "2"},
+        json={"text": "II. Bayezid dönemi.", "rate": 1.0, "voice": "emel"},
+    )
+    assert r2.status_code == 200
+    assert r2.headers["X-TTS-Engine"] == "yazgi-cuda"
+    assert r2.headers["X-TTS-Voice"] == "yazgi-emel"
+
+    # Superseded request -> HTTP 204 No Content
+    mode_state["behavior"] = "cancel"
+    r_cancel = client.post(
+        "/api/v1/ai/tts",
+        headers={"X-TTS-Utterance-Id": "3"},
+        json={"text": "İptal edilecek metin.", "rate": 1.0, "voice": "ahmet"},
+    )
+    assert r_cancel.status_code == 204
+
+    # GPU failure -> clean fallback to edge-tts
+    mode_state["behavior"] = "fail"
+    r_fb = client.post(
+        "/api/v1/ai/tts",
+        headers={"X-TTS-Utterance-Id": "4"},
+        json={"text": "Yedek ses motoru testi.", "rate": 0.85, "voice": "emel"},
+    )
+    assert r_fb.status_code == 200
+    assert r_fb.headers["X-TTS-Engine"] == "edge-tts"
+    assert r_fb.headers["Content-Type"].startswith("audio/mpeg")
+    assert seen_voices[:2] == [("ahmet", 1), ("emel", 2)]

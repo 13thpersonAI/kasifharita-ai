@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
-  Brain,
   CheckCircle2,
   HelpCircle,
   Lightbulb,
@@ -15,7 +14,6 @@ import {
   Star,
   Trophy,
   Volume2,
-  Zap,
 } from 'lucide-react';
 import { getRegionPalette } from '../services/a11y';
 import {
@@ -23,6 +21,7 @@ import {
   getTtsPhase,
   isCurrentlySpeaking,
   isTtsSupported,
+  prefetchTurkish,
   speakTurkish,
   stopSpeaking,
   subscribeTtsPhase,
@@ -84,9 +83,9 @@ const MODE_LABELS: Record<QuestionItem['mode'], { title: string; badge: string; 
 };
 
 const TIER_LABELS: Record<number, { label: string; stars: string }> = {
-  1: { label: 'Temel ZPD', stars: '★' },
-  2: { label: 'Orta ZPD', stars: '★★' },
-  3: { label: 'Usta ZPD', stars: '★★★' },
+  1: { label: 'Kolay', stars: '★' },
+  2: { label: 'Orta', stars: '★★' },
+  3: { label: 'Usta', stars: '★★★' },
 };
 
 const HINT_TIER_LABELS: Record<number, string> = {
@@ -129,11 +128,13 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
     };
   }, []);
 
-  // Auto-read newly loaded question prompt AND all 4 options (A, B, C, D) when ttsAutoRead is enabled
+  // Auto-read newly loaded question prompt AND all 4 options (A, B, C, D) when ttsAutoRead is enabled;
+  // otherwise speculatively prefetch prompt so clicking "Soruyu Dinle" plays immediately
   useEffect(() => {
     setSpeakingKey(null);
     stopSpeaking();
-    if (question && a11y.ttsAutoRead && ttsAvailable) {
+    if (!question || !ttsAvailable) return;
+    if (a11y.ttsAutoRead) {
       const fullQuizSpeech = buildQuizSpeechText(question.prompt, question.options);
       setSpeakingKey('question');
       speakTurkish(fullQuizSpeech, {
@@ -141,6 +142,8 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
         voice: a11y.ttsVoice,
         onEnd: () => setSpeakingKey((prev) => (prev === 'question' ? null : prev)),
       });
+    } else {
+      prefetchTurkish([question.prompt], a11y.ttsVoice);
     }
   }, [question?.question_id]);
 
@@ -176,15 +179,15 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
         <MascotOwl mood="happy" size={80} />
         <h2 className="text-xl font-black text-slate-800">Maceraya Hazır mısın?</h2>
         <p className="text-sm font-bold text-slate-600 max-w-sm">
-          Haritadan istediğin bir ile tıkla ya da yapay zekânın sana özel seçtiği ille hemen başla!
+          Haritadan istediğin bir ile tıkla ya da sana özel seçtiğimiz ille hemen başla!
         </p>
         <button
           type="button"
           onClick={onNextAdaptiveQuestion}
-          className="btn-3d py-3.5 px-6 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 border-amber-700 text-white font-black text-sm sm:text-base shadow-md cursor-pointer flex items-center gap-2"
+          className="btn-3d min-h-[44px] py-3.5 px-6 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 border-amber-700 text-white font-black text-sm sm:text-base shadow-md cursor-pointer flex items-center gap-2"
         >
-          <Brain className="w-5 h-5" />
-          <span>YZ Sırada Hangi İli Öneriyor?</span>
+          <Sparkles className="w-5 h-5" />
+          <span>Yeni Bir İl Öner!</span>
         </button>
       </aside>
     );
@@ -241,15 +244,15 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
           </span>
           {mode === 'adaptive_mix' && (
             <span className="px-2.5 py-1 rounded-full text-xs font-extrabold bg-orange-100 text-orange-800 border border-orange-200 flex items-center gap-1">
-              <Brain className="w-3 h-3" />
-              YZ Karma
+              <Sparkles className="w-3 h-3" />
+              Karışık Oyun
             </span>
           )}
         </div>
 
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] font-extrabold text-slate-600">
+        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-[11px] font-extrabold text-slate-600">
           <BookOpen className="w-3 h-3 text-sky-500" />
-          {question.meb_outcome.replace('MEB-2018-', '').replace('TYMM-2024-', 'TYMM ')}
+          Türkiye Keşfi
         </span>
       </div>
 
@@ -294,7 +297,7 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
               <button
                 type="button"
                 onClick={() => toggleSpeak('question', questionSpeechText)}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-black border transition-colors cursor-pointer ${
+                className={`min-h-[40px] inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-black border transition-colors cursor-pointer ${
                   speakingKey === 'question'
                     ? ttsPhase === 'loading'
                       ? 'bg-amber-100 border-amber-400 text-amber-950'
@@ -356,7 +359,7 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
               type="button"
               disabled={isAnswered || loadingAnswer}
               onClick={() => onSelectOption(opt.id)}
-              className={`w-full text-left rounded-2xl p-3 border-2 transition-all flex items-center gap-3 ${
+              className={`min-h-[44px] w-full text-left rounded-2xl p-3 border-2 transition-all flex items-center gap-3 ${
                 !isAnswered ? 'cursor-pointer' : 'cursor-default'
               } ${cardClass}`}
             >
@@ -529,7 +532,7 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
               <div className="flex-1 min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center justify-between gap-1.5">
                   <span className="text-[11px] font-black text-amber-900">
-                    🦉 Kaşif Baykuş'un Sokratik Açıklaması
+                    🦉 Kaşif Baykuş Anlatıyor
                   </span>
                   <div className="flex items-center gap-1.5">
                     {ttsAvailable && (
@@ -565,7 +568,7 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
                     )}
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-800 text-[10px] font-black">
                       <ShieldCheck className="w-3 h-3 text-emerald-600" />
-                      %{Math.round((answerResult.grounding_score ?? 1) * 100)} MEB Kaynaklı
+                      Doğrulanmış Bilgi
                     </span>
                   </div>
                 </div>
@@ -587,14 +590,14 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
         </div>
       )}
 
-      {/* Bottom Controls: Socratic Hint Button & Next ZPD Question Button */}
+      {/* Bottom Controls: Hint Button & Next Question Button */}
       <div className="mt-auto pt-1 flex flex-wrap items-center gap-2">
         {canAskHint && (
           <button
             type="button"
             disabled={loadingHint}
             onClick={onRequestHint}
-            className="btn-3d flex-1 py-2.5 px-3.5 rounded-2xl bg-sky-100 hover:bg-sky-200 border-2 border-sky-300 text-sky-900 font-black text-xs sm:text-sm cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-60"
+            className="btn-3d min-h-[44px] flex-1 py-2.5 px-3.5 rounded-2xl bg-sky-100 hover:bg-sky-200 border-2 border-sky-300 text-sky-900 font-black text-xs sm:text-sm cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-60"
           >
             {loadingHint ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -609,7 +612,7 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
           type="button"
           disabled={loadingQuestion}
           onClick={onNextAdaptiveQuestion}
-          className={`btn-3d flex-1 py-2.5 px-4 rounded-2xl font-black text-xs sm:text-sm shadow-sm cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-60 ${
+          className={`btn-3d min-h-[44px] flex-1 py-2.5 px-4 rounded-2xl font-black text-xs sm:text-sm shadow-sm cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-60 ${
             answerResult
               ? 'bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 border-amber-700 text-white'
               : 'bg-slate-800 hover:bg-slate-900 border-slate-950 text-white'
@@ -619,42 +622,16 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({
             <Loader2 className="w-4 h-4 animate-spin" />
           ) : answerResult ? (
             <>
-              <span>Sonraki Soru (YZ)</span>
+              <span>Sonraki Soru</span>
               <ArrowRight className="w-4 h-4" />
             </>
           ) : (
             <>
-              <Brain className="w-4 h-4 text-amber-300" />
-              <span>YZ Sırada Hangi İli Öneriyor?</span>
+              <Sparkles className="w-4 h-4 text-amber-300" />
+              <span>Yeni Bir İl Öner!</span>
             </>
           )}
         </button>
-      </div>
-
-      {/* Subtle PromptOps / Cache Meta Strip for Teachers & Evaluators */}
-      <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-[#F1ECE1] text-[10px] font-bold text-slate-400">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {question.prompt_version && (
-            <span className="px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-600 font-extrabold">
-              Prompt {question.prompt_version}
-            </span>
-          )}
-          {question.cache_hit && (
-            <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-amber-100 border border-amber-200 text-amber-800 font-black">
-              <Zap className="w-2.5 h-2.5 fill-amber-500 text-amber-600" />
-              Cache
-            </span>
-          )}
-          {question.grounding_score !== undefined && (
-            <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 font-extrabold">
-              <ShieldCheck className="w-2.5 h-2.5" />
-              %{Math.round(question.grounding_score * 100)} MEB
-            </span>
-          )}
-        </div>
-        <span className="text-[10px] font-bold text-slate-400 truncate">
-          {question.provider === 'gemini' ? 'Gemini Live' : 'Pedagojik Motor'}
-        </span>
       </div>
     </aside>
   );

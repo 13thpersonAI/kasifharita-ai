@@ -4,6 +4,7 @@ import {
   type RegionId,
   type TtsVoiceId,
 } from '../types/game';
+import { setDefaultTtsRate, setDefaultTtsVoice } from './tts';
 
 export const A11Y_STORAGE_KEY = 'kasifharita_a11y_v4';
 
@@ -156,6 +157,8 @@ export function saveA11ySettings(settings: AccessibilitySettings): void {
 }
 
 export function applyA11yToDocument(settings: AccessibilitySettings): void {
+  setDefaultTtsVoice(settings.ttsVoice);
+  setDefaultTtsRate(settings.ttsRate);
   if (typeof document === 'undefined') return;
   document.documentElement.setAttribute('data-dyslexia', String(settings.dyslexiaMode));
   document.documentElement.setAttribute('data-colorblind', String(settings.colorblindMode));

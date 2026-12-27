@@ -192,33 +192,33 @@ const THEMATIC_BADGE_DEFS: {
   {
     id: 'milli-mucadele',
     title: 'Millî Mücadele Yolcusu',
-    description: 'Kurtuluş Savaşı’nın simge illerinden 4 tanesini keşfet veya sorusunu çöz!',
+    description: 'Kurtuluş Savaşı’nın simge illerinden 3 tanesini keşfet veya sorusunu çöz!',
     emoji: '🎖️',
-    requiredPlates: [55, 5, 25, 58, 6, 3, 26, 35], // Samsun, Amasya, Erzurum, Sivas, Ankara, Afyonkarahisar, Eskişehir, İzmir
-    target: 4,
+    requiredPlates: [3, 5, 6, 17, 25, 35, 55, 58], // Afyonkarahisar, Amasya, Ankara, Çanakkale, Erzurum, İzmir, Samsun, Sivas
+    target: 3,
   },
   {
     id: 'lezzet-kasifi',
     title: 'Lezzet Kaşifi',
-    description: 'Türkiye’nin meşhur gastronomi illerinden 4 tanesini keşfet!',
+    description: 'Türkiye’nin meşhur gastronomi illerinden 3 tanesini keşfet!',
     emoji: '🍲',
     requiredPlates: [27, 31, 1, 38, 63, 42, 16, 61], // Gaziantep, Hatay, Adana, Kayseri, Şanlıurfa, Konya, Bursa, Trabzon
-    target: 4,
+    target: 3,
   },
   {
     id: 'dogal-miras',
     title: 'Doğal Miras Koruyucusu',
-    description: 'Eşsiz doğal güzelliklere sahip 4 ili keşfet!',
+    description: 'Eşsiz doğal güzelliklere sahip 3 ili keşfet!',
     emoji: '🏞️',
     requiredPlates: [50, 20, 48, 7, 53, 65, 4, 14], // Nevşehir, Denizli, Muğla, Antalya, Rize, Van, Ağrı, Bolu
-    target: 4,
+    target: 3,
   },
   {
     id: 'rota-ustasi',
     title: 'Rota Ustası',
-    description: 'Komşu İl Rotası görevlerinden 3 tanesini başarıyla tamamla!',
+    description: 'En az 1 Komşu İl Rotası görevini başarıyla tamamla!',
     emoji: '🧭',
-    target: 3,
+    target: 1,
     isRouteBadge: true,
   },
 ];
@@ -398,7 +398,7 @@ function escapeRegExp(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function buildTurkishCaseInsensitiveRegex(needle: string): RegExp {
+function buildTurkishCaseInsensitiveRegex(needle: string, withSuffix = false): RegExp {
   const escaped = escapeRegExp(needle);
   const turkishAware = escaped
     .replace(/[iİ]/g, '[iİ]')
@@ -408,12 +408,13 @@ function buildTurkishCaseInsensitiveRegex(needle: string): RegExp {
     .replace(/[öÖ]/g, '[öÖ]')
     .replace(/[şŞ]/g, '[şŞ]')
     .replace(/[üÜ]/g, '[üÜ]');
-  return new RegExp(turkishAware, 'gi');
+  const pattern = withSuffix ? `${turkishAware}(?:'[a-zçğıöşüA-ZÇĞİÖŞÜ]+)?` : turkishAware;
+  return new RegExp(pattern, 'gi');
 }
 
 function sanitizeProvinceName(text: string, provinceName: string, replacement: string): string {
   if (!text || !provinceName) return text;
-  return text.replace(buildTurkishCaseInsensitiveRegex(provinceName), replacement);
+  return text.replace(buildTurkishCaseInsensitiveRegex(provinceName, true), replacement);
 }
 
 // ==================== FAZ 5: ATEŞMAN (1997) TURKISH READABILITY ====================
@@ -1298,7 +1299,7 @@ class LocalOfflineEngine {
       meb_outcome: province.meb_outcomes[0] || 'MEB-2018-SB.4.3.1',
       provider: 'deterministic',
       prompt_version: promptVersion,
-      zpd_reason: `BKT P(L)=${Math.round(rMastery * 100)}% → ZPD Kademe ${targetDifficultyTier(rMastery)}`,
+      zpd_reason: `Seviyene uygun soru (${targetDifficultyTier(rMastery)}. Kademe)`,
       cache_hit: false,
       grounding_score: 1.0,
       source_citations: citations,
@@ -1423,7 +1424,7 @@ class LocalOfflineEngine {
 
     if (!isCorrect) {
       if (question.mode === 'select_true_feature' && selectedOrigin) {
-        socraticExplanation = `Harika bir tahmin denemesi! Seçtiğin "${selectedOrigin.factText}" özelliği aslında ${selectedOrigin.provinceName} (${selectedOrigin.regionName}) ilimize aittir. ${province.name} ilini aklında tutmak için şu MEB bilgisini hatırla: ${anchorClue}`;
+        socraticExplanation = `Harika bir tahmin denemesi! Seçtiğin "${selectedOrigin.factText}" özelliği aslında ${selectedOrigin.provinceName} (${selectedOrigin.regionName}) ilimize aittir. ${province.name} ilini aklında tutmak için şu bilgiyi hatırla: ${anchorClue}`;
       } else if (question.mode === 'identify_province' && selectedOrigin) {
         socraticExplanation = `Çok yaklaştın kaşif! Seçtiğin ${selectedOrigin.provinceName}, ${selectedOrigin.regionName} sınırlarındadır. Haritada parlayan ${province.name} (${province.plate_code}) ise ${province.region_name} içinde bulunur ve şu özelliğiyle tanınır: ${anchorClue}`;
       } else if (question.mode === 'select_false_feature' && selectedOrigin) {

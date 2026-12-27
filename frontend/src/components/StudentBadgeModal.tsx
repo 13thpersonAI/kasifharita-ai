@@ -91,7 +91,7 @@ export const StudentBadgeModal: React.FC<StudentBadgeModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Kapat"
-            className="p-2 rounded-xl bg-white/40 hover:bg-white/70 text-slate-900 transition-colors cursor-pointer"
+            className="min-w-[40px] min-h-[40px] flex items-center justify-center p-2 rounded-xl bg-white/40 hover:bg-white/70 text-slate-900 transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>

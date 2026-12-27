@@ -26,7 +26,7 @@
       "region_id": "dogu-anadolu",
       "province_plates": [4, 76],
       "meb_outcome": "SB.4.3.5",
-      "fact": "5.137 metre yüksekliğiyle Türkiye'nin en yüksek dağıdır; zirvesi yıl boyunca karla kaplıdır."
+      "fact": "5137 metre yüksekliğiyle Türkiye'nin en yüksek dağıdır; zirvesi yıl boyunca karla kaplıdır."
     },
     {
       "id": "kackar-dagi",
@@ -191,7 +191,7 @@
       "label_y": 318,
       "region_id": "ic-anadolu",
       "meb_outcome": "SB.4.3.5",
-      "fact": "1.355 km uzunluğuyla sınırlarımız içinde doğup Karadeniz'e dökülen en uzun akarsuyumuzdur."
+      "fact": "1355 km uzunluğuyla sınırlarımız içinde doğup Karadeniz'e dökülen en uzun akarsuyumuzdur."
     },
     {
       "id": "firat-nehri",
