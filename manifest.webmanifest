@@ -1,7 +1,7 @@
 {
   "name": "KaşifHarita — Türkiye Coğrafya Atlası",
   "short_name": "KaşifHarita",
-  "description": "İlkokul 3-4. sınıf öğrencileri için MEB uyumlu, yapay zekâ destekli etkileşimli 81 il Türkiye haritası coğrafya oyunu.",
+  "description": "İlkokul öğrencileri için Türkiye'nin 81 ilini keşfetme ve coğrafya öğrenme oyunu.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

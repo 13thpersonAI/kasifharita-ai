@@ -1,4 +1,4 @@
-// KaşifHarita AI — Lightweight PWA Service Worker (v1.3.0)
+// KaşifHarita — Lightweight PWA Service Worker (v1.3.0)
 // Caches app shell static assets only; never intercepts or caches live /api/ requests.
 
 const CACHE_NAME = 'kasifharita-ai-v1.3.0';
