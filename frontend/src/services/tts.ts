@@ -19,9 +19,20 @@ export type TtsPhase = 'idle' | 'loading' | 'speaking';
 type TtsListener = (speaking: boolean) => void;
 type TtsPhaseListener = (phase: TtsPhase) => void;
 
-const API_BASE_URL: string =
-  (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/+$/, '') ||
-  'http://localhost:8000/api/v1';
+function resolveTtsApiBaseUrl(): string {
+  const configured = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/+$/, '');
+  if (configured) return configured;
+  if (typeof window !== 'undefined') {
+    const { protocol, hostname, port, origin } = window.location;
+    const isLocalHost = hostname === '127.0.0.1' || hostname === 'localhost';
+    if ((protocol === 'http:' || protocol === 'https:') && isLocalHost && port !== '5173' && port !== '4173') {
+      return `${origin}/api/v1`;
+    }
+  }
+  return 'http://127.0.0.1:8000/api/v1';
+}
+
+const API_BASE_URL: string = resolveTtsApiBaseUrl();
 
 const A11Y_STORAGE_KEY = 'kasifharita_a11y_v4';
 

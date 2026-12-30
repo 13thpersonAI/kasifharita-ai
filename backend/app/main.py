@@ -6,11 +6,13 @@ import asyncio
 import threading
 import time
 import uuid
+from pathlib import Path
 from collections import OrderedDict
 
 from fastapi import FastAPI, HTTPException, Path as FastAPIPath, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, PlainTextResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
 from app.ai.guardrails import check_child_safety
@@ -208,6 +210,8 @@ def create_app(
         latency_ms = round((time.perf_counter() - start) * 1000.0, 3)
         route = request.scope.get("route")
         route_path = getattr(route, "path", "<unmatched>")
+        if route_path == "/{full_path:path}" and status_code == 404:
+            route_path = "<unmatched>"
         observability.record_request(
             method=request.method,
             path=route_path,
@@ -883,6 +887,37 @@ def create_app(
             telemetry=telemetry,
             llmops=llmops,
         )
+
+    # Standalone Desktop / Single-Process Mode: serve production frontend/dist directly when built
+    dist_dir = (Path(__file__).resolve().parents[2] / "frontend" / "dist").resolve()
+    dist_index = dist_dir / "index.html"
+    if dist_index.is_file():
+        assets_dir = dist_dir / "assets"
+        icons_dir = dist_dir / "icons"
+        if assets_dir.is_dir():
+            app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="frontend-assets")
+        if icons_dir.is_dir():
+            app.mount("/icons", StaticFiles(directory=str(icons_dir)), name="frontend-icons")
+
+        reserved_prefixes = ("api", "docs", "redoc", "openapi.json", "metrics")
+
+        @app.get("/", include_in_schema=False)
+        def serve_spa_root() -> FileResponse:
+            return FileResponse(dist_index)
+
+        @app.get("/{full_path:path}", include_in_schema=False)
+        def serve_spa_or_static(full_path: str) -> FileResponse:
+            first_seg = full_path.split("/", 1)[0]
+            if first_seg in reserved_prefixes:
+                raise HTTPException(status_code=404, detail="Not Found")
+            candidate = (dist_dir / full_path).resolve()
+            try:
+                candidate.relative_to(dist_dir)
+            except ValueError as exc:
+                raise HTTPException(status_code=404, detail="Not Found") from exc
+            if candidate.is_file():
+                return FileResponse(candidate)
+            return FileResponse(dist_index)
 
     return app
 

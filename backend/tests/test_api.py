@@ -222,3 +222,18 @@ def test_tts_turkish_normalization_and_voice_switching(
     assert recorded_calls[0][1] == "tr-TR-AhmetNeural"
     assert recorded_calls[1][1] == "tr-TR-EmelNeural"
     assert recorded_calls[0][2] != recorded_calls[1][2]
+
+
+def test_standalone_spa_serving_preserves_api_404(client: TestClient) -> None:
+    """When frontend/dist is built, root serves KaşifHarita SPA while unknown /api paths return 404."""
+    r_root = client.get("/")
+    assert r_root.status_code == 200
+    assert "KaşifHarita" in r_root.text
+
+    r_missing_api = client.get("/api/v1/does-not-exist-endpoint")
+    assert r_missing_api.status_code == 404
+
+    r_health = client.get("/api/v1/health")
+    assert r_health.status_code == 200
+    assert r_health.json()["status"] == "ok"
+
